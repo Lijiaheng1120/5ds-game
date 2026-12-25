@@ -30,6 +30,7 @@
       this.controllers = opts.controllers || [null, null];
       this.onChange = opts.onChange || function () {};
       this.onLog = opts.onLog || function () {};
+      this.onFx = opts.onFx || null;
       this.logs = [];
       this.turn = 0;
       this.current = opts.first == null ? 0 : opts.first;
@@ -58,6 +59,20 @@
     over() { return this.winner !== null; }
     shuffle(arr) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(this.rand() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } }
     changed() { this.onChange(this); }
+    // 动画/演出钩子：UI 可以 await 播放动画，测试中为空操作
+    async fx(ev) { if (this.onFx && !this.over()) { try { await this.onFx(ev, this); } catch (e) { /* 演出失败不影响规则 */ } } }
+    async kill(c, why, style) {
+      if (!c || !this.zoneOf(c)) return;
+      await this.fx({ type: 'destroy', card: c, style: style || (why && why.includes('解放') ? 'tribute' : 'destroy') });
+      this.toGY(c, why);
+    }
+    async hurt(p, n, why) {
+      if (n <= 0 || this.over()) return;
+      await this.fx({ type: 'damage', p, n, from: this.P(p).lp, to: Math.max(0, this.P(p).lp - n) });
+      this.damage(p, n, why);
+    }
+    async summonFx(c, how) { this.changed(); await this.fx({ type: 'summon', card: c, how }); }
+    async effectFx(c, text) { this.changed(); await this.fx({ type: 'effect', card: c, text }); }
 
     async choose(p, req) {
       const ctl = this.controllers[p];
@@ -166,9 +181,13 @@
       for (const side of this.players) for (const c of side.monsters) if (c) c.used = {};
       this.phase = 'draw';
       this.log(`—— 第 ${this.turn} 回合：${pl.name} ——`);
+      this.changed();
+      await this.fx({ type: 'turn', p: this.current });
       if (this.turn > 1) {
         if (!this.draw(this.current)) { this.changed(); return; }
         this.log(`🃏 ${pl.name} 抽卡`);
+        this.changed();
+        await this.fx({ type: 'draw', p: this.current, card: pl.hand[pl.hand.length - 1] });
       } else this.log('先攻第一回合不抽卡');
       this.phase = 'main';
       this.changed();
@@ -178,6 +197,8 @@
       if (this.phase !== 'main' || this.over()) return { ok: false, err: '现在不能进入战斗阶段' };
       this.phase = 'battle';
       this.log('⚔️ 进入战斗阶段');
+      this.changed();
+      await this.fx({ type: 'phase', name: '战斗阶段' });
       this.changed();
       return { ok: true };
     }
@@ -194,6 +215,8 @@
           this.removeFrom(this.P(owner).gy, r.card);
           this.place(owner, r.card, 'atk', 'special');
           this.log(`✨ ${r.card.def.name} 在结束阶段回到场上！`);
+          await this.summonFx(r.card, 'special');
+          await this.effectFx(r.card, '被自身效果解放的星尘龙，在结束阶段回到场上！');
         }
       }
       // 手牌上限
@@ -242,7 +265,7 @@
           const m = this.allMonsters(p).find((x) => x.uid === uid);
           if (!m) return { ok: false, err: '解放目标无效' };
         }
-        for (const uid of tributes) this.toGY(this.allMonsters(p).find((x) => x.uid === uid), '被解放');
+        for (const uid of tributes) await this.kill(this.allMonsters(p).find((x) => x.uid === uid), '被解放');
       }
       if (pl.noTribute && need === 0 && this.level(c) >= 5) pl.noTribute = false;
       this.removeFrom(pl.hand, c);
@@ -250,9 +273,11 @@
       if (opt.set) {
         this.place(p, c, 'set', 'normal'); c.setTurn = this.turn;
         this.log(`🂠 ${pl.name} 盖放了 1 只怪兽`);
+        await this.summonFx(c, 'set');
       } else {
         this.place(p, c, 'atk', 'normal');
         this.log(`🌟 ${pl.name} 通常召唤 ${c.def.name}（${this.atk(c)}）`);
+        await this.summonFx(c, need > 0 ? 'tribute' : 'normal');
         await this.onNormalSummon(p, c);
       }
       this.changed();
@@ -266,14 +291,14 @@
         if (cands.length && this.freeZone(p) >= 0) {
           const v = await this.ask1(p, '废品同调士：从墓地特殊召唤 1 只 2 星以下怪兽（守备）', cands.map((x) => ({ label: x.def.name, value: x.uid, card: x })), true);
           const t = cands.find((x) => x.uid === v);
-          if (t) { this.removeFrom(pl.gy, t); this.place(p, t, 'def', 'special'); this.log(`↩️ ${t.def.name} 从墓地守备表示特殊召唤`); }
+          if (t) { await this.effectFx(c, `召唤成功！从墓地把「${t.def.name}」守备表示特殊召唤。`); this.removeFrom(pl.gy, t); this.place(p, t, 'def', 'special'); this.log(`↩️ ${t.def.name} 从墓地守备表示特殊召唤`); await this.summonFx(t, 'special'); }
         }
       } else if (c.id === 'debris_dragon') {
         const cands = pl.gy.filter((x) => x.def.kind === 'monster' && x.def.mtype !== 'synchro' && x.def.atk <= 500);
         if (cands.length && this.freeZone(p) >= 0) {
           const v = await this.ask1(p, '碎片龙：从墓地特殊召唤 1 只攻击力 500 以下怪兽', cands.map((x) => ({ label: x.def.name, value: x.uid, card: x })), true);
           const t = cands.find((x) => x.uid === v);
-          if (t) { this.removeFrom(pl.gy, t); this.place(p, t, 'atk', 'special'); this.log(`↩️ ${t.def.name} 从墓地特殊召唤`); }
+          if (t) { await this.effectFx(c, `召唤成功！从墓地把「${t.def.name}」特殊召唤。`); this.removeFrom(pl.gy, t); this.place(p, t, 'atk', 'special'); this.log(`↩️ ${t.def.name} 从墓地特殊召唤`); await this.summonFx(t, 'special'); }
         }
       } else if (c.id === 'chain_resonator') {
         const hasSynchro = this.faceUpMonsters(p).some((x) => x.def.mtype === 'synchro');
@@ -281,7 +306,7 @@
         if (hasSynchro && cands.length && this.freeZone(p) >= 0) {
           const v = await this.ask1(p, '链共鸣者：从卡组特殊召唤 1 只共鸣者', cands.slice(0, 1).map((x) => ({ label: x.def.name, value: x.uid, card: x })), true);
           const t = cands.find((x) => x.uid === v);
-          if (t) { this.removeFrom(pl.deck, t); this.shuffle(pl.deck); this.place(p, t, 'atk', 'special'); this.log(`🔗 ${t.def.name} 从卡组特殊召唤`); }
+          if (t) { await this.effectFx(c, `场上有同调怪兽！从卡组特殊召唤「${t.def.name}」。`); this.removeFrom(pl.deck, t); this.shuffle(pl.deck); this.place(p, t, 'atk', 'special'); this.log(`🔗 ${t.def.name} 从卡组特殊召唤`); await this.summonFx(t, 'special'); }
         }
       }
     }
@@ -315,6 +340,8 @@
       this.place(p, c, 'atk', 'special');
       c.atkMod = -Math.floor(c.def.atk / 2); c.defMod = -Math.floor(c.def.def / 2);
       this.log(`🐉 ${pl.name} 从手牌特殊召唤 ${c.def.name}（攻守减半 ${this.atk(c)}/${this.defv(c)}）`);
+      await this.summonFx(c, 'special');
+      await this.effectFx(c, `自己场上没有怪兽，从手牌特殊召唤！代价是攻守减半：${this.atk(c)} / ${this.defv(c)}。`);
       this.changed();
       return { ok: true };
     }
@@ -330,6 +357,8 @@
       this.removeFrom(pl.gy, c);
       this.place(p, c, 'def', 'special');
       this.log(`🦔 刺猬从墓地守备表示特殊召唤`);
+      await this.effectFx(c, '自己场上有调整，刺猬从墓地爬回来了！');
+      await this.summonFx(c, 'special');
       this.changed();
       return { ok: true };
     }
@@ -375,14 +404,18 @@
       if (!set) return { ok: false, err: `素材不满足：需要 1 只调整 + 非调整，等级合计 ${this.level(sc)}` };
       const zone = pl.monsters.indexOf(set[0]);
       this.log(`🌠 ${pl.name}：${set.map((m) => `${m.def.name}(★${this.level(m)})`).join(' + ')} 调和！`);
+      this.changed();
+      await this.fx({ type: 'synchro', card: sc, materials: set.slice(), p });
       for (const m of set) this.toGY(m);
-      for (const m of set) if (m.id === 'tuningware') { this.draw(p); this.log('调和装置：抽 1 张卡'); }
       this.removeFrom(pl.extra, sc);
       this.place(p, sc, 'atk', 'synchro', zone);
+      this.changed();
+      await this.fx({ type: 'synchroLand', card: sc });
+      for (const m of set) if (m.id === 'tuningware') { this.draw(p); this.log('调和装置：抽 1 张卡'); await this.effectFx(m, '作为同调素材送去墓地，抽 1 张卡！'); }
       this.log(`✨ 同调召唤！${sc.def.name}（★${this.level(sc)} ATK ${this.atk(sc)}）`);
       if (sc.id === 'junk_warrior') {
         const bonus = this.faceUpMonsters(p).filter((x) => x !== sc && this.level(x) <= 2).reduce((s, x) => s + this.atk(x), 0);
-        if (bonus > 0) { sc.atkMod += bonus; this.log(`废品战士攻击力上升 ${bonus} → ${this.atk(sc)}`); }
+        if (bonus > 0) { sc.atkMod += bonus; this.log(`废品战士攻击力上升 ${bonus} → ${this.atk(sc)}`); await this.effectFx(sc, `吸收场上 2 星以下怪兽的力量！攻击力上升 ${bonus} → ${this.atk(sc)}`); }
       }
       this.changed();
       return { ok: true, card: sc };
@@ -396,10 +429,11 @@
       const use = await this.yesNo(defender, `${this.P(actor).name} 发动「${sourceName}」。解放星尘龙无效并破坏？`);
       if (!use) return false;
       this.log(`🌌 星尘龙：「胜利之光」！解放自身，无效「${sourceName}」`);
-      this.toGY(sd);
+      await this.effectFx(sd, `胜利之光！解放自身，无效「${sourceName}」并破坏。结束阶段回到场上。`);
+      await this.kill(sd, '解放自身', 'tribute');
       this.pendingReturn.push({ card: sd });
       if (sourceCard && (this.zoneOf(sourceCard) || this.P(actor).hand.includes(sourceCard))) {
-        if (this.zoneOf(sourceCard)) this.toGY(sourceCard, '被破坏');
+        if (this.zoneOf(sourceCard)) await this.kill(sourceCard, '被破坏');
       }
       this.changed();
       return true;
@@ -435,6 +469,7 @@
       pl.spellUsed = true;
       this.log(`📗 ${pl.name} 发动魔法「${c.def.name}」`);
       this.changed();
+      await this.fx({ type: 'activate', card: c, p });
       await this.resolveSpell(p, c);
       if (this.zoneOf(c)) this.toGY(c);
       this.changed();
@@ -459,6 +494,7 @@
           this.removeFrom(this.P(t.owner).gy, t);
           this.place(p, t, 'atk', 'special');
           this.log(`⚱️ ${t.def.name} 复活！`);
+          await this.summonFx(t, 'special');
         }
       } else if (c.id === 'fissure') {
         if (await this.destroyNegated(p, c.def.name, c)) return;
@@ -468,12 +504,13 @@
         const lows = ms.filter((x) => this.atk(x) === low);
         let t = lows[0];
         if (lows.length > 1) { const v = await this.ask1(p, '地裂：选择攻击力最低的怪兽', lows.map((x) => ({ label: x.def.name, value: x.uid, card: x }))); t = lows.find((x) => x.uid === v) || t; }
-        this.toGY(t, '被地裂破坏');
+        await this.kill(t, '被地裂破坏');
       } else if (c.id === 'rush_recklessly') {
         const ms = this.faceUpMonsters(p);
         const v = await this.ask1(p, '猛进：选择自己的怪兽', ms.map((x) => ({ label: `${x.def.name}（${this.atk(x)}）`, value: x.uid, card: x })));
         const t = ms.find((x) => x.uid === v) || ms[0];
         t.tempAtk += 700; this.log(`${t.def.name} 攻击力 +700 → ${this.atk(t)}`);
+        await this.fx({ type: 'buff', card: t, n: 700 });
       }
     }
 
@@ -503,6 +540,7 @@
       if (!this.canUseSkill(p)) return { ok: false, err: '技能条件不满足' };
       pl.skillUsed = true;
       this.log(`🎴 ${pl.name} 发动技能「${SKILLS[pl.skill].name}」`);
+      await this.fx({ type: 'skill', p, skill: SKILLS[pl.skill] });
       if (pl.skill === 'gather_stars') {
         const seen = new Set();
         const cands = pl.deck.filter((x) => x.def.tuner && !seen.has(x.id) && seen.add(x.id));
@@ -544,6 +582,7 @@
       a.attacks += 1;
       this.log(`🗡 ${a.def.name}（${this.atk(a)}）攻击 ${t ? (t.faceUp ? t.def.name : '里侧怪兽') : '直接攻击'}`);
       this.changed();
+      await this.fx({ type: 'declare', attacker: a, target: t, p });
 
       const res = await this.attackTrapWindow(p, a);
       if (this.over()) return { ok: true };
@@ -551,7 +590,8 @@
       if (t && !this.allMonsters(o).includes(t)) { this.changed(); return { ok: true }; }
 
       if (!t) {
-        this.damage(o, res.noDamage ? 0 : this.atk(a), a.def.name + ' 直接攻击');
+        await this.fx({ type: 'clash', attacker: a, target: null, p });
+        await this.hurt(o, res.noDamage ? 0 : this.atk(a), a.def.name + ' 直接攻击');
         this.changed();
         return { ok: true };
       }
@@ -572,12 +612,13 @@
       trap.faceUp = true;
       this.log(`📕 ${op.name} 发动陷阱「${trap.def.name}」`);
       this.changed();
+      await this.fx({ type: 'activate', card: trap, p: o });
       if (trap.def.destroys && await this.destroyNegated(o, trap.def.name, trap)) return res;
       if (trap.id === 'sakuretsu') {
-        if (this.allMonsters(p).includes(a)) this.toGY(a, '被炸裂装甲破坏');
+        if (this.allMonsters(p).includes(a)) await this.kill(a, '被炸裂装甲破坏');
         res.negated = true;
       } else if (trap.id === 'mirror_force') {
-        for (const m of this.allMonsters(p)) if (m.faceUp && m.pos === 'atk') this.toGY(m, '被反射镜力破坏');
+        for (const m of this.allMonsters(p)) if (m.faceUp && m.pos === 'atk') await this.kill(m, '被反射镜力破坏');
         res.negated = true;
       } else if (trap.id === 'scrap_iron') {
         res.negated = true;
@@ -594,69 +635,74 @@
     }
 
     battleIndestructible(c, vs) {
-      if (c.id === 'dark_resonator' && !c.used.res) { c.used.res = true; this.log('黑暗共鸣者：这次不会被战斗破坏'); return true; }
-      if (c.id === 'sonic_chick' && this.atk(vs) >= 1900) { this.log('音速雏鸡：不会被攻击力 1900 以上的怪兽破坏'); return true; }
+      if (c.id === 'dark_resonator' && !c.used.res) { c.used.res = true; this.log('黑暗共鸣者：这次不会被战斗破坏'); this.laterFx = { card: c, text: '共鸣屏障！每回合 1 次，不会被战斗破坏。' }; return true; }
+      if (c.id === 'sonic_chick' && this.atk(vs) >= 1900) { this.log('音速雏鸡：不会被攻击力 1900 以上的怪兽破坏'); this.laterFx = { card: c, text: '对手攻击力 1900 以上，音速雏鸡不会被战斗破坏！' }; return true; }
       return false;
     }
 
     async resolveBattle(p, a, t, res) {
       const o = this.opp(p);
       const wasDef = t.pos === 'def';
-      if (!t.faceUp) { t.faceUp = true; this.log(`里侧怪兽翻开：${t.def.name}（${this.atk(t)}/${this.defv(t)}）`); this.changed(); }
+      if (!t.faceUp) { t.faceUp = true; this.log(`里侧怪兽翻开：${t.def.name}（${this.atk(t)}/${this.defv(t)}）`); this.changed(); await this.fx({ type: 'flip', card: t }); }
 
       // 伤害计算前效果
       if (a.id === 'catastor' || t.id === 'catastor') {
         const victim = a.id === 'catastor' ? t : a;
         const actor = a.id === 'catastor' ? p : o;
+        if (victim.def.attr !== '暗') await this.effectFx(a.id === 'catastor' ? a : t, `与非暗属性怪兽「${victim.def.name}」战斗，伤害计算前直接破坏！`);
         if (victim.def.attr !== '暗' && !(await this.destroyNegated(actor, '正义盟军·灾亡'))) {
-          this.toGY(victim, '被灾亡破坏'); return;
+          await this.kill(victim, '被灾亡破坏'); return;
         }
       }
       if (a.id === 'exploder' && this.atk(t) <= this.atk(a)) {
         const use = await this.yesNo(p, `爆炸翼龙：直接破坏 ${t.def.name} 并给予 ${this.atk(t)} 伤害？`);
         if (use && !(await this.destroyNegated(p, '爆炸翼龙'))) {
           const dmg = this.atk(t);
-          this.toGY(t, '被爆炸翼龙破坏');
-          this.damage(o, dmg, '爆炸翼龙');
+          await this.effectFx(a, `爆炸！不进行伤害计算，破坏「${t.def.name}」并给予 ${dmg} 点伤害！`);
+          await this.kill(t, '被爆炸翼龙破坏');
+          await this.hurt(o, dmg, '爆炸翼龙');
           return;
         }
       }
       let halved = 0;
       if (a.id === 'turbo_warrior' && t.def.mtype === 'synchro' && this.level(t) >= 6) {
-        halved = Math.floor(this.atk(t) / 2); t.tempAtk -= halved; this.log(`涡轮战士：${t.def.name} 攻击力减半 → ${this.atk(t)}`);
+        halved = Math.floor(this.atk(t) / 2); t.tempAtk -= halved; this.log(`涡轮战士：${t.def.name} 攻击力减半 → ${this.atk(t)}`); await this.effectFx(a, `涡轮冲击！「${t.def.name}」攻击力减半 → ${this.atk(t)}`);
       }
       let bonus = 0;
-      if (a.id === 'nitro_warrior' && this.P(p).spellUsed && !a.used.nitro) { a.used.nitro = true; bonus = 1000; this.log('氮气战士：攻击力 +1000！'); }
+      if (a.id === 'nitro_warrior' && this.P(p).spellUsed && !a.used.nitro) { a.used.nitro = true; bonus = 1000; this.log('氮气战士：攻击力 +1000！'); await this.effectFx(a, '这回合发动过魔法！氮气全开，攻击力 +1000！'); }
 
       const av = this.atk(a, { battleBonus: bonus });
+      await this.fx({ type: 'clash', attacker: a, target: t, p, av });
       if (!wasDef) {
         const tv = this.atk(t);
         if (av > tv) {
-          if (!this.battleIndestructible(t, a)) this.toGY(t, '被战斗破坏');
-          if (!res.noDamage) this.damage(o, av - tv, '战斗');
+          if (!this.battleIndestructible(t, a)) await this.kill(t, '被战斗破坏');
+          if (!res.noDamage) await this.hurt(o, av - tv, '战斗');
         } else if (av < tv) {
-          if (!this.battleIndestructible(a, t)) this.toGY(a, '被战斗破坏');
-          this.damage(p, tv - av, '战斗');
+          if (!this.battleIndestructible(a, t)) await this.kill(a, '被战斗破坏');
+          await this.hurt(p, tv - av, '战斗');
         } else if (av > 0) {
-          if (!this.battleIndestructible(t, a)) this.toGY(t, '同归于尽');
-          if (!this.battleIndestructible(a, t)) this.toGY(a, '同归于尽');
+          if (!this.battleIndestructible(t, a)) await this.kill(t, '同归于尽');
+          if (!this.battleIndestructible(a, t)) await this.kill(a, '同归于尽');
         }
       } else {
         const dv = this.defv(t);
         if (av > dv) {
-          if (!this.battleIndestructible(t, a)) this.toGY(t, '被战斗破坏');
-          if (a.def.pierce && !res.noDamage) this.damage(o, av - dv, '贯通');
+          if (!this.battleIndestructible(t, a)) await this.kill(t, '被战斗破坏');
+          if (a.def.pierce && !res.noDamage) await this.hurt(o, av - dv, '贯通');
         } else if (av < dv) {
-          this.damage(p, dv - av, '反弹');
+          await this.hurt(p, dv - av, '反弹');
         }
       }
+      if (this.laterFx) { const lf = this.laterFx; this.laterFx = null; await this.effectFx(lf.card, lf.text); }
       if (halved && this.zoneOf(t)) t.tempAtk += halved;
       if (this.over()) return;
       if (a.id === 'red_dragon' && wasDef && this.allMonsters(p).includes(a)) {
         const defs = this.allMonsters(o).filter((x) => x.pos === 'def');
         if (defs.length && !(await this.destroyNegated(p, '红莲魔龙'))) {
           this.log('🔥 红莲魔龙：「深红地狱烈焰」！');
-          for (const m of defs) this.toGY(m, '被红莲魔龙破坏');
+          await this.effectFx(a, '深红地狱烈焰！破坏对方场上全部守备表示怪兽！');
+          for (const m of defs) await this.kill(m, '被红莲魔龙破坏');
         }
       }
     }

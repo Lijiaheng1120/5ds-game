@@ -206,3 +206,19 @@ test('AI 对 AI：200 局都能正常结束', async () => {
   assert.ok(synchros > 200, '同调应当经常出现');
   assert.ok(wins[0] > 40 && wins[1] > 40, '两边胜率不应太悬殊');
 });
+
+test('动画钩子：同调、召唤、破坏、伤害事件按顺序触发，且在状态变化前发出破坏事件', async () => {
+  const d = await started(21, 0);
+  const evs = [];
+  d.onFx = async (ev) => { evs.push(ev.type); if (ev.type === 'destroy') assert.ok(d.zoneOf(ev.card), '破坏动画时卡还在场上'); };
+  d.turn = 2;
+  put(d, 0, 'debris_dragon'); put(d, 0, 'max_warrior');
+  const sd = d.P(0).extra.find((c) => c.id === 'stardust');
+  await d.synchroSummon(0, sd.uid);
+  const t = put(d, 1, 'mad_archfiend');
+  await d.enterBattle();
+  await d.attack(0, sd.uid, t.uid);
+  for (const k of ['synchro', 'synchroLand', 'phase', 'declare', 'clash', 'destroy', 'damage']) assert.ok(evs.includes(k), k);
+  assert.ok(evs.indexOf('synchro') < evs.indexOf('synchroLand'));
+  assert.equal(d.P(1).lp, 4000 - 700);
+});

@@ -63,6 +63,32 @@
   M('red_dragon', { name: '红莲魔龙', level: 8, atk: 3000, def: 2000, attr: '暗', race: '龙', mtype: 'synchro',
     text: '调整＋调整以外怪兽 1 只以上。攻击守备表示怪兽的伤害计算后，破坏对方场上全部守备表示怪兽。' });
 
+
+  // 卡面短效果 + 同调口上
+  const SHORT = {
+    junk_synchron: '召唤时：墓地 ≤2 星怪兽守备复活', debris_dragon: '召唤时：墓地 ATK≤500 怪兽复活', tuningware: '作为同调素材：抽 1 张',
+    speed_warrior: '召唤回合战斗阶段 ATK 翻倍', quillbolt: '有调整时：从墓地复活', sonic_chick: '不被 ATK≥1900 战斗破坏', max_warrior: '通常怪兽',
+    tuning: '检索「废品同调士」，墓地 +1', double_summon: '本回合可再通常召唤 1 次', monster_reborn: '复活双方墓地 1 只怪兽',
+    scrap_iron: '无效攻击，再盖放', defense_draw: '战斗伤害 0 并抽 1 张', magical_android: '同调：调整+非调整',
+    junk_warrior: '吸收 ≤2 星怪兽的攻击力', turbo_warrior: '攻击 6 星以上同调时其 ATK 减半', nitro_warrior: '发动过魔法时 ATK+1000',
+    stardust: '解放自身无效破坏，结束阶段回归', dark_resonator: '每回合 1 次不被战斗破坏', chain_resonator: '有同调时：卡组拉共鸣者',
+    mad_archfiend: '贯通伤害', vice_dragon: '对方有怪兽时手牌特召（攻守减半）', medium_golem: '通常怪兽', big_piece_golem: '通常怪兽',
+    fissure: '破坏对方 ATK 最低的怪兽', rush_recklessly: '自己 1 只怪兽 ATK+700', sakuretsu: '破坏攻击怪兽', mirror_force: '破坏对方全部攻击表示怪兽',
+    catastor: '与非暗属性战斗：直接破坏', goyo: '同调：调整+非调整', exploder: '直接破坏并造成其 ATK 伤害', red_dragon: '攻击守备后：全灭守备怪兽',
+  };
+  const CHANT = {
+    stardust: '集结的星辰，化为新的力量！成为照亮前路的光芒吧！同调召唤！飞翔吧，星尘龙！',
+    red_dragon: '王者的鼓动，于此刻响彻大地！见证这股力量吧！同调召唤！我的魂，红莲魔龙！',
+    junk_warrior: '集结的星辰，召唤新的力量！成为光芒照耀的道路吧！同调召唤！出来吧，废品战士！',
+    nitro_warrior: '集结的星辰，点燃新的力量！同调召唤！全开吧，氮气战士！',
+    turbo_warrior: '集结的星辰，化为疾风！同调召唤！加速吧，涡轮战士！',
+    exploder: '王者的怒火，化为爆炎之翼！同调召唤！爆炸翼龙！',
+    catastor: '正义的使者，降临吧！同调召唤！正义盟军·灾亡！',
+    goyo: '守护之力，束缚邪恶！同调召唤！五阳卫士！',
+    magical_android: '心灵之力，凝聚成形！同调召唤！魔力机械人！',
+  };
+  for (const id in C) { C[id].short = SHORT[id] || ''; if (CHANT[id]) C[id].chant = CHANT[id]; }
+
   function rep(id, n) { return Array(n).fill(id); }
   const DECKS = {
     yusei: {

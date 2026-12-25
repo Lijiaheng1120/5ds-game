@@ -1,0 +1,64 @@
+(function (root) {
+  'use strict';
+  const GLYPH = {
+    junk_synchron: '🔧', debris_dragon: '🐉', tuningware: '📡', speed_warrior: '💨', quillbolt: '🦔', sonic_chick: '🐤', max_warrior: '🛡️',
+    tuning: '🎼', double_summon: '✌️', monster_reborn: '☥', scrap_iron: '🎃', defense_draw: '🃏', sakuretsu: '🦾', mirror_force: '🪞',
+    magical_android: '🔮', junk_warrior: '🤖', turbo_warrior: '🌪️', nitro_warrior: '🔥', stardust: '🐉',
+    dark_resonator: '🔔', chain_resonator: '⛓️', mad_archfiend: '👹', vice_dragon: '🐲', medium_golem: '🗿', big_piece_golem: '🗿',
+    fissure: '⚡', rush_recklessly: '💪', catastor: '🦿', goyo: '👮', exploder: '💥', red_dragon: '🐲',
+  };
+  const ART = { stardust: 'art-stardust', red_dragon: 'art-red' };
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])); }
+
+  function typeLine(d) {
+    if (d.kind === 'spell') return '魔法卡';
+    if (d.kind === 'trap') return '陷阱卡';
+    const parts = [d.race + '族'];
+    if (d.mtype === 'synchro') parts.push('同调');
+    if (d.tuner) parts.push('调整');
+    parts.push(d.mtype === 'normal' ? '通常' : '效果');
+    return parts.join(' / ');
+  }
+
+  // c: 卡牌实例 {uid, def, ...}；duel 可选，用于显示当前攻守
+  function cardHTML(c, o, duel) {
+    o = o || {};
+    const d = c.def;
+    const size = o.size || 'md';
+    const cls = ['card', 'sz-' + size];
+    if (o.hidden) cls.push('back');
+    else cls.push(d.kind === 'monster' ? d.mtype : d.kind);
+    if (o.field && d.kind === 'monster' && c.pos === 'def') cls.push('def');
+    if (o.peek) cls.push('peek');
+    if (o.extra) cls.push(...o.extra);
+    const data = c.uid != null ? `data-uid="${c.uid}"` : '';
+    if (o.hidden) return `<div class="${cls.join(' ')}" ${data}><div class="ring"></div></div>`;
+    const big = size === 'lg' || size === 'xl';
+    const attr = d.kind === 'spell' ? '魔' : d.kind === 'trap' ? '陷' : d.attr;
+    let lv;
+    if (d.kind === 'monster') lv = `<div class="c-lv">${'★'.repeat(d.level)}</div>`;
+    else lv = `<div class="c-lv st">【${d.kind === 'spell' ? '魔法卡' : '陷阱卡'}】</div>`;
+    const art = `<div class="c-art ${ART[c.id || d.id] || 'art-' + attr}"><span class="glyph">${GLYPH[d.id] || '✦'}</span></div>`;
+    const text = `<div class="c-text"><span class="ty">【${typeLine(d)}】</span>${big ? esc(d.text) : esc(d.short || d.text)}</div>`;
+    let stat = '';
+    if (d.kind === 'monster') {
+      const atk = duel && c.owner != null ? duel.atk(c) : d.atk;
+      const df = duel && c.owner != null ? duel.defv(c) : d.def;
+      const cmp = (v, b) => (v > b ? 'up' : v < b ? 'down' : '');
+      stat = `<div class="c-stat">ATK/<span class="${cmp(atk, d.atk)}">${atk}</span>&nbsp; DEF/<span class="${cmp(df, d.def)}">${df}</span></div>`;
+    }
+    let tag = '';
+    if (d.tuner) tag = '<div class="c-tag">调整</div>';
+    else if (d.mtype === 'synchro') tag = '<div class="c-tag syn">同调</div>';
+    return `<div class="${cls.join(' ')}" ${data}>
+      <div class="c-top"><span class="c-name">${esc(d.name)}</span><span class="c-attr a-${attr}">${attr}</span></div>
+      ${lv}${tag}${art}${text}${stat}</div>`;
+  }
+
+  // 仅定义（图鉴用）
+  function defHTML(def, size) { return cardHTML({ def, id: def.id }, { size }); }
+
+  const api = { cardHTML, defHTML, typeLine, esc, GLYPH };
+  root.YGOView = api;
+})(this);
