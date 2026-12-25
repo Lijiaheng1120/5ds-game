@@ -40,6 +40,7 @@
       this.endReason = '';
       this.pendingReturn = [];
       this.tempBanish = [];
+      this.stats = [0, 1].map(() => ({ synchros: [], summoned: [], kills: 0, traps: 0, spells: 0, dmg: {}, best: 0 }));
       this.battleOver = false;
       this.players = opts.decks.map((d, i) => {
         if (d.main.length < 20 || d.main.length > 30) throw new Error('主卡组需 20-30 张');
@@ -47,7 +48,7 @@
         const cnt = {};
         for (const id of d.main.concat(d.extra)) if ((cnt[id] = (cnt[id] || 0) + 1) > 3) throw new Error('同名卡最多 3 张：' + id);
         return {
-          idx: i, name: d.name, lp: RULES.LP, skill: d.skill, skillUsed: false,
+          idx: i, name: d.name, lp: (opts.lp && opts.lp[i]) || RULES.LP, skill: d.skill, skillUsed: false,
           deck: d.main.map((id) => inst(id, i)), extra: d.extra.map((id) => { const c = inst(id, i); c.faceUp = true; return c; }),
           hand: [], gy: [], banished: [], monsters: [null, null, null], st: [null, null, null],
           summonsLeft: 1, spellUsed: false, noTribute: false,
@@ -66,18 +67,22 @@
         monsters: pl.monsters.map(cc), st: pl.st.map(cc) }));
       d.pendingReturn = this.pendingReturn.map((r) => ({ card: cc(r.card) }));
       d.tempBanish = this.tempBanish.map((r) => ({ card: cc(r.card) }));
-      d.laterFx = null; d.logs = []; d.onLog = function () {}; d.onChange = function () {}; d.onFx = null; d.sim = true;
+      d.laterFx = null; d.stats = null; d.ssOnce = Object.assign({}, this.ssOnce || {}); d.logs = []; d.onLog = function () {}; d.onChange = function () {}; d.onFx = null; d.sim = true;
       d.rand = rng(seed || 12345);
       return d;
     }
 
     // ---------- 基础工具 ----------
-    log(msg) { if (this.sim) return; this.logs.push(msg); this.onLog(msg); }
+    log(msg) {
+      if (this.sim) return;
+      if (this.stats && msg.includes('发动陷阱')) for (const pl of this.players) if (msg.startsWith('📕 ' + pl.name + ' ')) this.stats[pl.idx].traps++;
+      this.logs.push(msg); this.onLog(msg);
+    }
     opp(p) { return 1 - p; }
     P(p) { return this.players[p]; }
     over() { return this.winner !== null; }
     shuffle(arr) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(this.rand() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } }
-    changed() { this.onChange(this); }
+    changed() { if (this.gCleanup) this.gCleanup(); this.onChange(this); }
     // 动画/演出钩子：UI 可以 await 播放动画，测试中为空操作
     async fx(ev) { if (this.onFx && !this.over()) { try { await this.onFx(ev, this); } catch (e) { /* 演出失败不影响规则 */ } } }
     async kill(c, why, style) {
@@ -90,14 +95,18 @@
         return;
       }
       await this.fx({ type: 'destroy', card: c, style: style || (why && why.includes('解放') ? 'tribute' : 'destroy') });
+      const ctl0 = this.controllerOf(c);
+      if (this.stats && ctl0 != null && ctl0 !== this.current && c.def.kind === 'monster' && style !== 'tribute') this.stats[this.current].kills++;
       this.toGY(c, why);
+      if (c.def.pool && c.def.kind === 'monster' && !this.over()) { c.lastCtl = ctl0; await this.gTrig(c, 'died'); }
     }
     async hurt(p, n, why) {
       if (n <= 0 || this.over()) return;
+      if (why && /战斗|贯通|反弹|直接攻击/.test(why) && this.noDmgTurn && this.noDmgTurn.turn === this.turn && this.noDmgTurn.p === p && this.phase === 'battle') return;
       await this.fx({ type: 'damage', p, n, from: this.P(p).lp, to: Math.max(0, this.P(p).lp - n) });
       this.damage(p, n, why);
     }
-    async summonFx(c, how) { this.changed(); await this.fx({ type: 'summon', card: c, how }); }
+    async summonFx(c, how) { this.changed(); await this.fx({ type: 'summon', card: c, how }); if (this.gAfterSummon) await this.gAfterSummon(c, how); }
     async effectFx(c, text) { this.changed(); await this.fx({ type: 'effect', card: c, text }); }
 
     async choose(p, req) {
@@ -123,16 +132,18 @@
       const ctl = this.controllerOf(c);
       if (c.id === 'hundred_eyes' && c.faceUp) return true;
       if (c.id === 'infernity_guardian' && c.faceUp && ctl != null && this.handZero(ctl)) return true;
+      if (c.def.pool && this.gHas(c, 'effImmune')) return true;
       return false;
     }
     atk(c, ctx) {
       let base = c.def.atk;
       if (c.id === 'speed_warrior' && c.summonKind === 'normal' && c.summonTurn === this.turn && this.phase === 'battle') base *= 2;
-      let v = base + c.atkMod + c.tempAtk;
+      if (c.noTribAtk != null) base = c.noTribAtk;
+      let v = base + c.atkMod + c.tempAtk + (this.zoneOf(c) ? this.gAtkBonus(c, 'atk') : 0);
       if (ctx && ctx.battleBonus) v += ctx.battleBonus;
       return Math.max(0, v);
     }
-    defv(c) { return Math.max(0, c.def.def + c.defMod); }
+    defv(c) { return Math.max(0, c.def.def + c.defMod + (this.zoneOf(c) ? this.gAtkBonus(c, 'def') : 0)); }
     zoneOf(c) {
       for (const pl of this.players) {
         let i = pl.monsters.indexOf(c); if (i >= 0) return { p: pl.idx, area: 'monsters', i };
@@ -148,6 +159,7 @@
       if (n <= 0 || this.over()) return;
       const pl = this.P(p);
       pl.lp = Math.max(0, pl.lp - n);
+      if (this.stats) { const st = this.stats[this.opp(p)]; st.dmg[this.turn] = (st.dmg[this.turn] || 0) + n; st.best = Math.max(st.best, st.dmg[this.turn]); }
       this.log(`💥 ${pl.name} 受到 ${n} 点伤害${why ? '（' + why + '）' : ''}，剩余 LP ${pl.lp}`);
       if (pl.lp <= 0) this.lose(p, 'LP 归零');
     }
@@ -179,7 +191,7 @@
     }
     resetCard(c) {
       c.faceUp = false; c.pos = 'atk'; c.atkMod = 0; c.defMod = 0; c.tempAtk = 0; c.attacks = 0;
-      c.summonKind = null; c.summonTurn = -1; c.posChanged = false; c.used = {}; c.lvSet = 0;
+      c.summonKind = null; c.summonTurn = -1; c.posChanged = false; c.used = {}; c.lvSet = 0; c.noTribAtk = null; c.equipTo = null; c.shield1 = false;
     }
     removeFrom(arr, c) { const i = arr.indexOf(c); if (i >= 0) arr.splice(i, 1); return i >= 0; }
 
@@ -193,6 +205,7 @@
       c.pos = pos === 'set' ? 'def' : pos;
       c.faceUp = pos !== 'set';
       c.summonTurn = this.turn; c.summonKind = kind; c.attacks = 0; c.posChanged = false;
+      if (this.stats && !this.sim) this.stats[p].summoned.push(c.id);
       return true;
     }
     controllerOf(c) { const z = this.zoneOf(c); return z ? z.p : null; }
@@ -224,6 +237,8 @@
         this.changed();
         await this.fx({ type: 'draw', p: this.current, card: pl.hand[pl.hand.length - 1] });
       } else this.log('先攻第一回合不抽卡');
+      await this.gStandby(this.current);
+      for (const c of this.allMonsters(this.current)) c.shield1 = false;
       this.phase = 'main';
       this.changed();
     }
@@ -284,6 +299,7 @@
     tributesNeeded(p, c) {
       const lv = this.level(c);
       if (this.P(p).noTribute) return 0;
+      if (c.def.pool && lv >= 5 && this.gNoTribute(p, c)) return 0;
       return lv >= 7 ? 2 : lv >= 5 ? 1 : 0;
     }
 
@@ -318,8 +334,10 @@
         for (const uid of tributes) await this.kill(this.allMonsters(p).find((x) => x.uid === uid), '被解放');
       }
       if (pl.noTribute && need === 0 && this.level(c) >= 5) pl.noTribute = false;
+      const nt = need === 0 && c.def.pool && this.level(c) >= 5 && !pl.noTribute ? this.gNoTribute(p, c) : null;
       this.removeFrom(pl.hand, c);
       pl.summonsLeft -= 1;
+      if (nt && nt.atk != null) c.noTribAtk = nt.atk;
       if (opt.set) {
         this.place(p, c, 'set', 'normal'); c.setTurn = this.turn;
         this.log(`🂠 ${pl.name} 盖放了 1 只怪兽`);
@@ -395,6 +413,8 @@
       c.faceUp = true; c.pos = 'atk'; c.posChanged = true;
       this.log(`🔄 ${this.P(p).name} 反转召唤 ${c.def.name}`);
       this.changed();
+      await this.gTrig(c, 'flip');
+      if (this.zoneOf(c)) await this.gOnSummonTraps(this.opp(p), c, 'normal');
       return { ok: true };
     }
 
@@ -476,12 +496,13 @@
         if (c.id === 'junk_gardna' && !c.used.gardna && this.faceUpMonsters(o).length) out.push({ card: c, key: 'gardna', label: '改变对方怪兽表示形式', desc: '每回合 1 次：攻击表示 ↔ 守备表示' });
         if (c.id === 'junk_archer' && !c.used.archer && c.attacks === 0 && this.allMonsters(o).length) out.push({ card: c, key: 'archer', label: '除外对方 1 只怪兽', desc: '每回合 1 次：直到结束阶段' });
       }
-      return out;
+      return out.concat(this.gIgnitions(p));
     }
 
     async ignite(p, uid, key) {
       const ig = this.ignitions(p).find((x) => x.card.uid === uid && x.key === key);
       if (!ig) return { ok: false, err: '现在不能发动' };
+      if (key.startsWith('g:')) return this.gIgnite(p, ig.card, key);
       const c = ig.card, pl = this.P(p), o = this.opp(p);
       if (key === 'vice') return this.specialFromHand(p, uid);
       if (key === 'quillbolt') return this.quillboltRevive(p, uid);
@@ -584,6 +605,10 @@
         if (tuners.length !== 1) continue;
         if (sc.def.needTuner && tuners[0].id !== sc.def.needTuner) continue;
         if (sc.def.minNonTuners && set.length - 1 < sc.def.minNonTuners) continue;
+        const tu = tuners[0].def;
+        if (sc.def.tunerName && tu.en !== sc.def.tunerName) continue;
+        if (sc.def.tunerArch && !(tu.arch === sc.def.tunerArch || (tu.en && tu.en.includes(sc.def.tunerArch)))) continue;
+        if (sc.def.tunerAttr && tu.attr !== sc.def.tunerAttr) continue;
         const sum = set.reduce((s, x) => s + this.level(x), 0);
         if (sum === this.level(sc)) out.push(set);
       }
@@ -621,6 +646,8 @@
       this.place(p, sc, 'atk', 'synchro', zone);
       this.changed();
       await this.fx({ type: 'synchroLand', card: sc });
+      this.afterSynchro = sc;
+      if (this.stats) this.stats[p].synchros.push(sc.id);
       for (const m of set) if (m.id === 'tuningware') { this.draw(p); this.log('调和装置：抽 1 张卡'); await this.effectFx(m, '作为同调素材送去墓地，抽 1 张卡！'); }
       for (const m of set) if (m.id === 'nitro_synchron' && sc.id === 'nitro_warrior') { this.draw(p); this.log('氮气同调士：抽 1 张卡'); await this.effectFx(m, '成为氮气战士的同调素材，抽 1 张卡！'); }
       for (const m of set) if (m.id === 'flare_resonator') { sc.atkMod += 300; this.log(`火焰共鸣者：${sc.def.name} 攻击力 +300`); await this.effectFx(m, `用作同调素材！「${sc.def.name}」攻击力上升 300 → ${this.atk(sc)}`); }
@@ -649,6 +676,10 @@
         if (bonus > 0) { sc.atkMod += bonus; this.log(`废品战士攻击力上升 ${bonus} → ${this.atk(sc)}`); await this.effectFx(sc, `吸收场上 2 星以下怪兽的力量！攻击力上升 ${bonus} → ${this.atk(sc)}`); }
       }
       this.changed();
+      this.afterSynchro = null;
+      await this.gTrig(sc, 'synchro');
+      if (this.zoneOf(sc)) await this.gTrig(sc, 'ss');
+      if (this.zoneOf(sc)) await this.gOnSummonTraps(this.opp(p), sc, 'special');
       return { ok: true, card: sc };
     }
 
@@ -705,6 +736,10 @@
     }
     canActivateSpell(p, c) {
       if (c.def.kind !== 'spell' || this.current !== p) return false;
+      if (c.def.pool) {
+        if (this.P(p).hand.includes(c) && this.freeZone(p, 'st') < 0) return false;
+        return this.gCanSpell(p, c);
+      }
       const okPhase = this.phase === 'main' || (c.id === 'rush_recklessly' && this.phase === 'battle');
       if (!okPhase) return false;
       const fromHand = this.P(p).hand.includes(c);
@@ -720,6 +755,7 @@
       if (pl.hand.includes(c)) { this.removeFrom(pl.hand, c); pl.st[this.freeZone(p, 'st')] = c; }
       c.faceUp = true;
       pl.spellUsed = true;
+      if (this.stats) this.stats[p].spells++;
       this.log(`📗 ${pl.name} 发动魔法「${c.def.name}」`);
       this.changed();
       await this.fx({ type: 'activate', card: c, p });
@@ -730,6 +766,7 @@
     }
 
     async resolveSpell(p, c) {
+      if (c.def.pool) return this.gResolveSpell(p, c);
       const pl = this.P(p), o = this.opp(p);
       if (c.id === 'tuning') {
         const cands = pl.deck.filter((x) => x.def.archetype === 'synchron');
@@ -795,6 +832,9 @@
       const pl = this.P(p);
       if (pl.skillUsed || this.current !== p || this.phase !== 'main') return false;
       if (pl.skill === 'gather_stars') return pl.deck.some((x) => x.def.tuner);
+      if (pl.skill === 'black_wind') return pl.deck.some((x) => x.def.kind === 'monster' && /Blackwing/.test(x.def.en || ''));
+      if (pl.skill === 'rose_bloom') return pl.deck.some((x) => x.def.kind === 'monster' && x.def.race === '植物');
+      if (pl.skill === 'security') return pl.deck.some((x) => x.def.kind === 'trap');
       if (pl.skill === 'infernity_soul') return pl.hand.length >= 1 && pl.hand.length <= 3 && this.freeZone(p) >= 0
         && pl.gy.concat(pl.hand).some((x) => this.isInf(x) && x.def.kind === 'monster' && x.def.mtype !== 'synchro');
       if (pl.skill === 'kings_presence') return pl.lp <= this.P(this.opp(p)).lp && pl.summonsLeft > 0
@@ -814,6 +854,22 @@
         const t = cands.find((x) => x.uid === v) || cands[0];
         this.removeFrom(pl.deck, t); pl.hand.push(t); this.shuffle(pl.deck);
         this.log(`🔍 ${t.def.name} 加入手牌`);
+      } else if (pl.skill === 'black_wind' || pl.skill === 'rose_bloom' || pl.skill === 'security') {
+        const test = pl.skill === 'black_wind' ? (x) => x.def.kind === 'monster' && /Blackwing/.test(x.def.en || '')
+          : pl.skill === 'rose_bloom' ? (x) => x.def.kind === 'monster' && x.def.race === '植物' : (x) => x.def.kind === 'trap';
+        const seen = new Set();
+        const cands = pl.deck.filter((x) => test(x) && !seen.has(x.id) && seen.add(x.id));
+        const v = await this.ask1(p, `${SKILLS[pl.skill].name}：选择加入手牌的卡`, cands.map((x) => ({ label: x.def.name, value: x.uid, card: x })), false, { kind: 'search' });
+        const t = cands.find((x) => x.uid === v) || cands[0];
+        this.removeFrom(pl.deck, t); pl.hand.push(t); this.shuffle(pl.deck);
+        this.log(`🔍 ${t.def.name} 加入手牌`);
+        if (pl.skill === 'rose_bloom') { pl.lp += 500; this.log(`💚 ${pl.name} 回复 500 LP`); }
+        if (pl.skill === 'black_wind' && this.freeZone(p) >= 0) {
+          const hs = pl.hand.filter(test);
+          const w = await this.ask1(p, '黑旋风之翼：从手牌特殊召唤 1 只黑羽怪兽', hs.map((x) => ({ label: x.def.name, value: x.uid, card: x })), true, { kind: 'revive' });
+          const u = hs.find((x) => x.uid === w);
+          if (u) { this.removeFrom(pl.hand, u); this.place(p, u, 'atk', 'special'); this.log(`🪶 ${u.def.name} 特殊召唤`); await this.summonFx(u, 'special'); }
+        }
       } else if (pl.skill === 'infernity_soul') {
         this.log(`🕳 ${pl.name} 把 ${pl.hand.length} 张手牌全部送去墓地`);
         while (pl.hand.length) pl.gy.push(pl.hand.shift());
@@ -836,15 +892,15 @@
 
     // ---------- 战斗 ----------
     canAttack(p, c) {
-      return this.current === p && this.phase === 'battle' && !this.battleOver && this.turn > 1 && c && c.faceUp && c.pos === 'atk' && c.attacks === 0
-        && this.P(p).monsters.includes(c);
+      return this.current === p && this.phase === 'battle' && !this.battleOver && this.turn > 1 && c && c.faceUp && c.pos === 'atk'
+        && c.attacks < (this.gHas(c, 'twice') ? 2 : 1) && this.P(p).monsters.includes(c);
     }
     attackTargets(p, c) {
       if (!this.canAttack(p, c)) return [];
       const all = this.allMonsters(this.opp(p));
-      const opps = all.filter((m) => !(m.faceUp && m.def.earthbound));
+      const opps = all.filter((m) => !(m.faceUp && (m.def.earthbound || this.gHas(m, 'noTarget'))));
       const out = opps.map((m) => m.uid);
-      if (!opps.length || c.def.earthbound) out.push('direct');
+      if (!opps.length || c.def.earthbound || this.gHas(c, 'direct')) out.push('direct');
       return out;
     }
 
@@ -894,7 +950,9 @@
 
       if (!t) {
         await this.fx({ type: 'clash', attacker: a, target: null, p });
-        await this.hurt(o, res.noDamage ? 0 : this.atk(a), a.def.name + ' 直接攻击');
+        const dd = res.noDamage ? 0 : this.atk(a);
+        await this.hurt(o, dd, a.def.name + ' 直接攻击');
+        if (!this.over()) await this.gAfterBattle(p, a, null, { dealt: dd });
         this.changed();
         return { ok: true };
       }
@@ -918,6 +976,7 @@
       await this.fx({ type: 'activate', card: trap, p: o });
       const cnt = trap.id === 'mirror_force' ? this.allMonsters(p).filter((m) => m.faceUp && m.pos === 'atk').length : 1;
       if (trap.def.destroys && await this.destroyNegated(o, trap.def.name, trap, cnt)) return res;
+      if (trap.def.pool) { await this.gTrapAttack(o, p, trap, a, res); if (this.zoneOf(trap)) this.toGY(trap); return res; }
       if (trap.id === 'infernity_break') {
         const g = op.gy.find((m) => this.isInf(m) && m.def.kind === 'monster');
         if (g) { this.removeFrom(op.gy, g); op.banished.push(g); this.log(`除外墓地的 ${g.def.name}`); }
@@ -952,6 +1011,9 @@
     }
 
     battleIndestructible(c, vs) {
+      if (this.protectTurn && this.protectTurn.turn === this.turn && this.controllerOf(c) === this.protectTurn.p) return true;
+      if (c.def.pool && this.gHas(c, 'noBattleDestroy')) { this.log(`${c.def.name} 不会被战斗破坏`); return true; }
+      if (c.def.pool && this.gHas(c, 'battleShield1') && !c.shield1) { c.shield1 = true; this.log(`${c.def.name}：这次不会被战斗破坏`); return true; }
       if (c.id === 'infernity_guardian' && this.controllerOf(c) != null && this.handZero(this.controllerOf(c))) {
         this.log('永火守护者：手牌为 0，不会被战斗破坏'); this.laterFx = { card: c, text: '手牌为 0！不会被战斗破坏。' }; return true;
       }
@@ -973,7 +1035,7 @@
     async resolveBattle(p, a, t, res) {
       const o = this.opp(p);
       const wasDef = t.pos === 'def';
-      if (!t.faceUp) { t.faceUp = true; this.log(`里侧怪兽翻开：${t.def.name}（${this.atk(t)}/${this.defv(t)}）`); this.changed(); await this.fx({ type: 'flip', card: t }); }
+      if (!t.faceUp) { t.faceUp = true; this.log(`里侧怪兽翻开：${t.def.name}（${this.atk(t)}/${this.defv(t)}）`); this.changed(); await this.fx({ type: 'flip', card: t }); await this.gTrig(t, 'flip'); if (!this.zoneOf(t) || !this.zoneOf(a) || this.over()) return; }
 
       // 伤害计算前效果
       if (a.id === 'catastor' || t.id === 'catastor') {
@@ -1004,15 +1066,16 @@
       const av = this.atk(a, { battleBonus: bonus });
       this.usedShield = false;
       const tWasDef = wasDef, tAtk = t.def.atk;
+      let dealt = 0;
       await this.fx({ type: 'clash', attacker: a, target: t, p, av });
       if (!wasDef) {
         const tv = this.atk(t);
         if (av > tv) {
           if (!this.battleIndestructible(t, a)) await this.kill(t, '被战斗破坏');
-          if (!res.noDamage) await this.hurt(o, av - tv, '战斗');
+          if (!res.noDamage && !this.gHas(t, 'noDmg')) { await this.hurt(o, av - tv, '战斗'); dealt = av - tv; }
         } else if (av < tv) {
           if (!this.battleIndestructible(a, t)) await this.kill(a, '被战斗破坏');
-          await this.hurt(p, tv - av, '战斗');
+          if (!this.gHas(a, 'noDmg')) await this.hurt(p, tv - av, '战斗');
         } else if (av > 0) {
           if (!this.battleIndestructible(t, a)) await this.kill(t, '同归于尽');
           if (!this.battleIndestructible(a, t)) await this.kill(a, '同归于尽');
@@ -1022,9 +1085,9 @@
         if (av > dv) {
           if (!this.battleIndestructible(t, a)) await this.kill(t, '被战斗破坏');
           const dwarf = this.handZero(p) && this.faceUpMonsters(p).some((m) => m.id === 'infernity_dwarf');
-          if ((a.def.pierce || dwarf) && !res.noDamage) await this.hurt(o, av - dv, '贯通');
+          if ((a.def.pierce || dwarf) && !res.noDamage && !this.gHas(t, 'noDmg')) { await this.hurt(o, av - dv, '贯通'); dealt = av - dv; }
         } else if (av < dv) {
-          await this.hurt(p, dv - av, '反弹');
+          if (!this.gHas(a, 'noDmg')) await this.hurt(p, dv - av, '反弹');
         }
       }
       if (this.laterFx) { const lf = this.laterFx; this.laterFx = null; await this.effectFx(lf.card, lf.text); }
@@ -1061,6 +1124,8 @@
           if (n > 0) { await this.effectFx(a, `吞噬意念！回复 ${n} 点 LP。`); this.P(p).lp += n; this.log(`💚 ${this.P(p).name} 回复 ${n} LP → ${this.P(p).lp}`); await this.fx({ type: 'heal', p, n }); }
         }
       }
+      await this.gAfterBattle(p, a, t, { dealt, tDestroyed, aDestroyed, tAtk });
+      if (this.over()) return;
       if (a.id === 'red_dragon' && wasDef && this.allMonsters(p).includes(a)) {
         const defs = this.allMonsters(o).filter((x) => x.pos === 'def');
         if (defs.length && !(await this.destroyNegated(p, '红莲魔龙', null, defs.length))) {
@@ -1092,5 +1157,5 @@
   }
 
   const api = { Duel, RULES, rng };
-  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.YGOEngine = api;
+  if (typeof module !== 'undefined' && module.exports) { module.exports = api; require('./generic.js'); } else root.YGOEngine = api;
 })(this);

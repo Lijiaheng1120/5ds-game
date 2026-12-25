@@ -204,6 +204,70 @@
     kings_presence: { name: '王者的风范', text: '每局 1 次（主要阶段）：自己 LP ≤ 对手时，手牌 1 只 5 星以上怪兽可以不解放通常召唤。' },
   };
 
+  // ---------- 扩展卡池（tools/build_pool.py 生成，约 5000 张） ----------
+  const Pool = (typeof module !== 'undefined' && module.exports) ? require('./cardpool.js') : root.YGOPool;
+  const PLACE = { Continuous: true, Field: true, Equip: true };
+  if (Pool) {
+    for (const [cid, inf] of Object.entries(Pool.CUSTOM_PID)) {
+      if (!C[cid]) continue;
+      Object.assign(C[cid], { pid: inf.pid, en: inf.en, arch: inf.arch || undefined, official: inf.official, impl: 'custom' });
+    }
+    for (const p of Pool.POOL) {
+      if (C[p.id]) continue;
+      const d = {
+        id: p.id, pid: p.pid, name: p.name, text: p.text, official: p.text, kind: p.kind, en: p.en, arch: p.arch, fx: p.fx || [], impl: p.impl,
+        notes: p.impl_notes || [], sub: p.sub, dl: p.dl, pool: true,
+      };
+      if (p.kind === 'monster') {
+        Object.assign(d, { mtype: p.mtype, level: p.level, atk: p.atk, def: p.def, attr: p.attr, race: p.race, tuner: !!p.tuner, flipM: !!p.flipM });
+        if (p.mtype === 'synchro') Object.assign(d, { tunerName: p.tunerName, tunerArch: p.tunerArch, tunerAttr: p.tunerAttr, minNonTuners: p.minNon });
+        if (d.fx.some((f) => f.t === 'pierce')) d.pierce = true;
+      } else {
+        if (PLACE[p.sub]) d.continuous = true;
+        if (d.fx.some((f) => f.t === 'onAttack')) d.trigger = 'attack';
+        if (d.fx.some((f) => f.t === 'onAttack' && f.acts.some((a) => /^kill/.test(a.a)))) d.destroys = true;
+      }
+      const ns = d.notes.length ? d.notes.join('；') : '';
+      d.short = p.mtype === 'normal' ? '通常怪兽' : (ns || (p.text.replace(/\n/g, ' ').slice(0, 30) + '…'));
+      if (p.impl === 'none') d.short = '（效果未实现）' + p.text.replace(/\n/g, ' ').slice(0, 24) + '…';
+      C[p.id] = d;
+    }
+  }
+
+  // ---------- 用扩展卡池组成的角色卡组 ----------
+  const EN = {};
+  for (const d of Object.values(C)) if (d.en && !EN[d.en]) EN[d.en] = d.id;
+  const R = (en, n) => { const id = EN[en]; if (!id) throw new Error('卡池缺少：' + en); return Array(n).fill(id); };
+  const add = (key, deck) => { try { DECKS[key] = deck(); } catch (e) { if (typeof console !== 'undefined') console.warn(e.message); } };
+  add('crow', () => ({
+    name: '克罗·霍根', ace: EN['Black-Winged Dragon'], skill: 'black_wind',
+    main: [].concat(R('Blackwing - Gale the Whirlwind', 3), R('Blackwing - Oroshi the Squall', 2), R('Blackwing - Vata the Emblem of Wandering', 1),
+      R('Blackwing - Bora the Spear', 3), R('Blackwing - Kris the Crack of Dawn', 2), R('Blackwing - Shura the Blue Flame', 2), R('Blackwing - Sirocco the Dawn', 1), R('Blackwing - Elphin the Raven', 1),
+      R('Blackwing - Fane the Steel Chain', 2), R('Blackwing - Gladius the Midnight Sun', 2), R('Black Whirlwind', 2), R('Mystical Space Typhoon', 1).map(() => 'mst'),
+      R('Book of Moon', 1), R('Negate Attack', 1), R('Dimensional Prison', 1), R('Bottomless Trap Hole', 1), R('Mirror Force', 1).map(() => 'mirror_force'), R('Waboku', 1)),
+    extra: [].concat(R('Blackwing Armed Wing', 1), R('Blackwing - Nothung the Starlight', 1), R('Blackwing Armor Master', 1), R('Blackwing Tamer - Obsidian Hawk Joe', 1),
+      R('Blackwing - Silverwind the Ascendant', 1), R('Black-Winged Dragon', 1)),
+  }));
+  add('aki', () => ({
+    name: '十六夜秋', ace: EN['Black Rose Dragon'], skill: 'rose_bloom',
+    main: [].concat(R('Witch of the Black Rose', 2), R('Twilight Rose Knight', 2), R('Red Rose Dragon', 1), R('Lonefire Blossom', 3), R('Botanical Girl', 2),
+      R('Evil Thorn', 2), R('Rose Lover', 1), R('White Rose Dragon', 2), R('Rose Paladin', 1), R('Witch of the Black Forest', 1), R('Mystic Tomato', 2),
+      R('Magic Planter', 2), R('Seed of Deception', 1), R('Monster Reborn', 1).map(() => 'monster_reborn'), R('Dark Hole', 1), R('Trap Hole', 2), R('Waboku', 1), R('Magic Cylinder', 1)),
+    extra: [].concat(R('Splendid Rose', 1), R('Black Rose Dragon', 1), R('Ancient Fairy Dragon', 1), R('Power Tool Dragon', 1), R('Gungnir, Dragon of the Ice Barrier', 1), R('Ruddy Rose Dragon', 1)),
+  }));
+  add('trudge', () => ({
+    name: '牛尾哲', ace: 'goyo', skill: 'security',
+    main: [].concat(R('Jutte Fighter', 3), R('Stygian Security', 2), R('Gonogo', 2), R('Giant Rat', 2), R('Sangan', 2), R('Command Knight', 2), R('Marauding Captain', 2),
+      R('Vorse Raider', 2), R('Gemini Elf', 1), R('Axe of Despair', 1), R('Scarlet Security', 1), R('Smashing Ground', 1), R('Hinotama', 1), R('Security Orb', 2),
+      R('Trap Hole', 2), R('Negate Attack', 1), R('Torrential Tribute', 1)),
+    extra: ['goyo'].concat(R('Goyo Chaser', 1), R('Goyo Predator', 1), R('Gaia Knight, the Force of Earth', 1), R('Scrap Dragon', 1), R('Power Tool Dragon', 1)),
+  }));
+  Object.assign(SKILLS, {
+    black_wind: { name: '黑旋风之翼', text: '每局 1 次（主要阶段）：从卡组把 1 只「黑羽」怪兽加入手牌，然后可以从手牌特殊召唤 1 只「黑羽」怪兽。' },
+    rose_bloom: { name: '黑蔷薇的觉醒', text: '每局 1 次（主要阶段）：从卡组把 1 只植物族怪兽加入手牌，自己回复 500 LP。' },
+    security: { name: '治安维持局', text: '每局 1 次（主要阶段）：从卡组把 1 张陷阱卡加入手牌。' },
+  });
+
   const api = { CARDS: C, DECKS, SKILLS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.YGOCards = api;
 })(this);

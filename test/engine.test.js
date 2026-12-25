@@ -487,3 +487,123 @@ test('三套卡组 AI 对打都能正常结束', async () => {
     assert.ok(d.over(), `${a} vs ${b} seed ${s}`);
   }
 });
+
+// ---------- v5：扩展卡池与通用效果 ----------
+const Progress = require('../src/progress.js');
+const byEn = (en) => Object.values(CARDS).find((c) => c.en === en).id;
+function poolDuel(seed) { return new Duel({ decks: [DECKS.yusei, DECKS.jack], seed, first: 0, controllers: [AI, AI] }); }
+function inject(d, p, id, where) {
+  const pl = d.P(p); const c = d.P(p).deck[0];
+  const { CARDS: C } = require('../src/cards.js');
+  const x = Object.assign({}, c, { uid: 900000 + Math.floor(Math.random() * 99999), id, def: C[id], owner: p, used: {} });
+  if (where === 'hand') pl.hand.push(x); else if (where === 'gy') pl.gy.push(x); else if (where === 'deck') pl.deck.unshift(x);
+  return x;
+}
+function onField(d, p, id, pos) { const x = inject(d, p, id, 'hand'); d.removeFrom(d.P(p).hand, x); d.place(p, x, pos || 'atk', 'special'); return x; }
+function setST(d, p, id) { const x = inject(d, p, id, 'hand'); d.removeFrom(d.P(p).hand, x); d.P(p).st[d.freeZone(p, 'st')] = x; x.setTurn = 0; return x; }
+
+test('扩展卡池：至少 5000 张，带中文名与官方效果', () => {
+  const pool = Object.values(CARDS).filter((c) => c.pool);
+  assert.ok(pool.length >= 5000, String(pool.length));
+  assert.ok(pool.every((c) => c.name && c.text && c.pid));
+  assert.ok(pool.filter((c) => c.impl !== 'none').length >= 3000);
+  for (const k of ['crow', 'aki', 'trudge']) assert.ok(DECKS[k], k);
+});
+
+test('通用魔法：强欲之壶抽 2，雷击破坏对方全部怪兽', async () => {
+  const d = poolDuel(60); await d.start();
+  const pot = inject(d, 0, byEn('Pot of Greed'), 'hand');
+  const n = d.P(0).hand.length;
+  assert.ok((await d.activateSpell(0, pot.uid)).ok);
+  assert.equal(d.P(0).hand.length, n + 1);
+  onField(d, 1, 'max_warrior' in CARDS ? 'big_piece_golem' : 'big_piece_golem'); onField(d, 1, 'mad_archfiend');
+  const r = inject(d, 0, byEn('Raigeki'), 'hand');
+  assert.ok((await d.activateSpell(0, r.uid)).ok);
+  assert.equal(d.allMonsters(1).length, 0);
+});
+
+test('通用陷阱：落穴在对方召唤时破坏；奈落只对攻击力 1500 以上生效', async () => {
+  const d = poolDuel(61); await d.start();
+  setST(d, 1, byEn('Trap Hole'));
+  const m = give(d, 0, 'max_warrior');
+  await d.normalSummon(0, m.uid);
+  assert.ok(!d.P(0).monsters.includes(m), '落穴破坏了极限战士');
+  const d2 = poolDuel(62); await d2.start();
+  setST(d2, 1, byEn('Bottomless Trap Hole'));
+  const s = give(d2, 0, 'speed_warrior');
+  await d2.normalSummon(0, s.uid);
+  assert.ok(d2.P(0).monsters.includes(s), '900 攻击力不触发奈落');
+});
+
+test('通用怪兽：杀手番茄被战斗破坏后从卡组特召暗属性；装备魔法恶魔之斧 +1000', async () => {
+  const d = poolDuel(63); await d.start();
+  d.turn = 2; d.current = 1; d.P(0).st = [null, null, null]; d.P(0).hand = [];
+  const tom = onField(d, 0, byEn('Mystic Tomato'));
+  inject(d, 0, 'dark_resonator', 'deck');
+  const att = onField(d, 1, 'big_piece_golem');
+  d.phase = 'battle';
+  await d.attack(1, att.uid, tom.uid);
+  assert.ok(d.allMonsters(0).some((m) => m.def.attr === '暗' && m.def.atk <= 1500), '番茄拉出了暗属性怪兽');
+  d.phase = 'main';
+  const axe = inject(d, 1, byEn('Axe of Despair'), 'hand');
+  assert.ok((await d.activateSpell(1, axe.uid)).ok);
+  assert.equal(d.atk(att), 3100);
+});
+
+test('通用陷阱：和睦使者让本回合战斗伤害为 0 且不被战斗破坏', async () => {
+  const d = poolDuel(64); await d.start();
+  d.turn = 2; d.P(1).hand = [];
+  setST(d, 1, byEn('Waboku'));
+  const def = onField(d, 1, 'speed_warrior');
+  const a = onField(d, 0, 'big_piece_golem');
+  await d.enterBattle();
+  await d.attack(0, a.uid, def.uid);
+  assert.equal(d.P(1).lp, 4000);
+  assert.ok(d.P(1).monsters.includes(def));
+});
+
+test('黑羽：有其他黑羽时可以从手牌特召，黑羽调整才能同调武装之翼', async () => {
+  const d = new Duel({ decks: [DECKS.crow, DECKS.jack], seed: 65, first: 0, controllers: [AI, AI] }); await d.start();
+  d.P(0).hand = [];
+  onField(d, 0, byEn('Blackwing - Bora the Spear'));
+  const g = inject(d, 0, byEn('Blackwing - Gale the Whirlwind'), 'hand');
+  const ig = d.ignitions(0).find((x) => x.card === g && x.key === 'g:handSS');
+  assert.ok(ig, '疾风之盖尔可以特召');
+  await d.ignite(0, g.uid, 'g:handSS');
+  const aw = d.P(0).extra.find((c) => c.def.en === 'Blackwing Armed Wing');
+  assert.equal(d.synchroCombos(0, aw).length, 0, '★3+★4=7 ≠ 6');
+  const d2 = new Duel({ decks: [DECKS.crow, DECKS.jack], seed: 66, first: 0, controllers: [AI, AI] }); await d2.start();
+  onField(d2, 0, byEn('Blackwing - Bora the Spear')); onField(d2, 0, byEn('Blackwing - Vata the Emblem of Wandering'));
+  const aw2 = d2.P(0).extra.find((c) => c.def.en === 'Blackwing Armed Wing');
+  assert.equal(d2.synchroCombos(0, aw2).length, 1, '黑羽调整★2+★4=6');
+  onField(d2, 0, 'dark_resonator');
+  assert.equal(d2.synchroCombos(0, aw2).filter((s) => s.some((m) => m.id === 'dark_resonator' && m.def.tuner)).length, 0, '非黑羽调整不行');
+});
+
+test('任务与剧情：胜利计入任务，剧情首通发奖励并解锁下一章', () => {
+  Progress.reset();
+  assert.equal(Progress.storyUnlocked(1), false);
+  const g0 = Progress.get().gems;
+  const r = Progress.recordDuel({ win: true, hard: true, myDeckKey: 'yusei', oppKey: 'trudge', turns: 9, lpLost: 100, synchros: ['stardust'], kills: 2, traps: 0, spells: 1, bestTurnDamage: 1000, storyId: 'ch1' });
+  assert.ok(r.story.first);
+  assert.ok(Progress.storyUnlocked(1));
+  assert.ok(r.newly.some((m) => m.id === 'win1') && r.newly.some((m) => m.id === 'sig_stardust'));
+  assert.ok(Progress.get().gems > g0);
+  const before = Progress.get().gems; const got = Progress.claimAll();
+  assert.ok(got > 0 && Progress.get().gems === before + got);
+  const pack = Progress.openPack(() => 0.3);
+  assert.equal(pack.length, 8);
+  assert.equal(CARDS[pack[7]].mtype, 'synchro');
+});
+
+test('六套角色卡组 AI 互打都能正常结束', async () => {
+  const keys = Object.keys(DECKS);
+  for (let s = 1; s <= 30; s++) {
+    const a = keys[s % keys.length], b = keys[(s * 5 + 1) % keys.length];
+    if (a === b) continue;
+    const d = new Duel({ decks: [DECKS[a], DECKS[b]], seed: s * 17, first: s % 2, controllers: [AI, AI] });
+    await d.start(); let g = 0;
+    while (!d.over() && g++ < 150) await AI.takeTurn(d, d.current, s % 2 ? 'hard' : 'greedy');
+    assert.ok(d.over(), `${a} vs ${b}`);
+  }
+});

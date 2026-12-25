@@ -1,0 +1,223 @@
+(function (root) {
+  'use strict';
+  // 进度：宝石、卡牌收藏、任务、剧情。存 localStorage（Node 测试里用内存）。
+  const Cards = (typeof module !== 'undefined' && module.exports) ? require('./cards.js') : root.YGOCards;
+  const { CARDS, DECKS } = Cards;
+  const store = (typeof localStorage !== 'undefined') ? localStorage : (() => { const m = {}; return { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => { delete m[k]; } }; })();
+  const KEY = 'ygo-progress-v1';
+
+  // ---------- 剧情 ----------
+  // 台词为本作原创改写，情节顺序参考《游戏王 5D's》动画前两季。
+  const STORY = [
+    { id: 'ch1', title: '第一章 · 卫星区的逃亡者', opp: 'trudge', oppLP: 4000, bg: '#1d2b44',
+      intro: [
+        { who: '旁白', text: '新童实野市与卫星区之间只有一条管道相连。不动游星骑着自己组装的 D-轮，冲过了管道的尽头。' },
+        { who: '牛尾哲', text: '站住！擅自离开卫星区的家伙，我治安维持局的牛尾哲要亲手逮捕你！' },
+        { who: '不动游星', text: '我要找回被夺走的东西。想拦住我，就用决斗说话。' },
+        { who: '牛尾哲', text: '哼，卫星区的垃圾。让你见识一下御用卫士的厉害！速度世界，启动！' },
+      ],
+      outro: [
+        { who: '牛尾哲', text: '可恶……一个卫星区来的家伙，怎么会有这种实力……' },
+        { who: '不动游星', text: '卡组里的每一张卡，都是伙伴们托付给我的。我不会输。' },
+      ],
+      reward: { gems: 200, cards: ['p60410769', 'p50732780'] } },
+    { id: 'ch2', title: '第二章 · 黑羽的义贼', opp: 'crow', oppLP: 4000, bg: '#14141f',
+      intro: [
+        { who: '旁白', text: '回到卫星区的游星，遇见了昔日的伙伴克罗。克罗靠偷回治安局没收的卡，分给孩子们。' },
+        { who: '克罗·霍根', text: '游星！好久不见。听说你去了新童实野市？让我看看你变强了多少！' },
+        { who: '不动游星', text: '克罗……好，来吧。' },
+        { who: '克罗·霍根', text: '我的黑羽会乘风而起，一口气连成同调！' },
+      ],
+      outro: [
+        { who: '克罗·霍根', text: '哈哈，输了输了！你还是老样子，关键时刻总能找到出路。' },
+        { who: '克罗·霍根', text: '拿着吧，这几张卡你更用得上。' },
+      ],
+      reward: { gems: 250, pack: 1 } },
+    { id: 'ch3', title: '第三章 · 黑蔷薇的魔女', opp: 'aki', oppLP: 4000, bg: '#2a0f1f',
+      intro: [
+        { who: '旁白', text: '命运杯开幕。游星的第二回合对手，是被称为「黑蔷薇魔女」的十六夜秋。' },
+        { who: '十六夜秋', text: '离我远一点。我的力量会伤害所有人……包括你。' },
+        { who: '不动游星', text: '你手臂上的印记和我一样在发光。我想知道答案，所以我不会逃。' },
+        { who: '十六夜秋', text: '那就被荆棘吞没吧！' },
+      ],
+      outro: [
+        { who: '十六夜秋', text: '为什么……你明明可以恨我。' },
+        { who: '不动游星', text: '决斗不是伤害别人的东西。你的卡也在等你重新相信它们。' },
+      ],
+      reward: { gems: 300, pack: 1 } },
+    { id: 'ch4', title: '第四章 · 王者杰克·阿特拉斯', opp: 'jack', oppLP: 4000, bg: '#2b0d08',
+      intro: [
+        { who: '旁白', text: '命运杯决赛。王座上的决斗王杰克·阿特拉斯，曾是游星在卫星区的伙伴。' },
+        { who: '杰克·阿特拉斯', text: '游星，你终于爬到这里了。可王者只有一个，就是我！' },
+        { who: '不动游星', text: '杰克，把你从我这里拿走的东西还回来。还有……我们约好的那场决斗。' },
+        { who: '杰克·阿特拉斯', text: '王者的鼓动，此刻就让你亲身感受！' },
+      ],
+      outro: [
+        { who: '杰克·阿特拉斯', text: '……这就是你的力量吗。今天的王座，暂且交给你。' },
+        { who: '不动游星', text: '我要的不是王座。是我们能再一起骑着 D-轮的日子。' },
+      ],
+      reward: { gems: 400, pack: 2 } },
+    { id: 'ch5', title: '第五章 · 暗之同调者', opp: 'kiryu', oppLP: 5000, bg: '#12071d',
+      intro: [
+        { who: '旁白', text: '旧卫星区的夜空出现了巨大的地上绘。暗之同调者之中，有一个游星熟悉的身影。' },
+        { who: '鬼柳京介', text: '好久不见啊，游星。被你们背叛之后，我在冥界里一直在等这一天。' },
+        { who: '不动游星', text: '鬼柳……我们从来没有背叛你。让我证明给你看。' },
+        { who: '鬼柳京介', text: '满足了吗？还没有。等地缚神把你吞下去，我才会满足！（对手 LP 5000）' },
+      ],
+      outro: [
+        { who: '鬼柳京介', text: '原来……我想要的，只是和你们再决斗一次。' },
+        { who: '不动游星', text: '鬼柳，下次我们在阳光下决斗。' },
+      ],
+      reward: { gems: 500, pack: 2 } },
+    { id: 'ch6', title: '终章 · 赤龙降临', opp: 'jack', oppLP: 6000, bg: '#3a0a0a',
+      intro: [
+        { who: '旁白', text: '五位同调者的印记一齐发光，赤龙的身影出现在新童实野市上空。' },
+        { who: '杰克·阿特拉斯', text: '游星！在一切结束之前，和我决一胜负。这一次，我以真正的王者之魂挑战你！' },
+        { who: '不动游星', text: '我等这一天很久了，杰克。全力来吧！' },
+        { who: '旁白', text: '（终章：对手 LP 6000，困难 AI）' },
+      ],
+      outro: [
+        { who: '杰克·阿特拉斯', text: '哼……不愧是你。不过下一次，王者还会是我。' },
+        { who: '不动游星', text: '随时奉陪。我们的决斗，还远远没有结束。' },
+        { who: '旁白', text: '—— 剧情完。感谢游玩！可以继续用组卡和任务挑战更多对手。 ——' },
+      ],
+      reward: { gems: 1000, pack: 3 } },
+  ];
+
+  // ---------- 任务 ----------
+  const SIG = { stardust: '星尘龙', red_dragon: '红莲魔龙', p73580471: '黑蔷薇龙', p9012916: '黑翼龙', ccapac_apu: '地缚神 Ccapac Apu' };
+  const MISSIONS = [
+    { id: 'win1', name: '第一场胜利', desc: '赢下 1 场决斗', stat: 'wins', goal: 1, gems: 50 },
+    { id: 'win10', name: '常胜决斗者', desc: '赢下 10 场决斗', stat: 'wins', goal: 10, gems: 200 },
+    { id: 'win50', name: '决斗王', desc: '赢下 50 场决斗', stat: 'wins', goal: 50, gems: 800 },
+    { id: 'hard10', name: '挑战困难', desc: '在困难难度下赢 10 场', stat: 'hardWins', goal: 10, gems: 400 },
+    { id: 'syn1', name: '初次调和', desc: '同调召唤 1 次', stat: 'synchros', goal: 1, gems: 50 },
+    { id: 'syn20', name: '同调高手', desc: '累计同调召唤 20 次', stat: 'synchros', goal: 20, gems: 200 },
+    { id: 'syn100', name: '加速同调', desc: '累计同调召唤 100 次', stat: 'synchros', goal: 100, gems: 600 },
+    ...Object.entries(SIG).map(([id, n]) => ({ id: 'sig_' + id, name: `召唤${n}`, desc: `在决斗中召唤「${n}」`, stat: 'sig_' + id, goal: 1, gems: 150 })),
+    { id: 'burst', name: '一击必杀', desc: '一个回合内给对手造成 3000 以上伤害', stat: 'bestTurnDamage', goal: 3000, gems: 200, max: true },
+    { id: 'perfect', name: '完美决斗', desc: '在 LP 一点没少的情况下获胜', stat: 'perfects', goal: 1, gems: 300 },
+    { id: 'quick', name: '速攻', desc: '在第 5 回合（含）之前获胜', stat: 'quickWins', goal: 1, gems: 200 },
+    { id: 'kills50', name: '破坏者', desc: '累计破坏对方 50 只怪兽', stat: 'kills', goal: 50, gems: 250 },
+    { id: 'traps20', name: '陷阱大师', desc: '累计发动 20 次陷阱卡', stat: 'traps', goal: 20, gems: 200 },
+    { id: 'spells30', name: '魔法使', desc: '累计发动 30 次魔法卡', stat: 'spells', goal: 30, gems: 200 },
+    ...Object.keys(DECKS).map((k) => ({ id: 'with_' + k, name: `${DECKS[k].name}的传承`, desc: `用「${DECKS[k].name}」卡组获胜`, stat: 'winWith_' + k, goal: 1, gems: 100 })),
+    ...Object.keys(DECKS).map((k) => ({ id: 'beat_' + k, name: `击败${DECKS[k].name}`, desc: `战胜对手「${DECKS[k].name}」`, stat: 'beat_' + k, goal: 1, gems: 100 })),
+    { id: 'custom', name: '我的卡组', desc: '保存 1 套自己组的卡组', stat: 'deckSaved', goal: 1, gems: 100 },
+    { id: 'customWin', name: '自创流派', desc: '用自己组的卡组获胜 3 次', stat: 'customWins', goal: 3, gems: 300 },
+    { id: 'pack5', name: '开包', desc: '打开 5 个卡包', stat: 'packs', goal: 5, gems: 150 },
+    { id: 'coll500', name: '收藏家', desc: '收集 500 种卡', stat: 'collected', goal: 500, gems: 500 },
+    { id: 'coll2000', name: '大收藏家', desc: '收集 2000 种卡', stat: 'collected', goal: 2000, gems: 1500 },
+    ...STORY.map((c, i) => ({ id: 'story_' + c.id, name: `剧情 ${i + 1}`, desc: `通关「${c.title}」`, stat: 'story_' + c.id, goal: 1, gems: 0, storyReward: true })),
+  ];
+
+  const PACK_COST = 100, PACK_SIZE = 8;
+
+  function initial() {
+    const coll = {};
+    for (const d of Object.values(DECKS)) for (const id of d.main.concat(d.extra)) coll[id] = Math.max(coll[id] || 0, 3);
+    return { v: 1, gems: 300, coll, stats: {}, claimed: {}, story: {}, history: [] };
+  }
+
+  const Progress = {
+    STORY, MISSIONS, PACK_COST, PACK_SIZE,
+    s: null,
+    load() { try { this.s = JSON.parse(store.getItem(KEY)) || initial(); } catch (e) { this.s = initial(); } if (!this.s.coll) this.s = initial(); return this.s; },
+    save() { store.setItem(KEY, JSON.stringify(this.s)); },
+    reset() { store.removeItem(KEY); this.load(); },
+    get() { if (!this.s) this.load(); return this.s; },
+    stat(k) { const s = this.get(); if (k === 'collected') return Object.keys(s.coll).length; return s.stats[k] || 0; },
+    bump(k, n, isMax) { const s = this.get(); s.stats[k] = isMax ? Math.max(s.stats[k] || 0, n) : (s.stats[k] || 0) + (n == null ? 1 : n); },
+    event(k, n) { this.bump(k, n); this.save(); },
+    // 任务状态
+    missions() {
+      return MISSIONS.map((m) => {
+        const cur = this.stat(m.stat);
+        return Object.assign({}, m, { cur: Math.min(cur, m.goal), done: cur >= m.goal, claimed: !!this.get().claimed[m.id] });
+      });
+    },
+    claimable() { return this.missions().filter((m) => m.done && !m.claimed && m.gems > 0); },
+    claim(id) {
+      const m = this.missions().find((x) => x.id === id);
+      if (!m || !m.done || m.claimed) return 0;
+      this.get().claimed[id] = true; this.get().gems += m.gems; this.save();
+      return m.gems;
+    },
+    claimAll() { let n = 0; for (const m of this.claimable()) n += this.claim(m.id); return n; },
+    // 卡包
+    openPack(rand) {
+      const s = this.get();
+      if (s.gems < PACK_COST) return null;
+      s.gems -= PACK_COST;
+      const cards = this.rollPack(rand || Math.random);
+      for (const id of cards) s.coll[id] = Math.min(3, (s.coll[id] || 0) + 1);
+      this.bump('packs');
+      this.save();
+      return cards;
+    },
+    rollPack(rand) {
+      const all = Object.values(CARDS).filter((c) => c.pool);
+      const syn = all.filter((c) => c.mtype === 'synchro');
+      const good = all.filter((c) => c.impl !== 'none' && c.mtype !== 'synchro');
+      const out = [];
+      for (let i = 0; i < PACK_SIZE; i++) {
+        let src = all;
+        if (i === PACK_SIZE - 1) src = syn;            // 最后一张保底同调怪兽
+        else if (i >= PACK_SIZE - 3) src = good;       // 两张保底「效果已实现」的卡
+        out.push(src[Math.floor(rand() * src.length)].id);
+      }
+      return out;
+    },
+    // 对局结束结算
+    recordDuel(r) {
+      // r: { win, hard, myDeckKey, oppKey, custom, turns, lpLost, synchros:[ids], kills, traps, spells, bestTurnDamage, storyId }
+      const s = this.get();
+      const before = new Set(this.missions().filter((m) => m.done).map((m) => m.id));
+      this.bump('duels');
+      if (r.win) {
+        this.bump('wins');
+        if (r.hard) this.bump('hardWins');
+        if (r.myDeckKey && DECKS[r.myDeckKey]) this.bump('winWith_' + r.myDeckKey);
+        if (r.oppKey) this.bump('beat_' + r.oppKey);
+        if (r.custom) this.bump('customWins');
+        if (r.lpLost <= 0) this.bump('perfects');
+        if (r.turns <= 5) this.bump('quickWins');
+      }
+      this.bump('synchros', (r.synchros || []).length);
+      for (const id of r.synchros || []) if (SIG[id]) this.bump('sig_' + id);
+      for (const id of r.summoned || []) if (SIG[id]) this.bump('sig_' + id);
+      this.bump('kills', r.kills || 0);
+      this.bump('traps', r.traps || 0);
+      this.bump('spells', r.spells || 0);
+      this.bump('bestTurnDamage', r.bestTurnDamage || 0, true);
+      let story = null;
+      if (r.storyId && r.win) story = this.clearStory(r.storyId);
+      s.history.unshift({ t: Date.now(), win: !!r.win, opp: r.oppKey, mine: r.myDeckKey, turns: r.turns });
+      s.history = s.history.slice(0, 30);
+      this.save();
+      const newly = this.missions().filter((m) => m.done && !before.has(m.id));
+      return { newly, story };
+    },
+    storyUnlocked(i) { return i === 0 || !!this.get().story[STORY[i - 1].id]; },
+    clearStory(id) {
+      const s = this.get();
+      const ch = STORY.find((c) => c.id === id);
+      const first = !s.story[id];
+      s.story[id] = (s.story[id] || 0) + 1;
+      this.bump('story_' + id);
+      const got = { gems: 0, cards: [], packs: [] };
+      if (first && ch) {
+        got.gems = ch.reward.gems || 0; s.gems += got.gems;
+        for (const id2 of ch.reward.cards || []) { if (CARDS[id2]) { s.coll[id2] = Math.min(3, (s.coll[id2] || 0) + 1); got.cards.push(id2); } }
+        for (let k = 0; k < (ch.reward.pack || 0); k++) {
+          const cards = this.rollPack(Math.random);
+          for (const c of cards) s.coll[c] = Math.min(3, (s.coll[c] || 0) + 1);
+          got.packs.push(cards);
+        }
+      }
+      return { first, got };
+    },
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = Progress; else root.YGOProgress = Progress;
+})(this);

@@ -29,7 +29,7 @@
   });
 
   // ---------- 卡组存储 ----------
-  const PRESET = { yusei: '🌟', jack: '🔥', kiryu: '💀' };
+  const PRESET = { yusei: '🌟', jack: '🔥', kiryu: '💀', crow: '🪶', aki: '🌹', trudge: '🚓' };
   const loadDecks = () => { try { return JSON.parse(localStorage.getItem('ygo-decks') || '[]'); } catch (e) { return []; } };
   const saveDecks = (ds) => localStorage.setItem('ygo-decks', JSON.stringify(ds));
   function deckById(id) {
@@ -49,49 +49,168 @@
   }
   let pick = { mine: localStorage.getItem('ygo-mine') || 'yusei', opp: localStorage.getItem('ygo-opp') || 'jack' };
 
-  // ---------- 开始界面 ----------
+  // ---------- 主菜单 ----------
+  const Progress = YGOProgress; Progress.load();
+  const loadColl = () => Progress.get().coll;
+  const PK = () => Object.keys(DECKS);
+  function topBar(title) {
+    const n = Progress.claimable().length;
+    return `<div class="topbar"><button id="tbHome">🏠 主菜单</button><b>${title || ''}</b><span class="gems">💎 ${Progress.get().gems}</span>
+      <span class="gems">🃏 收藏 ${Object.keys(Progress.get().coll).length} / ${Object.keys(CARDS).length}</span>${n ? `<span class="badge">${n} 个任务奖励可领取</span>` : ''}</div>`;
+  }
+  function bindTop() { const b = $('#tbHome'); if (b) b.onclick = startScreen; }
+
   function startScreen() {
+    const n = Progress.claimable().length;
+    const done = Progress.STORY.filter((c) => Progress.get().story[c.id]).length;
+    root.innerHTML = `<div class="start">${topBar('')}
+      <h1>游戏王 5D's 速度决斗</h1>
+      <div style="color:var(--dim)">Duel Links 规则 · 同调召唤 · ${Object.keys(CARDS).length} 种卡 · 人机对战</div>
+      <div class="menu-grid">
+        <div class="mcard" id="mStory"><div class="mi">📜</div><h2>剧情模式</h2><p>跟着 5D's 的故事挑战牛尾、克罗、十六夜秋、杰克、鬼柳</p><p class="mp">进度 ${done} / ${Progress.STORY.length}</p></div>
+        <div class="mcard" id="mFree"><div class="mi">⚔️</div><h2>自由对战</h2><p>选任意卡组，对战 ${PK().length} 位对手</p></div>
+        <div class="mcard" id="mMission"><div class="mi">🎯</div><h2>任务</h2><p>${Progress.MISSIONS.length} 个任务，完成后领取宝石</p>${n ? `<p class="mp" style="color:var(--green)">${n} 个奖励待领取</p>` : ''}</div>
+        <div class="mcard" id="mShop"><div class="mi">🎁</div><h2>卡包商店</h2><p>${Progress.PACK_COST} 宝石一包，每包 ${Progress.PACK_SIZE} 张，保底 1 张同调</p></div>
+        <div class="mcard" id="mBuild"><div class="mi">🛠️</div><h2>组卡</h2><p>用全部卡自由组卡组（${loadDecks().length} 套已保存）</p></div>
+        <div class="mcard" id="mDex"><div class="mi">📖</div><h2>卡牌图鉴</h2><p>浏览全部卡的卡图和官方效果</p></div>
+      </div>
+      <div class="rules">${rulesHTML()}</div>
+      <p style="color:var(--dim);font-size:12px">卡名、卡图与效果文字版权归 Konami / 高桥和希所有。本作为非商业同人练习，卡表来自 YGOPRODeck，中文效果来自百鸽（ygocdb），卡图只保存在本机。</p>
+    </div>`;
+    bindTop();
+    $('#mStory').onclick = storyScreen; $('#mFree').onclick = freeScreen; $('#mMission').onclick = missionScreen;
+    $('#mShop').onclick = shopScreen; $('#mBuild').onclick = () => builder(null, { back: startScreen }); $('#mDex').onclick = showDex;
+  }
+
+  // ---------- 自由对战 ----------
+  function freeScreen() {
     const customs = loadDecks();
     if (!deckById(pick.mine)) pick.mine = 'yusei';
+    if (!DECKS[pick.opp] && pick.opp !== 'random') pick.opp = 'jack';
     const heroCard = (k, mine) => {
-      const d = deckById(k); const ace = CARDS[d.ace] || CARDS[d.extra[0]] || CARDS[d.main[0]];
+      const d = deckById(k); const ace = CARDS[d.ace] || CARDS[d.extra[d.extra.length - 1]] || CARDS[d.main[0]];
       const sel = (mine ? pick.mine : pick.opp) === k;
       return `<div class="hero ${sel ? 'sel' : ''}" data-k="${k}" data-side="${mine ? 'mine' : 'opp'}">${V.cardHTML({ def: ace, id: ace.id }, { size: 'sm' })}
         <div><h2>${PRESET[k] || '🃏'} ${V.esc(d.name)}</h2><p>王牌：${ace.name}</p><p>主 ${d.main.length} · 额外 ${d.extra.length}</p>
         <p>技能「${SKILLS[d.skill].name}」</p>${DECKS[k] ? '' : `<p><a href="#" data-edit="${k}">✏️ 编辑</a></p>`}</div></div>`;
     };
-    root.innerHTML = `<div class="start">
-      <h1>游戏王 5D's 速度决斗</h1>
-      <div style="color:var(--dim)">Duel Links 规则 · 同调召唤 · 人机对战</div>
+    root.innerHTML = `<div class="start">${topBar('自由对战')}
       <h3 class="sect">① 你的卡组</h3>
-      <div class="heroes">${['yusei', 'jack', 'kiryu'].map((k) => heroCard(k, true)).join('')}${customs.map((c) => heroCard(c.id, true)).join('')}
+      <div class="heroes">${PK().map((k) => heroCard(k, true)).join('')}${customs.map((c) => heroCard(c.id, true)).join('')}
         <div class="hero new" id="bNewDeck"><div style="margin:auto;text-align:center"><h2>＋ 组卡</h2><p>用全部 ${Object.keys(CARDS).length} 种卡自由搭配</p></div></div></div>
       <h3 class="sect">② 对手</h3>
-      <div class="heroes">${['yusei', 'jack', 'kiryu'].map((k) => heroCard(k, false)).join('')}
-        <div class="hero ${pick.opp === 'random' ? 'sel' : ''}" data-k="random" data-side="opp"><div style="margin:auto;text-align:center"><h2>🎲 随机</h2><p>三人中随机一位</p></div></div></div>
+      <div class="heroes">${PK().map((k) => heroCard(k, false)).join('')}
+        <div class="hero ${pick.opp === 'random' ? 'sel' : ''}" data-k="random" data-side="opp"><div style="margin:auto;text-align:center"><h2>🎲 随机</h2><p>随机一位对手</p></div></div></div>
       <div class="startbar"><div style="margin:0 0 10px">对手难度：
         <label><input type="radio" name="lv" value="hard" ${AI.level !== 'greedy' ? 'checked' : ''}> 困难（模拟推演每一步）</label>
         <label style="margin-left:12px"><input type="radio" name="lv" value="greedy" ${AI.level === 'greedy' ? 'checked' : ''}> 普通</label></div>
-      <p style="margin:0"><button class="primary" id="bStart" style="font-size:18px;padding:10px 36px">⚔️ 开始决斗</button>
-         <button id="bDex0" style="margin-left:10px">📖 查看全部卡牌效果</button></p></div>
-      <div class="rules">${rulesHTML()}</div>
+      <p style="margin:0"><button class="primary" id="bStart" style="font-size:18px;padding:10px 36px">⚔️ 开始决斗</button></p></div>
     </div>`;
+    bindTop();
     root.querySelectorAll('.hero[data-k]').forEach((el) => el.onclick = (e) => {
-      if (e.target.dataset.edit) { e.preventDefault(); return builder(e.target.dataset.edit); }
+      if (e.target.dataset.edit) { e.preventDefault(); return builder(e.target.dataset.edit, { back: freeScreen }); }
       pick[el.dataset.side] = el.dataset.k;
       localStorage.setItem('ygo-' + el.dataset.side, el.dataset.k);
-      startScreen();
+      freeScreen();
     });
-    $('#bNewDeck').onclick = () => builder(null);
-    $('#bDex0').onclick = showDex;
+    $('#bNewDeck').onclick = () => builder(null, { back: freeScreen });
     $('#bStart').onclick = () => {
       const lv = root.querySelector('input[name=lv]:checked'); AI.level = lv ? lv.value : 'hard'; localStorage.setItem('ygo-ai', AI.level);
-      let oppKey = pick.opp === 'random' ? ['yusei', 'jack', 'kiryu'][Math.floor(Math.random() * 3)] : pick.opp;
+      const oppKey = pick.opp === 'random' ? PK()[Math.floor(Math.random() * PK().length)] : pick.opp;
       const mine = deckById(pick.mine);
       const errs = validateDeck(mine).filter((e) => !e.startsWith('⚠'));
       if (errs.length) return infoModal('卡组不合规', `<p>${errs.join('<br>')}</p>`);
-      newGame(mine, DECKS[oppKey]);
+      newGame(mine, DECKS[oppKey], { myKey: pick.mine, oppKey, custom: !DECKS[pick.mine], back: freeScreen });
     };
+  }
+
+  // ---------- 剧情 ----------
+  function storyScreen() {
+    const s = Progress.get();
+    if (!deckById(pick.mine)) pick.mine = 'yusei';
+    root.innerHTML = `<div class="start">${topBar('剧情模式')}
+      <div class="story-list">${Progress.STORY.map((c, i) => {
+        const open = Progress.storyUnlocked(i), clear = s.story[c.id];
+        const od = DECKS[c.opp];
+        return `<div class="chap ${open ? '' : 'lock'} ${clear ? 'clear' : ''}" data-i="${i}" style="--bg:${c.bg}">
+          <div class="ct">${c.title}</div><div class="cs">对手：${od.name}${c.oppLP !== 4000 ? ` · LP ${c.oppLP}` : ''}</div>
+          <div class="cr">${clear ? '✔ 已通关' : open ? `首通奖励：💎${c.reward.gems}${c.reward.pack ? ` + 卡包 ×${c.reward.pack}` : ''}${c.reward.cards ? ' + 卡牌' : ''}` : '🔒 通关上一章解锁'}</div></div>`;
+      }).join('')}</div>
+      <p style="color:var(--dim)">使用卡组：<select id="stDeck">${PK().map((k) => `<option value="${k}" ${pick.mine === k ? 'selected' : ''}>${DECKS[k].name}</option>`).join('')}${loadDecks().map((d) => `<option value="${d.id}" ${pick.mine === d.id ? 'selected' : ''}>${V.esc(d.name)}</option>`).join('')}</select>
+        （剧情里游星默认用自己的卡组，你也可以换成任意卡组）</p>
+    </div>`;
+    bindTop();
+    $('#stDeck').onchange = (e) => { pick.mine = e.target.value; localStorage.setItem('ygo-mine', pick.mine); };
+    root.querySelectorAll('.chap').forEach((el) => el.onclick = () => {
+      const i = +el.dataset.i; if (!Progress.storyUnlocked(i)) return;
+      const ch = Progress.STORY[i];
+      dialogue(ch, ch.intro, () => {
+        AI.level = i >= 3 ? 'hard' : (localStorage.getItem('ygo-ai') || 'hard');
+        newGame(deckById(pick.mine), DECKS[ch.opp], { myKey: pick.mine, oppKey: ch.opp, custom: !DECKS[pick.mine], storyId: ch.id, oppLP: ch.oppLP, back: storyScreen });
+      });
+    });
+  }
+
+  function dialogue(ch, lines, done) {
+    let i = 0;
+    const portrait = (who) => { const k = Object.keys(DECKS).find((x) => DECKS[x].name === who); if (!k) return ''; const ace = CARDS[DECKS[k].ace]; return ace ? V.cardHTML({ def: ace, id: ace.id }, { size: 'md' }) : ''; };
+    const m = document.createElement('div'); m.className = 'dlg'; m.style.setProperty('--bg', ch.bg);
+    document.body.appendChild(m);
+    const show = () => {
+      const l = lines[i];
+      m.innerHTML = `<div class="dlg-title">${ch.title}</div><div class="dlg-por">${portrait(l.who)}</div>
+        <div class="dlg-box"><div class="dlg-who">${l.who}</div><div class="dlg-text"></div><div class="dlg-next">${i < lines.length - 1 ? '点击继续 ▼' : '点击开始 ▶'}</div></div>
+        <button class="dlg-skip">跳过 ⏭</button>`;
+      const t = m.querySelector('.dlg-text'); let k = 0;
+      const tick = setInterval(() => { k += 2; t.textContent = l.text.slice(0, k); if (k >= l.text.length) clearInterval(tick); }, 25);
+      m.querySelector('.dlg-skip').onclick = (e) => { e.stopPropagation(); clearInterval(tick); m.remove(); done(); };
+      m.onclick = () => { if (k < l.text.length) { k = l.text.length; t.textContent = l.text; return; } clearInterval(tick); i++; if (i >= lines.length) { m.remove(); done(); } else show(); };
+    };
+    show();
+  }
+
+  // ---------- 任务 ----------
+  function missionScreen() {
+    const ms = Progress.missions();
+    root.innerHTML = `<div class="start">${topBar('任务')}
+      <p><button class="primary" id="bClaimAll" ${Progress.claimable().length ? '' : 'disabled'}>🎁 一键领取全部奖励</button></p>
+      <div class="mission-list">${ms.map((m) => `<div class="mis ${m.done ? 'done' : ''} ${m.claimed ? 'claimed' : ''}">
+        <div><b>${m.name}</b><div style="color:var(--dim);font-size:12.5px">${m.desc}</div>
+        <div class="bar"><i style="width:${Math.round(100 * m.cur / m.goal)}%"></i></div><small>${m.cur} / ${m.goal}</small></div>
+        <div class="mr">${m.storyReward ? '<span style="color:var(--dim)">奖励见剧情</span>' : `💎 ${m.gems}`}<br>${m.claimed ? '<span style="color:var(--dim)">已领取</span>' : m.done && m.gems ? `<button data-id="${m.id}" class="primary">领取</button>` : ''}</div></div>`).join('')}</div>
+    </div>`;
+    bindTop();
+    $('#bClaimAll').onclick = () => { const n = Progress.claimAll(); toastBig(`领取了 💎 ${n}`); missionScreen(); };
+    root.querySelectorAll('.mis button[data-id]').forEach((b) => b.onclick = () => { const n = Progress.claim(b.dataset.id); toastBig(`💎 +${n}`); missionScreen(); });
+  }
+  function toastBig(msg) { const t = document.createElement('div'); t.className = 'toastbig'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 1600); }
+
+  // ---------- 卡包 ----------
+  function shopScreen() {
+    root.innerHTML = `<div class="start">${topBar('卡包商店')}
+      <div class="pack-wrap"><div class="pack" id="pack"><div class="pk-t">5D's</div><div class="pk-s">SYNCHRO PACK</div><div class="pk-c">💎 ${Progress.PACK_COST}</div></div>
+        <div><p>每包 ${Progress.PACK_SIZE} 张：5 张随机 + 2 张保底「效果已实现」的卡 + 1 张保底同调怪兽。卡池为全部 ${Object.values(CARDS).filter((c) => c.pool).length} 张扩展卡。</p>
+        <p>抽到的卡会加入收藏（同名最多计 3 张），组卡时可以勾选「仅已收集」只看自己的卡。</p>
+        <p><button class="primary" id="bOpen" ${Progress.get().gems >= Progress.PACK_COST ? '' : 'disabled'}>打开 1 包</button>
+           <button id="bOpen10" ${Progress.get().gems >= Progress.PACK_COST * 10 ? '' : 'disabled'}>连开 10 包</button></p>
+        <p style="color:var(--dim)">宝石不够？去做任务和剧情。</p></div></div>
+      <div id="packOut" class="pack-out"></div>
+    </div>`;
+    bindTop();
+    const open = (n) => {
+      let all = [];
+      for (let k = 0; k < n; k++) { const r = Progress.openPack(); if (!r) break; all = all.concat(r); }
+      if (!all.length) return;
+      Progress.save();
+      shopScreen();
+      revealCards(all);
+    };
+    $('#bOpen').onclick = () => open(1); $('#bOpen10').onclick = () => open(10);
+  }
+  function revealCards(ids, el) {
+    const out = el || $('#packOut');
+    out.innerHTML = ids.map((id, i) => `<div class="flip" style="animation-delay:${Math.min(i, 40) * 90}ms" data-id="${id}"><div class="fi">${V.defHTML(CARDS[id], 'md')}</div></div>`).join('');
+    out.querySelectorAll('.flip').forEach((f) => { f.onmouseenter = () => {}; f.onclick = () => infoModal(CARDS[f.dataset.id].name, `<div style="display:flex;gap:14px">${V.defHTML(CARDS[f.dataset.id], 'lg')}<div style="white-space:pre-line">${V.esc(CARDS[f.dataset.id].text)}${implHTML(CARDS[f.dataset.id])}</div></div>`); });
   }
 
   function rulesHTML() {
@@ -101,72 +220,103 @@
       <b>操作</b>：鼠标移到卡上看右侧大图和完整效果；点手牌 / 场上卡弹出操作菜单；「同调召唤」按钮发光时可以同调；攻击时点红框目标。`;
   }
 
-  // ---------- 组卡界面 ----------
-  function builder(editId) {
+  // ---------- 组卡界面（browse=true 时作为图鉴） ----------
+  const DECK_LABEL = () => Object.fromEntries(Object.entries(DECKS).map(([k, d]) => [k, d.name]));
+  function builder(editId, opt) {
+    opt = opt || {};
+    const browse = !!opt.browse;
     const existing = editId ? loadDecks().find((x) => x.id === editId) : null;
     const dk = existing ? JSON.parse(JSON.stringify(existing)) : { id: 'c' + Date.now(), name: '我的卡组', skill: 'gather_stars', main: [], extra: [] };
     const owner = {};
     for (const k of Object.keys(DECKS)) for (const id of DECKS[k].main.concat(DECKS[k].extra)) (owner[id] = owner[id] || new Set()).add(k);
+    const coll = loadColl();
     const pool = Object.values(CARDS).filter((c) => !c.id.startsWith('unknown'));
-    const flt = { kind: 'all', who: 'all', q: '' };
+    const flt = { kind: 'all', who: 'all', q: '', lv: '', attr: '', race: '', impl: '', dl: false, own: false, page: 0, sort: 'type' };
+    const PER = 60;
     const count = (id) => dk.main.concat(dk.extra).filter((x) => x === id).length;
     const kindOf = (c) => c.kind !== 'monster' ? c.kind : c.mtype === 'synchro' ? 'synchro' : c.tuner ? 'tuner' : 'monster';
     const order = { tuner: 0, monster: 1, spell: 2, trap: 3, synchro: 4 };
     const sortIds = (ids) => ids.slice().sort((a, b) => (order[kindOf(CARDS[a])] - order[kindOf(CARDS[b])]) || ((CARDS[a].level || 0) - (CARDS[b].level || 0)) || CARDS[a].name.localeCompare(CARDS[b].name));
+    const races = [...new Set(pool.filter((c) => c.kind === 'monster').map((c) => c.race))].filter(Boolean).sort();
+    const attrs = ['光', '暗', '地', '水', '火', '风', '神'];
+    const implOf = (c) => c.impl || 'custom';
 
     root.innerHTML = `<div id="app" class="builder">
       <div>
         <div class="bhead">
-          <input id="dName" value="${V.esc(dk.name)}" maxlength="16">
+          ${browse ? '<b style="font-size:18px;color:var(--gold)">📖 卡牌图鉴</b>' : `<input id="dName" value="${V.esc(dk.name)}" maxlength="16">
           <label>技能 <select id="dSkill">${Object.entries(SKILLS).map(([k, s]) => `<option value="${k}" ${dk.skill === k ? 'selected' : ''}>${s.name}</option>`).join('')}</select></label>
-          <label>套用 <select id="dTpl"><option value="">—</option><option value="yusei">游星卡组</option><option value="jack">杰克卡组</option><option value="kiryu">鬼柳卡组</option><option value="empty">清空</option></select></label>
+          <label>套用 <select id="dTpl"><option value="">—</option>${Object.entries(DECKS).map(([k, d]) => `<option value="${k}">${d.name}卡组</option>`).join('')}<option value="empty">清空</option></select></label>
           <button class="primary" id="dSave">💾 保存</button>
-          ${existing ? '<button id="dDel">🗑 删除</button>' : ''}
+          ${existing ? '<button id="dDel">🗑 删除</button>' : ''}`}
           <button id="dBack">← 返回</button>
+          <span style="color:var(--dim);font-size:12px">共 ${pool.length} 种卡</span>
         </div>
         <div class="bfilter">
           ${[['all', '全部'], ['monster', '怪兽'], ['tuner', '调整'], ['synchro', '同调'], ['spell', '魔法'], ['trap', '陷阱']].map(([k, n]) => `<button data-kind="${k}">${n}</button>`).join('')}
-          <span style="width:10px"></span>
-          ${[['all', '全部角色'], ['yusei', '游星'], ['jack', '杰克'], ['kiryu', '鬼柳'], ['none', '其他']].map(([k, n]) => `<button data-who="${k}">${n}</button>`).join('')}
-          <input id="dQ" placeholder="搜索卡名 / 效果">
+          <span style="width:8px"></span>
+          ${[['all', '全部来源']].concat(Object.entries(DECK_LABEL())).map(([k, n]) => `<button data-who="${k}">${n}</button>`).join('')}
         </div>
+        <div class="bfilter">
+          <select id="fLv"><option value="">等级</option>${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">★${i + 1}</option>`).join('')}</select>
+          <select id="fAttr"><option value="">属性</option>${attrs.map((a) => `<option>${a}</option>`).join('')}</select>
+          <select id="fRace"><option value="">种族</option>${races.map((r) => `<option>${r}</option>`).join('')}</select>
+          <select id="fImpl"><option value="">效果实现</option><option value="custom">手工实现</option><option value="full">已实现</option><option value="partial">部分实现</option><option value="none">未实现</option></select>
+          <select id="fSort"><option value="type">按类型</option><option value="atk">按攻击力</option><option value="name">按名称</option></select>
+          <label><input type="checkbox" id="fDl"> 仅 Duel Links 收录</label>
+          <label><input type="checkbox" id="fOwn"> 仅已收集</label>
+          <input id="dQ" placeholder="搜索卡名 / 效果文字">
+        </div>
+        <div class="bpage" id="pageBar"></div>
         <div class="bpool" id="pool"></div>
       </div>
       <div class="side">
-        <div id="preview"><div class="hint">鼠标移到卡上看完整效果<br>点卡池里的卡加入，点右侧列表里的卡移除</div></div>
-        <div id="dStat"></div>
-        <div class="blist" id="dList"></div>
+        <div id="preview"><div class="hint">鼠标移到卡上看大图和官方效果${browse ? '' : '<br>点卡池里的卡加入，点右侧列表里的卡移除'}</div></div>
+        ${browse ? '' : '<div id="dStat"></div><div class="blist" id="dList"></div>'}
       </div>
     </div>`;
 
-    const showPrev = (id) => { const c = { def: CARDS[id], id }; showPreview(c); };
-    function renderPool() {
+    const showPrev = (id) => showPreview({ def: CARDS[id], id });
+    function filtered() {
       const q = flt.q.trim();
       const list = pool.filter((c) => (flt.kind === 'all' || kindOf(c) === flt.kind || (flt.kind === 'monster' && kindOf(c) === 'tuner'))
-        && (flt.who === 'all' || (flt.who === 'none' ? !owner[c.id] : owner[c.id] && owner[c.id].has(flt.who)))
-        && (!q || c.name.includes(q) || c.text.includes(q)));
-      list.sort((a, b) => (order[kindOf(a)] - order[kindOf(b)]) || ((a.level || 0) - (b.level || 0)));
-      $('#pool').innerHTML = list.map((c) => `<div class="pc" data-id="${c.id}">${V.defHTML(c, 'sm')}<span class="cnt ${count(c.id) ? 'on' : ''}">${count(c.id)}/3</span></div>`).join('');
+        && (flt.who === 'all' || (owner[c.id] && owner[c.id].has(flt.who)))
+        && (!flt.lv || c.level === +flt.lv) && (!flt.attr || c.attr === flt.attr) && (!flt.race || c.race === flt.race)
+        && (!flt.impl || implOf(c) === flt.impl) && (!flt.dl || c.dl || !c.pool) && (!flt.own || coll[c.id] || !c.pool)
+        && (!q || c.name.includes(q) || (c.text || '').includes(q)));
+      if (flt.sort === 'atk') list.sort((a, b) => (b.atk || -1) - (a.atk || -1));
+      else if (flt.sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name, 'zh'));
+      else list.sort((a, b) => (order[kindOf(a)] - order[kindOf(b)]) || ((a.level || 0) - (b.level || 0)) || ((b.atk || 0) - (a.atk || 0)));
+      return list;
+    }
+    function renderPool() {
+      const list = filtered();
+      const pages = Math.max(1, Math.ceil(list.length / PER));
+      flt.page = Math.min(flt.page, pages - 1);
+      const view = list.slice(flt.page * PER, flt.page * PER + PER);
+      $('#pageBar').innerHTML = `<button id="pPrev" ${flt.page ? '' : 'disabled'}>‹ 上一页</button> 第 ${flt.page + 1} / ${pages} 页 · 筛出 ${list.length} 张 <button id="pNext" ${flt.page < pages - 1 ? '' : 'disabled'}>下一页 ›</button>`;
+      $('#pPrev').onclick = () => { flt.page--; renderPool(); $('#pool').scrollTop = 0; };
+      $('#pNext').onclick = () => { flt.page++; renderPool(); $('#pool').scrollTop = 0; };
+      $('#pool').innerHTML = view.map((c) => `<div class="pc ${c.pool && !coll[c.id] ? 'unown' : ''}" data-id="${c.id}">${V.defHTML(c, 'sm')}${browse ? '' : `<span class="cnt ${count(c.id) ? 'on' : ''}">${count(c.id)}/3</span>`}</div>`).join('');
       root.querySelectorAll('.bfilter [data-kind]').forEach((b) => b.classList.toggle('on', b.dataset.kind === flt.kind));
       root.querySelectorAll('.bfilter [data-who]').forEach((b) => b.classList.toggle('on', b.dataset.who === flt.who));
       root.querySelectorAll('#pool .pc').forEach((el) => {
         el.onmouseenter = () => showPrev(el.dataset.id);
-        el.onclick = () => add(el.dataset.id);
+        el.onclick = () => { showPrev(el.dataset.id); if (!browse) add(el.dataset.id); };
       });
     }
     function renderList() {
+      if (browse) return;
       const errs = validateDeck(dk);
       const nT = dk.main.filter((id) => CARDS[id].tuner).length, nM = dk.main.filter((id) => CARDS[id].kind === 'monster').length;
       const nS = dk.main.filter((id) => CARDS[id].kind === 'spell').length, nTr = dk.main.filter((id) => CARDS[id].kind === 'trap').length;
+      const nNone = dk.main.concat(dk.extra).filter((id) => CARDS[id].impl === 'none').length;
       $('#dStat').innerHTML = `<div class="bstat"><b style="color:${dk.main.length >= 20 && dk.main.length <= 30 ? 'var(--green)' : 'var(--red)'}">主卡组 ${dk.main.length}</b> / 20–30 ·
         <b style="color:${dk.extra.length <= RULES.EXTRA_MAX ? 'var(--green)' : 'var(--red)'}">额外 ${dk.extra.length}</b> / ${RULES.EXTRA_MAX}<br>
-        <span style="color:var(--dim)">怪兽 ${nM}（调整 ${nT}）· 魔法 ${nS} · 陷阱 ${nTr}</span>
+        <span style="color:var(--dim)">怪兽 ${nM}（调整 ${nT}）· 魔法 ${nS} · 陷阱 ${nTr}${nNone ? ` · <span style="color:#ff9a9a">${nNone} 张效果未实现</span>` : ''}</span>
         ${errs.length ? `<div style="color:${errs.every((e) => e.startsWith('⚠')) ? 'var(--gold)' : 'var(--red)'};margin-top:4px">${errs.join('<br>')}</div>` : '<div style="color:var(--green);margin-top:4px">✔ 卡组合规，可以使用</div>'}</div>`;
-      const group = (ids, area) => {
-        const uniq = sortIds([...new Set(ids)]);
-        return uniq.map((id) => { const c = CARDS[id], n = ids.filter((x) => x === id).length;
-          return `<div class="li k-${kindOf(c)}" data-id="${id}" data-area="${area}"><span>${c.kind === 'monster' ? '★' + c.level : c.kind === 'spell' ? '魔' : '陷'}</span><span class="nm">${c.name}</span><b>×${n}</b><i>−</i></div>`; }).join('');
-      };
+      const group = (ids, area) => sortIds([...new Set(ids)]).map((id) => { const c = CARDS[id], n = ids.filter((x) => x === id).length;
+        return `<div class="li k-${kindOf(c)}" data-id="${id}" data-area="${area}"><span>${c.kind === 'monster' ? '★' + c.level : c.kind === 'spell' ? '魔' : '陷'}</span><span class="nm">${c.name}</span><b>×${n}</b><i>−</i></div>`; }).join('');
       $('#dList').innerHTML = `<div class="lh">主卡组</div>${group(dk.main, 'main') || '<div class="empty">点左侧卡池加入</div>'}<div class="lh">额外卡组</div>${group(dk.extra, 'extra') || '<div class="empty">同调怪兽会放到这里</div>'}`;
       root.querySelectorAll('#dList .li').forEach((el) => {
         el.onmouseenter = () => showPrev(el.dataset.id);
@@ -182,34 +332,48 @@
     }
     function flash(msg) { const el = $('#dStat'); el.insertAdjacentHTML('afterbegin', `<div class="toast">${msg}</div>`); setTimeout(() => { const t = el.querySelector('.toast'); if (t) t.remove(); }, 1400); }
 
-    root.querySelectorAll('.bfilter [data-kind]').forEach((b) => b.onclick = () => { flt.kind = b.dataset.kind; renderPool(); });
-    root.querySelectorAll('.bfilter [data-who]').forEach((b) => b.onclick = () => { flt.who = b.dataset.who; renderPool(); });
-    $('#dQ').oninput = (e) => { flt.q = e.target.value; renderPool(); };
-    $('#dName').oninput = (e) => { dk.name = e.target.value || '我的卡组'; };
-    $('#dSkill').onchange = (e) => { dk.skill = e.target.value; };
-    $('#dTpl').onchange = (e) => {
-      const v = e.target.value; if (!v) return;
-      if (v === 'empty') { dk.main = []; dk.extra = []; }
-      else { dk.main = DECKS[v].main.slice(); dk.extra = DECKS[v].extra.slice(); dk.skill = DECKS[v].skill; $('#dSkill').value = dk.skill; }
-      e.target.value = ''; renderList(); renderPool();
-    };
-    $('#dSave').onclick = () => {
-      const errs = validateDeck(dk).filter((x) => !x.startsWith('⚠'));
-      if (errs.length) return infoModal('还不能保存', `<p>${errs.join('<br>')}</p>`);
-      const ds = loadDecks().filter((x) => x.id !== dk.id); ds.push(dk); saveDecks(ds);
-      pick.mine = dk.id; localStorage.setItem('ygo-mine', dk.id);
-      startScreen();
-    };
-    if (existing) $('#dDel').onclick = () => { saveDecks(loadDecks().filter((x) => x.id !== dk.id)); pick.mine = 'yusei'; startScreen(); };
-    $('#dBack').onclick = () => startScreen();
+    const re = () => { flt.page = 0; renderPool(); };
+    root.querySelectorAll('.bfilter [data-kind]').forEach((b) => b.onclick = () => { flt.kind = b.dataset.kind; re(); });
+    root.querySelectorAll('.bfilter [data-who]').forEach((b) => b.onclick = () => { flt.who = b.dataset.who; re(); });
+    let qt = null;
+    $('#dQ').oninput = (e) => { clearTimeout(qt); qt = setTimeout(() => { flt.q = e.target.value; re(); }, 180); };
+    $('#fLv').onchange = (e) => { flt.lv = e.target.value; re(); };
+    $('#fAttr').onchange = (e) => { flt.attr = e.target.value; re(); };
+    $('#fRace').onchange = (e) => { flt.race = e.target.value; re(); };
+    $('#fImpl').onchange = (e) => { flt.impl = e.target.value; re(); };
+    $('#fSort').onchange = (e) => { flt.sort = e.target.value; re(); };
+    $('#fDl').onchange = (e) => { flt.dl = e.target.checked; re(); };
+    $('#fOwn').onchange = (e) => { flt.own = e.target.checked; re(); };
+    $('#dBack').onclick = () => (opt.back || startScreen)();
+    if (!browse) {
+      $('#dName').oninput = (e) => { dk.name = e.target.value || '我的卡组'; };
+      $('#dSkill').onchange = (e) => { dk.skill = e.target.value; };
+      $('#dTpl').onchange = (e) => {
+        const v = e.target.value; if (!v) return;
+        if (v === 'empty') { dk.main = []; dk.extra = []; }
+        else { dk.main = DECKS[v].main.slice(); dk.extra = DECKS[v].extra.slice(); dk.skill = DECKS[v].skill; $('#dSkill').value = dk.skill; }
+        e.target.value = ''; renderList(); renderPool();
+      };
+      $('#dSave').onclick = () => {
+        const errs = validateDeck(dk).filter((x) => !x.startsWith('⚠'));
+        if (errs.length) return infoModal('还不能保存', `<p>${errs.join('<br>')}</p>`);
+        const ds = loadDecks().filter((x) => x.id !== dk.id); ds.push(dk); saveDecks(ds);
+        pick.mine = dk.id; localStorage.setItem('ygo-mine', dk.id);
+        Progress.event('deckSaved');
+        startScreen();
+      };
+      if (existing) $('#dDel').onclick = () => { saveDecks(loadDecks().filter((x) => x.id !== dk.id)); pick.mine = 'yusei'; startScreen(); };
+    }
     renderPool(); renderList();
   }
 
-  function newGame(myDeck, oppDeck) {
+  let gameOpt = {};
+  function newGame(myDeck, oppDeck, opt) {
+    gameOpt = opt || {};
     logs = []; me = 0; ai = 1;
     const human = { choose: (d, p, req) => askModal(req) };
     AI.delay = speedKey === 'off' ? 10 : 350;
-    duel = new Duel({ decks: [myDeck, oppDeck], first: Math.random() < 0.5 ? 0 : 1, controllers: [human, AI],
+    duel = new Duel({ decks: [myDeck, oppDeck], first: Math.random() < 0.5 ? 0 : 1, controllers: [human, AI], lp: [null, gameOpt.oppLP || null],
       onChange: render, onFx: fx, onLog: (m) => { logs.push(m); renderLog(); } });
     buildLayout();
     run(async () => { await duel.start(); await aiLoop(); });
@@ -239,10 +403,11 @@
         <div class="sidebtns"><button id="bDex">📖 图鉴</button><button id="bRules">📜 规则</button>
           <span class="speedsel">动画 <select id="speed"><option value="normal">正常</option><option value="fast">快速</option><option value="off">关闭</option></select></span></div>
         <div id="log"></div>
-        <button onclick="location.reload()">重新开始</button>
+        <button id="bQuit">退出对局</button>
       </div>
     </div>`;
     $('#bDex').onclick = showDex;
+    $('#bQuit').onclick = () => { if (confirm('退出这局决斗？（不计胜负）')) { duel.winner = -1; reported = duel; location.hash = ''; (gameOpt.back || startScreen)(); } };
     $('#bRules').onclick = () => infoModal('📜 规则说明', `<div class="rules" style="max-width:none">${rulesHTML()}</div>`);
     const sel = $('#speed'); sel.value = speedKey;
     sel.onchange = () => { speedKey = sel.value; localStorage.setItem('ygo-speed', speedKey); AI.delay = speedKey === 'off' ? 10 : 350; };
@@ -345,7 +510,17 @@
     }
     el.innerHTML = `${cardHTML(c, { size: 'lg' })}
       <div class="ptext"><b>${d.name}</b> <span style="color:var(--dim)">${d.kind === 'monster' ? `${d.attr}属性 · ★${d.level} · ` : ''}${V.typeLine(d)}</span>
-      <div style="margin-top:4px">${V.esc(d.text)}</div>${notes.length ? `<div style="margin-top:4px;color:var(--hi)">${notes.join(' · ')}</div>` : ''}</div>`;
+      <div style="margin-top:4px;white-space:pre-line">${V.esc(d.text)}</div>${notes.length ? `<div style="margin-top:4px;color:var(--hi)">${notes.join(' · ')}</div>` : ''}
+      ${implHTML(d)}</div>`;
+  }
+
+  function implHTML(d) {
+    const im = d.impl || 'custom';
+    if (im === 'custom') return `<div class="impl custom">◆ 本作专门实现${d.official && d.official !== d.text ? '（有简化，下为官方原文）' : ''}</div>${d.official && d.official !== d.text ? `<div style="margin-top:4px;font-size:12px;color:var(--dim);white-space:pre-line">${V.esc(d.official)}</div>` : ''}`;
+    const n = (d.notes || []).join('；');
+    if (im === 'full') return `<div class="impl full">✔ 已按模板实现${n ? '：' + V.esc(n) : ''}（由官方效果文本自动识别，可能有简化）</div>`;
+    if (im === 'partial') return `<div class="impl partial">◐ 部分实现：${V.esc(n)}。其余效果仅作说明</div>`;
+    return '<div class="impl none">✖ 效果未实现：对局中按无效果怪兽 / 不能发动处理</div>';
   }
 
   function bindCards() {
@@ -454,19 +629,11 @@
   }
 
   function showDex() {
-    const sec = (title, deck) => {
-      const ids = [...new Set(deck.main)].concat(deck.extra);
-      return `<div class="dex-sec"><h3>${title}</h3><div class="dex">${ids.map((id) => {
-        const d = CARDS[id]; const n = deck.main.filter((x) => x === id).length || 1;
-        return `<div class="it">${V.defHTML(d, 'sm')}<div><div class="nm">${d.name} <span style="color:var(--dim);font-weight:400">×${n}</span></div>
-          <p style="color:var(--dim)">${d.kind === 'monster' ? `${d.attr}属性 · ★${d.level} · ATK ${d.atk} / DEF ${d.def}<br>` : ''}${V.typeLine(d)}</p><p>${V.esc(d.text)}</p></div></div>`;
-      }).join('')}</div></div>`;
-    };
-    const skills = Object.values(SKILLS).map((s) => `<p><b style="color:var(--gold)">🎴 ${s.name}</b>：${s.text}</p>`).join('');
-    const used = new Set(Object.values(DECKS).flatMap((d) => d.main.concat(d.extra)));
-    const others = Object.keys(CARDS).filter((id) => !used.has(id) && !id.startsWith('unknown'));
-    infoModal('📖 卡牌图鉴', sec('🌟 不动游星', DECKS.yusei) + sec('🔥 杰克·阿特拉斯', DECKS.jack) + sec('💀 鬼柳京介', DECKS.kiryu)
-      + (others.length ? sec('🃏 其他（组卡可用）', { main: others.filter((id) => CARDS[id].mtype !== 'synchro'), extra: others.filter((id) => CARDS[id].mtype === 'synchro') }) : '') + `<div class="dex-sec"><h3>技能</h3>${skills}</div>`);
+    if (duel && !duel.over() && $('#p0')) {
+      const skills = Object.values(SKILLS).map((s) => `<p><b style="color:var(--gold)">🎴 ${s.name}</b>：${s.text}</p>`).join('');
+      return infoModal('📖 对局中图鉴', '<p>对局中只显示技能说明。完整的 5000+ 张卡请回到开始页打开「卡牌图鉴」。鼠标移到任意卡上，右侧也会显示官方效果。</p>' + skills);
+    }
+    builder(null, { browse: true });
   }
 
   function askModal(req) {
@@ -516,12 +683,31 @@
     document.querySelectorAll('.modal .card').forEach((el) => { const c = findCard(el.dataset.uid); if (c) el.onmouseenter = () => showPreview(c); });
   }
 
+  let reported = false;
   function gameOver() {
+    if (reported === duel) return;
+    reported = duel;
     const win = duel.winner === me;
-    const m = document.createElement('div'); m.className = 'modal';
-    m.innerHTML = `<div class="box" style="text-align:center;max-width:460px"><h2 style="font-size:30px">${win ? '🏆 胜利！' : '💀 败北'}</h2><p>${duel.endReason} · 共 ${duel.turn} 回合</p>
-      <button class="primary" onclick="location.reload()">再来一局</button></div>`;
-    document.body.appendChild(m);
+    const st = duel.stats[me];
+    const res = Progress.recordDuel({ win, hard: AI.level === 'hard', myDeckKey: gameOpt.myKey, oppKey: gameOpt.oppKey, custom: gameOpt.custom,
+      turns: duel.turn, lpLost: (4000 - duel.P(me).lp), synchros: st.synchros, summoned: st.summoned, kills: st.kills, traps: st.traps, spells: st.spells,
+      bestTurnDamage: st.best, storyId: gameOpt.storyId });
+    const ch = gameOpt.storyId && Progress.STORY.find((c) => c.id === gameOpt.storyId);
+    const back = gameOpt.back || startScreen;
+    const showResult = () => {
+      const m = document.createElement('div'); m.className = 'modal';
+      const story = res.story;
+      m.innerHTML = `<div class="box" style="text-align:center;max-width:760px"><h2 style="font-size:30px">${win ? '🏆 胜利！' : '💀 败北'}</h2>
+        <p>${duel.endReason} · 共 ${duel.turn} 回合 · 同调 ${st.synchros.length} 次 · 破坏 ${st.kills} 只 · 单回合最高伤害 ${st.best}</p>
+        ${story && story.first ? `<p style="color:var(--gold)">剧情首通奖励：💎 ${story.got.gems}${story.got.cards.length ? ' · 卡牌 ' + story.got.cards.map((id) => CARDS[id].name).join('、') : ''}${story.got.packs.length ? ` · 卡包 ×${story.got.packs.length}` : ''}</p><div id="rwOut" class="pack-out"></div>` : ''}
+        ${res.newly.length ? `<p style="color:var(--green)">🎯 完成任务：${res.newly.map((x) => x.name).join('、')}（去任务页领取奖励）</p>` : ''}
+        <p><button class="primary" id="goBack">返回</button> ${win || !ch ? '' : '<button id="retry">再挑战一次</button>'}</p></div>`;
+      document.body.appendChild(m);
+      if (story && story.first) revealCards([].concat(story.got.cards, ...story.got.packs), $('#rwOut', m));
+      $('#goBack', m).onclick = () => { m.remove(); back(); };
+      const r = $('#retry', m); if (r) r.onclick = () => { m.remove(); const i = Progress.STORY.indexOf(ch); dialogue(ch, ch.intro.slice(-1), () => newGame(deckById(gameOpt.myKey) || DECKS.yusei, DECKS[ch.opp], gameOpt)); void i; };
+    };
+    if (win && ch) dialogue(ch, ch.outro, showResult); else showResult();
   }
 
   // 测试钩子（E2E 用）

@@ -37,6 +37,7 @@
     }
     return best;
   }
+  function monValue(d, c) { return d.atk(c) + (c.def.mtype === 'synchro' ? 800 : 0); }
   function oppBestAtk(d, p) {
     const ms = d.faceUpMonsters(d.opp(p));
     return ms.length ? Math.max(...ms.map((x) => d.atk(x))) : 0;
@@ -113,6 +114,11 @@
       if (!opts.length) return [];
       if (req.kind === 'yesno' || req.kind === 'fader') return [true];
       if (req.kind === 'discardN') return opts.slice(0, req.max).map((o) => o.value);
+      if (req.kind === 'summonTrap') return d.atk(req.target) >= 1500 || req.target.def.mtype === 'synchro' ? [opts[0].value] : [];
+      if (req.kind === 'equip') {
+        const mine = opts.filter((o) => o.card && d.controllerOf(o.card) === p).sort((x, y) => d.atk(y.card) - d.atk(x.card));
+        return [(mine[0] || opts[0]).value];
+      }
       if (req.kind === 'search' || req.kind === 'revive') {
         const wc = opts.filter((o) => o.card);
         wc.sort((x, y) => cardValue(d, y.card) - cardValue(d, x.card));
@@ -130,7 +136,8 @@
           const o = opts.find((x) => x.card && x.card.id === id);
           if (o) return [o.value];
         }
-        return [];
+        const g = opts.find((x) => x.card && x.card.def.pool);
+        return g ? [g.value] : [];
       }
       const withCard = opts.filter((o) => o.card);
       if (req.kind === 'tribute' || req.kind === 'discard') {
@@ -148,8 +155,11 @@
         return opts.map((o) => o.value).sort((a, b) => val(b) - val(a)).slice(0, req.max || 3);
       }
       if (req.kind === 'removal' || req.kind === 'gardna') {
-        const all = d.allMonsters(d.opp(p));
-        const val = (uid) => { const c = all.find((x) => x.uid === uid); if (!c) return 0; return req.kind === 'gardna' ? (c.pos === 'atk' ? d.atk(c) : -d.defv(c)) : cardValue(d, c); };
+        const all = d.players.flatMap((pl) => pl.monsters.concat(pl.st)).filter(Boolean);
+        const val = (uid) => { const c = all.find((x) => x.uid === uid); if (!c) return 0;
+          if (d.controllerOf(c) === p) return -1e5 + (c.def.kind === 'monster' ? -cardValue(d, c) : 0);
+          if (c.def.kind !== 'monster') return c.faceUp ? 700 : 1000;
+          return req.kind === 'gardna' ? (c.pos === 'atk' ? d.atk(c) : -d.defv(c)) : cardValue(d, c); };
         return [opts.map((o) => o.value).sort((a, b) => val(b) - val(a))[0]];
       }
       if (withCard.length) {
@@ -158,6 +168,38 @@
         return [best[0].value];
       }
       return [opts[0].value];
+    },
+
+    // 通用卡：判断发动是否划算（避免炸自己的场）
+    actsGood(d, p, acts, src) {
+      const o = d.opp(p);
+      for (const a of acts) {
+        if (a.a === 'destroyAll') {
+          const mine = d.allMonsters(p).length + (a.what !== 'mon' ? d.P(p).st.filter((x) => x && x !== src).length : 0);
+          const theirs = d.allMonsters(o).length + (a.what !== 'mon' ? d.P(o).st.filter(Boolean).length : 0);
+          if (a.who === 'all' && mine >= theirs) return false;
+        }
+        if ((a.a === 'destroy' || a.a === 'bounce' || a.a === 'weaken' || a.a === 'flipPos') && a.side !== 'me') {
+          const t = d.gTargets(p, a, src) || [];
+          if (!t.some((x) => d.controllerOf(x) === o)) return false;
+        }
+      }
+      return true;
+    },
+    poolSpellGood(d, p, c) {
+      const f = (c.def.fx || []).find((x) => x.t === 'act');
+      if (f) return AI.actsGood(d, p, f.acts, c);
+      const e = (c.def.fx || []).find((x) => x.t === 'equip');
+      if (e) return true;
+      return (c.def.fx || []).some((x) => x.t === 'aura' && d.allMonsters(p).some((m) => m.faceUp && d.gMatch(m, x.f)) === (x.atk > 0));
+    },
+    poolIgniteGood(d, p, ig) {
+      if (ig.key === 'g:handSS') return true;
+      const c = ig.card;
+      if (ig.key === 'g:trap') { const f = c.def.fx.find((x) => x.t === 'act'); return AI.actsGood(d, p, f.acts, c); }
+      const f = c.def.fx[+ig.key.slice(6)];
+      if (f.cost && f.cost.tributeSelf && monValue(d, c) > 1500) return false;
+      return AI.actsGood(d, p, f.acts, c);
     },
 
     async step(d, fn) { const r = await fn(); if (AI.delay && !d.sim) await wait(AI.delay); return r; },
@@ -174,7 +216,7 @@
           const kingsUseful = pl.skill === 'kings_presence' && d.allMonsters(p).length === 0
             && hand.some((c) => c.def.kind === 'monster' && d.level(c) >= 5 && c.def.atk >= ob0);
           const voidUseful = pl.skill === 'infernity_soul' && pl.hand.length <= 3 && pl.gy.some((x) => x.def.archetype === 'infernity' && x.def.kind === 'monster');
-          if ((pl.skill === 'gather_stars' && !hasTuner) || kingsUseful || voidUseful) { await AI.step(d, () => d.useSkill(p)); continue; }
+          if ((pl.skill === 'gather_stars' && !hasTuner) || kingsUseful || voidUseful || ['black_wind', 'rose_bloom', 'security'].includes(pl.skill)) { await AI.step(d, () => d.useSkill(p)); continue; }
         }
         for (const c of hand) {
           if (c.def.kind !== 'spell' || !d.canActivateSpell(p, c)) continue;
@@ -182,6 +224,7 @@
           if (c.id === 'tuning') go = !hand.some((x) => x.id === 'junk_synchron');
           if (c.id === 'fissure') go = true;
           if (c.id === 'into_the_void' || c.id === 'infernity_launcher') go = true;
+          if (c.def.pool) go = AI.poolSpellGood(d, p, c);
           if (c.id === 'mst') go = d.P(d.opp(p)).st.some((x) => x && !x.faceUp);
           if (c.id === 'monster_reborn') go = [0, 1].some((i) => d.P(i).gy.some((x) => x.def.kind === 'monster' && x.def.atk >= 1800));
           if (c.id === 'double_summon') go = pl.summonsLeft === 0 && hand.some((x) => x.def.kind === 'monster' && x.def.mtype !== 'synchro' && d.level(x) <= 4) && d.freeZone(p) >= 0;
@@ -190,6 +233,7 @@
         if (acted) continue;
         const igs = d.ignitions(p);
         const ig = igs.find((x) => ['quillbolt', 'gardna', 'archer', 'necro', 'mirage', 'doom', 'fire', 'dump'].includes(x.key))
+          || igs.find((x) => x.key.startsWith('g:') && AI.poolIgniteGood(d, p, x))
           || igs.find((x) => x.key === 'brionac' && d.P(d.opp(p)).monsters.some((m) => m && m.faceUp && d.atk(m) >= 1800))
           || igs.find((x) => x.key === 'quickdraw' && hand.some((h) => h !== x.card && h.def.kind === 'monster' && (h.def.atk < 1500 || h.id === 'quillbolt')))
           || igs.find((x) => x.key === 'vice' && !hand.some((c) => d.canNormalSummon(p, c) && d.tributesNeeded(p, c) === 0 && c.def.atk >= 1800));

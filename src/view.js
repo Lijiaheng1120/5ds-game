@@ -10,6 +10,11 @@
     infernity_doom: '🐲', hundred_eyes: '👁️', brionac: '❄️', quickdraw: '🤠', nitro_synchron: '⛽', shield_warrior: '🛡️', mst: '🌀', starlight_road: '🌠', junk_gardna: '🦾', junk_archer: '🏹',
     red_resonator: '🔴', flare_resonator: '🔥', battle_fader: '🔕', red_sprinter: '🏃', threatening_roar: '🦁', mist_wurm: '🐍', thought_ruler: '🧠', rush_recklessly: '💪', catastor: '🦿', goyo: '👮', exploder: '💥', red_dragon: '🐲',
   };
+  const ARTDIR = (typeof window !== 'undefined' && window.YGO_ARTDIR) || 'art/';
+  const SUB = { Continuous: ' ∞', Field: ' 场地', Equip: ' 装备', 'Quick-Play': ' 速攻', Counter: ' 反击' };
+  const RACE_G = { 龙: '🐉', 战士: '⚔️', 魔法师: '🧙', 天使: '👼', 恶魔: '😈', 不死: '💀', 机械: '⚙️', 水: '🌊', 炎: '🔥', 岩石: '🪨', 鸟兽: '🦅',
+    植物: '🌿', 昆虫: '🐞', 雷: '⚡', 兽: '🐺', 兽战士: '🐯', 恐龙: '🦖', 鱼: '🐟', 海龙: '🐍', 爬虫类: '🦎', 念动力: '🔮', 幻龙: '🐲', 幻神兽: '🌟' };
+  const GLYPH_K = (d) => d.kind === 'spell' ? '📗' : d.kind === 'trap' ? '📕' : (RACE_G[d.race] || '✦');
   const ART = { stardust: 'art-stardust', red_dragon: 'art-red', ccapac_apu: 'art-apu', infernity_doom: 'art-red' };
 
   function esc(s) { return String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])); }
@@ -40,10 +45,11 @@
     const big = size === 'lg' || size === 'xl';
     const attr = d.kind === 'spell' ? '魔' : d.kind === 'trap' ? '陷' : d.attr;
     let lv;
-    if (d.kind === 'monster') lv = `<div class="c-lv">${'★'.repeat(d.level)}</div>`;
-    else lv = `<div class="c-lv st">【${d.kind === 'spell' ? '魔法卡' : '陷阱卡'}】</div>`;
-    const art = `<div class="c-art ${ART[c.id || d.id] || 'art-' + attr}"><span class="glyph">${GLYPH[d.id] || '✦'}</span></div>`;
-    const text = `<div class="c-text"><span class="ty">【${typeLine(d)}】</span>${big ? esc(d.text) : esc(d.short || d.text)}</div>`;
+    if (d.kind === 'monster') lv = `<div class="c-lv">${'<i></i>'.repeat(Math.min(12, d.level || 0))}</div>`;
+    else lv = `<div class="c-lv st">【${d.kind === 'spell' ? '魔法卡' : '陷阱卡'}${SUB[d.sub] || (d.continuous ? ' ∞' : '')}】</div>`;
+    const artBg = d.pid ? `<img class="c-img" src="${ARTDIR}${d.pid}.jpg" loading="lazy" alt="" onerror="this.remove()">` : '';
+    const art = `<div class="c-art ${ART[c.id || d.id] || 'art-' + attr}"><span class="glyph">${GLYPH[d.id] || GLYPH_K(d)}</span>${artBg}</div>`;
+    const text = `<div class="c-text"><span class="ty">【${typeLine(d)}】</span>${big ? esc(d.text).replace(/\n/g, '<br>') : esc(d.short || d.text)}</div>`;
     let stat = '';
     if (d.kind === 'monster') {
       const atk = duel && c.owner != null ? duel.atk(c) : d.atk;
@@ -52,7 +58,8 @@
       stat = `<div class="c-stat">ATK/<span class="${cmp(atk, d.atk)}">${atk}</span>&nbsp; DEF/<span class="${cmp(df, d.def)}">${df}</span></div>`;
     }
     let tag = '';
-    if (d.tuner) tag = '<div class="c-tag">调整</div>';
+    if (d.impl === 'none' && big) tag = '<div class="c-tag none">效果未实现</div>';
+    else if (d.tuner) tag = '<div class="c-tag">调整</div>';
     else if (d.mtype === 'synchro') tag = '<div class="c-tag syn">同调</div>';
     return `<div class="${cls.join(' ')}" ${data}>
       <div class="c-top"><span class="c-name">${esc(d.name)}</span><span class="c-attr a-${attr}">${attr}</span></div>

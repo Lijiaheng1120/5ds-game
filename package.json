@@ -2,5 +2,11 @@
   "name": "ygo-5ds-speed-duel",
   "private": true,
   "description": "游戏王 5D's 速度决斗（同调版）同人练习项目",
-  "scripts": { "test": "node --test test/engine.test.js", "e2e": "node test/e2e/play.cjs" }
+  "scripts": {
+    "test": "node --test test/engine.test.js",
+    "fuzz": "node test/fuzz.js 300 greedy",
+    "build:pool": "python3 tools/build_pool.py 5000",
+    "fetch:art": "bash tools/fetch_art.sh",
+    "e2e": "node test/e2e/v5.cjs"
+  }
 }

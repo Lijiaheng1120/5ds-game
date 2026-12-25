@@ -1,2 +1,4 @@
 test/e2e/shots/
 node_modules/
+tools/cache/
+art/
