@@ -294,6 +294,13 @@
         await Promise.all(ps);
       },
 
+      async heal(ev) {
+        const lpEl = env.lpEl(ev.p); if (!lpEl) return;
+        const r = lpEl.getBoundingClientRect();
+        A(lpEl, [{ filter: 'none' }, { filter: 'drop-shadow(0 0 12px #59f59a)' }, { filter: 'none' }], 800, { fill: 'none' });
+        await floatText(r.left + r.width / 2, r.top, '+' + ev.n, 'green');
+      },
+
       async buff(ev) {
         const el = env.getEl(ev.card.uid); if (!el) return;
         const r = el.getBoundingClientRect();

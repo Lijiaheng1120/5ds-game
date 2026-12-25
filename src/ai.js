@@ -1,28 +1,33 @@
 (function (root) {
   'use strict';
-
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // 隐藏信息：AI 推演时看不到对手的手牌、里侧卡和卡组顺序
+  const UNKNOWN_TRAP = { id: 'unknown', kind: 'trap', name: '?', text: '', short: '' };
+  const UNKNOWN_MON = { id: 'unknown_m', kind: 'monster', mtype: 'normal', name: '?', level: 4, atk: 1000, def: 1500, attr: '?', race: '?', text: '', short: '' };
+  const ACE = { stardust: 900, red_dragon: 900, junk_archer: 500, junk_gardna: 300, mist_wurm: 400, goyo: 500, exploder: 500, thought_ruler: 400, nitro_warrior: 300, junk_warrior: 200, catastor: 300 };
 
   function cardValue(d, c) {
     if (!c) return 0;
     if (c.def.kind !== 'monster') return 900;
     return (c.def.mtype === 'synchro' ? 1500 : 0) + c.def.atk + (c.def.tuner ? 400 : 0);
   }
-
   function subsetSums(levels) {
     let sums = new Set([0]);
     for (const l of levels) { const n = new Set(sums); for (const s of sums) n.add(s + l); sums = n; }
     sums.delete(0);
     return sums;
   }
-
-  // 如果召唤这只调整，能否同调出东西？返回可达的最高同调攻击力
   function synchroPotential(d, p, tuner) {
     const pl = d.P(p);
     const nonTuners = d.faceUpMonsters(p).filter((x) => !x.def.tuner).map((x) => d.level(x));
     if (tuner.id === 'junk_synchron') {
       const g = pl.gy.filter((x) => x.def.kind === 'monster' && x.def.mtype !== 'synchro' && d.level(x) <= 2);
       if (g.length && d.allMonsters(p).length < 2) nonTuners.push(Math.max(...g.map((x) => d.level(x))));
+    }
+    if (tuner.id === 'red_resonator') {
+      const h = pl.hand.filter((x) => x !== tuner && x.def.kind === 'monster' && x.def.mtype !== 'synchro' && d.level(x) <= 4 && !x.def.tuner);
+      if (h.length) nonTuners.push(Math.max(...h.map((x) => d.level(x))));
     }
     const sums = subsetSums(nonTuners);
     let best = 0;
@@ -32,107 +37,171 @@
     }
     return best;
   }
-
   function oppBestAtk(d, p) {
     const ms = d.faceUpMonsters(d.opp(p));
     return ms.length ? Math.max(...ms.map((x) => d.atk(x))) : 0;
   }
 
+  // ---------- 局面评估 ----------
+  function lpVal(lp) { return lp - Math.max(0, 1500 - lp) * 0.6; }
+  function monVal(d, c, mine) {
+    if (!c.faceUp && !mine) return 1100;
+    const atk = d.atk(c), df = d.defv(c);
+    let v = c.pos === 'atk' ? atk : df * 0.6 + atk * 0.4;
+    if (c.def.mtype === 'synchro') v += 350;
+    v += ACE[c.id] || 0;
+    if (c.def.tuner) v += 150;
+    return v + 300;
+  }
+  function score(d, p) {
+    if (d.over()) return d.winner === p ? 1e6 - d.turn : -1e6 + d.turn;
+    const o = d.opp(p), me = d.P(p), op = d.P(o);
+    let s = lpVal(me.lp) - lpVal(op.lp);
+    const myMons = d.allMonsters(p), opMons = d.allMonsters(o);
+    for (const m of myMons) s += monVal(d, m, true);
+    for (const m of opMons) s -= monVal(d, m, false);
+    s += me.hand.length * 330 - (d.hiddenHand != null ? d.hiddenHand : op.hand.length) * 300;
+    s += me.st.filter((x) => x && !x.faceUp).length * 420 - op.st.filter((x) => x && !x.faceUp).length * 420;
+    for (const r of d.pendingReturn) s += r.card.owner === p ? 2400 : -2400;
+    for (const r of d.tempBanish) s += r.card.owner === p ? 1800 : -1800;
+    // 对手下回合的威胁
+    const oppAtk = opMons.filter((m) => m.faceUp).map((m) => d.atk(m)).sort((a, b) => b - a);
+    const best = oppAtk[0] || 0;
+    if (!myMons.length) {
+      const pot = oppAtk.reduce((a, b) => a + b, 0) + (opMons.some((m) => !m.faceUp) ? 1000 : 0);
+      s -= pot * 0.55;
+      if (pot >= me.lp) s -= 6000;
+    } else {
+      for (const m of myMons) {
+        if (!m.faceUp) continue;
+        if (m.pos === 'atk' && d.atk(m) < best) s -= (best - d.atk(m)) * 0.6 + monVal(d, m, true) * 0.35;
+        else if (m.pos === 'def' && d.defv(m) < best) s -= monVal(d, m, true) * 0.25;
+      }
+    }
+    // 自己下回合的进攻潜力
+    const myAtk = myMons.filter((m) => m.faceUp).map((m) => d.atk(m));
+    if (!opMons.length && myAtk.length) {
+      const pot = myAtk.reduce((a, b) => a + b, 0);
+      s += Math.min(pot, op.lp) * 0.3;
+      if (pot >= op.lp) s += 2500;
+    }
+    return s;
+  }
+
+  function hiddenClone(d, p, seed) {
+    const c = d.clone(seed);
+    const o = c.opp(p), op = c.P(o);
+    c.hiddenHand = op.hand.length;
+    op.hand = [];
+    op.st = op.st.map((x) => (x && !x.faceUp ? Object.assign({}, x, { id: 'unknown', def: UNKNOWN_TRAP }) : x));
+    op.monsters = op.monsters.map((x) => (x && !x.faceUp ? Object.assign({}, x, { id: 'unknown_m', def: UNKNOWN_MON }) : x));
+    c.shuffle(c.P(p).deck); c.shuffle(op.deck);
+    c.controllers = [AI, AI];
+    return c;
+  }
+
   const AI = {
     delay: 0,
+    level: 'hard',
+    lookahead: true,
 
     async choose(d, p, req) {
       const opts = req.options || [];
       if (!opts.length) return [];
-      if (req.kind === 'yesno') return [true];
+      if (req.kind === 'yesno' || req.kind === 'fader') return [true];
       if (req.kind === 'attackTrap') {
         const a = req.attacker;
         const av = d.atk(a);
         const mine = d.allMonsters(p);
         const threat = !mine.length ? av >= 800 : av >= 1500 || mine.some((m) => m.faceUp && (m.pos === 'atk' ? d.atk(m) : d.defv(m)) < av);
         if (!threat) return [];
-        const pref = ['mirror_force', 'sakuretsu', 'scrap_iron', 'defense_draw'];
+        const oppAtkCount = d.allMonsters(d.opp(p)).filter((m) => m.faceUp && m.pos === 'atk').length;
+        const pref = oppAtkCount >= 2 ? ['mirror_force', 'sakuretsu', 'threatening_roar', 'scrap_iron', 'defense_draw'] : ['sakuretsu', 'mirror_force', 'threatening_roar', 'scrap_iron', 'defense_draw'];
         for (const id of pref) {
           const o = opts.find((x) => x.card && x.card.id === id);
-          if (!o) continue;
-          if (id === 'mirror_force' && d.allMonsters(d.opp(p)).filter((m) => m.faceUp && m.pos === 'atk').length < 1) continue;
-          return [o.value];
+          if (o) return [o.value];
         }
         return [];
       }
       const withCard = opts.filter((o) => o.card);
       if (req.kind === 'tribute' || req.kind === 'discard') {
-        const sorted = withCard.slice().sort((x, y) => cardValue(d, x.card) - cardValue(d, y.card));
+        const sorted = withCard.slice().sort((x, y) => (cardValue(d, x.card) - (x.card.id === 'quillbolt' ? 600 : 0)) - (cardValue(d, y.card) - (y.card.id === 'quillbolt' ? 600 : 0)));
         return sorted.slice(0, req.min || 1).map((o) => o.value);
       }
+      if (req.kind === 'mst') {
+        const o = opts.find((x) => { const c = d.players.flatMap((pl) => pl.st).find((s) => s && s.uid === x.value); return c && c.owner !== p && !c.faceUp; })
+          || opts.find((x) => { const c = d.players.flatMap((pl) => pl.st).find((s) => s && s.uid === x.value); return c && c.owner !== p; });
+        return [(o || opts[0]).value];
+      }
+      if (req.kind === 'bounce') {
+        const all = d.players.flatMap((pl) => pl.monsters.concat(pl.st)).filter(Boolean);
+        const val = (uid) => { const c = all.find((x) => x.uid === uid); return c ? (c.def.kind === 'monster' ? cardValue(d, c) : 1000) : 0; };
+        return opts.map((o) => o.value).sort((a, b) => val(b) - val(a)).slice(0, req.max || 3);
+      }
+      if (req.kind === 'removal' || req.kind === 'gardna') {
+        const all = d.allMonsters(d.opp(p));
+        const val = (uid) => { const c = all.find((x) => x.uid === uid); if (!c) return 0; return req.kind === 'gardna' ? (c.pos === 'atk' ? d.atk(c) : -d.defv(c)) : cardValue(d, c); };
+        return [opts.map((o) => o.value).sort((a, b) => val(b) - val(a))[0]];
+      }
       if (withCard.length) {
-        const best = withCard.slice().sort((x, y) => (d.level(y.card) * 1000 + y.card.def.atk) - (d.level(x.card) * 1000 + x.card.def.atk));
+        const best = withCard.slice().sort((x, y) => (d.level(y.card) * 1000 + (y.card.def.atk || 0)) - (d.level(x.card) * 1000 + (x.card.def.atk || 0)));
         if (req.kind === 'reborn') best.sort((x, y) => cardValue(d, y.card) - cardValue(d, x.card));
         return [best[0].value];
       }
       return [opts[0].value];
     },
 
-    async step(d, fn) { const r = await fn(); if (AI.delay) await wait(AI.delay); return r; },
+    async step(d, fn) { const r = await fn(); if (AI.delay && !d.sim) await wait(AI.delay); return r; },
 
-    async mainPhase(d, p) {
+    // ---------- 贪心策略（普通难度 / 推演用） ----------
+    async greedyMain(d, p) {
       const pl = d.P(p);
       for (let guard = 0; guard < 30 && !d.over() && d.phase === 'main'; guard++) {
         let acted = false;
         const hand = pl.hand.slice();
-
-        // 技能
         if (d.canUseSkill(p)) {
           const hasTuner = hand.some((c) => c.def.tuner) || d.faceUpMonsters(p).some((c) => c.def.tuner);
           const ob0 = oppBestAtk(d, p);
           const kingsUseful = pl.skill === 'kings_presence' && d.allMonsters(p).length === 0
             && hand.some((c) => c.def.kind === 'monster' && d.level(c) >= 5 && c.def.atk >= ob0);
-          if ((pl.skill === 'gather_stars' && !hasTuner) || kingsUseful) {
-            await AI.step(d, () => d.useSkill(p)); continue;
-          }
+          if ((pl.skill === 'gather_stars' && !hasTuner) || kingsUseful) { await AI.step(d, () => d.useSkill(p)); continue; }
         }
-        // 魔法
         for (const c of hand) {
           if (c.def.kind !== 'spell' || !d.canActivateSpell(p, c)) continue;
           let go = false;
           if (c.id === 'tuning') go = !hand.some((x) => x.id === 'junk_synchron');
           if (c.id === 'fissure') go = true;
+          if (c.id === 'mst') go = d.P(d.opp(p)).st.some((x) => x && !x.faceUp);
           if (c.id === 'monster_reborn') go = [0, 1].some((i) => d.P(i).gy.some((x) => x.def.kind === 'monster' && x.def.atk >= 1800));
           if (c.id === 'double_summon') go = pl.summonsLeft === 0 && hand.some((x) => x.def.kind === 'monster' && x.def.mtype !== 'synchro' && d.level(x) <= 4) && d.freeZone(p) >= 0;
           if (go) { await AI.step(d, () => d.activateSpell(p, c.uid)); acted = true; break; }
         }
         if (acted) continue;
-        // 毁灭龙
-        const vice = hand.find((c) => d.canViceDragon(p, c));
-        if (vice && !hand.some((c) => d.canNormalSummon(p, c) && d.tributesNeeded(p, c) === 0 && c.def.atk >= 1800)) {
-          await AI.step(d, () => d.specialFromHand(p, vice.uid)); continue;
-        }
-        // 刺猬
-        const q = pl.gy.find((c) => d.canQuillbolt(p, c));
-        if (q) { await AI.step(d, () => d.quillboltRevive(p, q.uid)); continue; }
-        // 同调
-        // 只做“升级”的同调：同调怪兽攻击力要高于素材里最强的那只
+        const igs = d.ignitions(p);
+        const ig = igs.find((x) => x.key === 'quillbolt' || x.key === 'gardna' || x.key === 'archer')
+          || igs.find((x) => x.key === 'quickdraw' && hand.some((h) => h !== x.card && h.def.kind === 'monster' && (h.def.atk < 1500 || h.id === 'quillbolt')))
+          || igs.find((x) => x.key === 'vice' && !hand.some((c) => d.canNormalSummon(p, c) && d.tributesNeeded(p, c) === 0 && c.def.atk >= 1800));
+        if (ig) { await AI.step(d, () => d.ignite(p, ig.card.uid, ig.key)); continue; }
         let synPick = null;
         for (const o of d.synchroOptions(p).sort((x, y) => y.sc.def.atk - x.sc.def.atk)) {
           const combo = o.combos.slice().sort((x, y) => Math.max(...x.map((m) => d.atk(m))) - Math.max(...y.map((m) => d.atk(m))))[0];
-          if (o.sc.def.atk > Math.max(...combo.map((m) => d.atk(m)))) { synPick = { sc: o.sc, combo }; break; }
+          if (o.sc.def.atk > Math.max(...combo.map((m) => d.atk(m))) || o.sc.id === 'junk_gardna') { synPick = { sc: o.sc, combo }; break; }
         }
         if (synPick) { await AI.step(d, () => d.synchroSummon(p, synPick.sc.uid, synPick.combo.map((m) => m.uid))); continue; }
-        // 通常召唤
         if (pl.summonsLeft > 0) {
           const cands = hand.filter((c) => d.canNormalSummon(p, c));
           let best = null, bestScore = -1;
           for (const c of cands) {
             const need = d.tributesNeeded(p, c);
-            let score = c.def.atk;
+            let sc = c.def.atk;
             if (need > 0) {
               const fodder = d.allMonsters(p).map((m) => cardValue(d, m)).sort((a, b) => a - b).slice(0, need).reduce((s, v) => s + v, 0);
-              score = c.def.atk - fodder;
-              if (score < 300) continue;
+              sc = c.def.atk - fodder;
+              if (sc < 300) continue;
             }
-            if (c.def.tuner) { const pot = synchroPotential(d, p, c); if (pot) score = pot + 500; }
-            if (c.id === 'chain_resonator' && d.faceUpMonsters(p).some((x) => x.def.mtype === 'synchro')) score += 1500;
-            if (score > bestScore) { bestScore = score; best = c; }
+            if (c.def.tuner) { const pot = synchroPotential(d, p, c); if (pot) sc = pot + 500; }
+            if (c.id === 'chain_resonator' && d.faceUpMonsters(p).some((x) => x.def.mtype === 'synchro')) sc += 1500;
+            if (sc > bestScore) { bestScore = sc; best = c; }
           }
           if (best) {
             const ob = oppBestAtk(d, p);
@@ -142,16 +211,14 @@
             continue;
           }
         }
-        // 盖陷阱
         const trap = hand.find((c) => c.def.kind === 'trap' && d.freeZone(p, 'st') >= 0);
         if (trap) { await AI.step(d, () => d.setSpellTrap(p, trap.uid)); continue; }
-        // 改守备
         const ob = oppBestAtk(d, p);
         const weak = d.faceUpMonsters(p).find((m) => m.pos === 'atk' && d.atk(m) < ob && !m.posChanged && m.summonTurn !== d.turn && d.defv(m) > d.atk(m));
         if (weak) { await AI.step(d, () => d.changePosition(p, weak.uid)); continue; }
         const strong = d.faceUpMonsters(p).find((m) => m.pos === 'def' && d.atk(m) > ob + 200 && !m.posChanged && m.summonTurn !== d.turn);
         if (strong) { await AI.step(d, () => d.changePosition(p, strong.uid)); continue; }
-        const flip = d.allMonsters(p).find((m) => !m.faceUp && m.setTurn !== d.turn && d.atk(m) > ob);
+        const flip = d.allMonsters(p).find((m) => !m.faceUp && m.setTurn !== d.turn && !m.posChanged && d.atk(m) > ob);
         if (flip) { await AI.step(d, () => d.flipSummon(p, flip.uid)); continue; }
         break;
       }
@@ -164,41 +231,36 @@
       const av = d.atk(a);
       let best = null, bestScore = 0;
       for (const t of opps) {
-        let score = 0;
-        if (!t.faceUp) score = av >= 1800 ? 500 : 0;
+        let sc = 0;
+        if (!t.faceUp) sc = av >= 1800 ? 500 : 0;
         else if (t.pos === 'atk') {
           const tv = d.atk(t);
-          if (av > tv) score = 1000 + tv + (av - tv);
-          else if (av === tv && cardValue(d, t) > cardValue(d, a)) score = 300;
+          if (av > tv) sc = 1000 + tv + (av - tv);
+          else if (av === tv && cardValue(d, t) > cardValue(d, a)) sc = 300;
         } else {
           const dv = d.defv(t);
-          if (av > dv) score = 800 + t.def.atk + (a.def.pierce ? av - dv : 0) + (a.id === 'red_dragon' ? 1500 : 0);
+          if (av > dv) sc = 800 + t.def.atk + (a.def.pierce ? av - dv : 0) + (a.id === 'red_dragon' ? 1500 : 0);
         }
-        if (a.id === 'exploder' && t.faceUp && d.atk(t) <= av) score = 3000 + d.atk(t);
-        if (a.id === 'catastor' && t.faceUp && t.def.attr !== '暗') score = 2500 + t.def.atk;
-        if (score > bestScore) { bestScore = score; best = t.uid; }
+        if (a.id === 'exploder' && t.faceUp && d.atk(t) <= av) sc = 3000 + d.atk(t);
+        if (a.id === 'catastor' && t.faceUp && t.def.attr !== '暗') sc = 2500 + t.def.atk;
+        if (sc > bestScore) { bestScore = sc; best = t.uid; }
       }
       return best;
     },
 
-    async battlePhase(d, p) {
+    async greedyBattle(d, p) {
       if (d.turn <= 1) return;
-      await AI.step(d, () => d.enterBattle());
+      if (d.phase === 'main') await AI.step(d, () => d.enterBattle());
       for (let guard = 0; guard < 10 && !d.over(); guard++) {
         const attackers = d.allMonsters(p).filter((m) => d.canAttack(p, m)).sort((x, y) => d.atk(y) - d.atk(x));
         let did = false;
         for (const a of attackers) {
           let tgt = AI.pickTarget(d, p, a);
           if (tgt == null) {
-            // 猛进能不能帮忙
             const rush = d.P(p).hand.find((c) => c.id === 'rush_recklessly' && d.canActivateSpell(p, c));
-            if (rush) {
-              const o = d.opp(p);
-              const can = d.faceUpMonsters(o).some((t) => (t.pos === 'atk' ? d.atk(t) : d.defv(t)) < d.atk(a) + 700);
-              if (can) {
-                await AI.step(d, () => d.activateSpell(p, rush.uid));
-                tgt = AI.pickTarget(d, p, a);
-              }
+            if (rush && d.faceUpMonsters(d.opp(p)).some((t) => (t.pos === 'atk' ? d.atk(t) : d.defv(t)) < d.atk(a) + 700)) {
+              await AI.step(d, () => d.activateSpell(p, rush.uid));
+              tgt = AI.pickTarget(d, p, a);
             }
           }
           if (tgt == null || !d.canAttack(p, a)) continue;
@@ -210,13 +272,133 @@
       }
     },
 
-    async takeTurn(d, p) {
-      await AI.mainPhase(d, p);
-      if (d.over()) return;
-      await AI.battlePhase(d, p);
+    // ---------- 困难：逐步模拟推演 ----------
+    mainActions(d, p) {
+      const acts = [];
+      const pl = d.P(p);
+      for (const c of pl.hand) {
+        for (const a of d.handActions(p, c)) {
+          if (a.key === 'setST' && c.def.kind === 'spell') continue;
+          if (a.key === 'setTribute') continue;
+          acts.push({ t: 'hand', uid: c.uid, key: a.key });
+        }
+      }
+      for (const ig of d.ignitions(p)) if (!pl.hand.includes(ig.card)) acts.push({ t: 'ig', uid: ig.card.uid, key: ig.key });
+      for (const o of d.synchroOptions(p)) for (const combo of o.combos.slice(0, 4)) acts.push({ t: 'syn', uid: o.sc.uid, mats: combo.map((m) => m.uid) });
+      if (d.canUseSkill(p)) acts.push({ t: 'skill' });
+      for (const m of d.allMonsters(p)) {
+        if (m.faceUp && !m.posChanged && m.summonTurn !== d.turn && !m.attacks) acts.push({ t: 'pos', uid: m.uid });
+        if (!m.faceUp && m.setTurn !== d.turn && !m.posChanged) acts.push({ t: 'flip', uid: m.uid });
+      }
+      for (const c of pl.st) if (c && c.def.kind === 'spell' && d.canActivateSpell(p, c)) acts.push({ t: 'hand', uid: c.uid, key: 'activate' });
+      return acts;
+    },
+    async apply(d, p, a) {
+      if (a.t === 'hand') {
+        if (a.key === 'summon') return d.normalSummon(p, a.uid);
+        if (a.key === 'set') return d.normalSummon(p, a.uid, { set: true });
+        if (a.key === 'activate') return d.activateSpell(p, a.uid);
+        if (a.key === 'setST') return d.setSpellTrap(p, a.uid);
+        if (a.key.startsWith('ig:')) return d.ignite(p, a.uid, a.key.slice(3));
+      }
+      if (a.t === 'ig') return d.ignite(p, a.uid, a.key);
+      if (a.t === 'syn') return d.synchroSummon(p, a.uid, a.mats);
+      if (a.t === 'skill') return d.useSkill(p);
+      if (a.t === 'pos') return d.changePosition(p, a.uid);
+      if (a.t === 'flip') return d.flipSummon(p, a.uid);
+      return { ok: false };
+    },
+    async rollout(d, p, action, seed) {
+      const c = hiddenClone(d, p, seed);
+      if (action) { const r = await AI.apply(c, p, action); if (!r || r.ok === false) return -Infinity; }
+      if (action && action !== 'stop') await AI.greedyMain(c, p);
+      if (!c.over()) await AI.greedyBattle(c, p);
+      if (AI.lookahead && !c.over()) return AI.oppReply(c, p);
+      return score(c, p);
+    },
+    // 模拟对手下一回合（只用对手场上可见的卡 + 抽到的 1 张未知卡），返回之后的局面分
+    async oppReply(c, p) {
+      const o = c.opp(p);
+      const before = score(c, p);
+      c.controllers = [AI, AI];
+      await c.endTurn();
+      if (c.over()) return score(c, p);
+      if (c.current === o) {
+        c.P(o).hand = [];
+        await AI.greedyMain(c, o);
+        if (!c.over()) await AI.greedyBattle(c, o);
+      }
+      // 对手回合的结果可信度较低，和当前局面加权
+      return before * 0.45 + score(c, p) * 0.55;
+    },
+    async evalAction(d, p, action) {
+      // 两个随机种子取平均，减少抽卡类效果的运气成分
+      const a = await AI.rollout(d, p, action, 7);
+      if (a === -Infinity) return a;
+      const b = await AI.rollout(d, p, action, 99);
+      return (a + b) / 2;
+    },
+
+    async hardMain(d, p) {
+      for (let step = 0; step < 14 && !d.over() && d.phase === 'main' && d.current === p; step++) {
+        const stopVal = await AI.evalAction(d, p, null);
+        let best = null, bestVal = stopVal + 1;
+        for (const a of AI.mainActions(d, p)) {
+          const v = await AI.evalAction(d, p, a);
+          if (v > bestVal) { bestVal = v; best = a; }
+        }
+        if (!best) break;
+        await AI.step(d, () => AI.apply(d, p, best));
+      }
+    },
+
+    async hardBattle(d, p) {
+      if (d.turn <= 1 || d.over()) return;
+      const opp = d.opp(p);
+      // 没有可攻击的怪兽就不进战斗
+      if (!d.allMonsters(p).some((m) => m.faceUp && m.pos === 'atk')) return;
+      await AI.step(d, () => d.enterBattle());
+      const evalAttack = async (a, tgt) => {
+        const c = hiddenClone(d, p, 5);
+        const r = await c.attack(p, a.uid, tgt);
+        if (!r.ok) return -Infinity;
+        await AI.greedyBattle(c, p);
+        if (AI.lookahead && !c.over()) return AI.oppReply(c, p);
+        return score(c, p);
+      };
+      for (let guard = 0; guard < 8 && !d.over() && !d.battleOver; guard++) {
+        const sets = d.P(opp).st.filter((x) => x && !x.faceUp).length;
+        const stopC = hiddenClone(d, p, 5);
+        let bestVal = (AI.lookahead ? await AI.oppReply(stopC, p) : score(stopC, p)) + 1, best = null;
+        const rush = d.P(p).hand.find((c) => c.id === 'rush_recklessly' && d.canActivateSpell(p, c));
+        for (const a of d.allMonsters(p).filter((m) => d.canAttack(p, m))) {
+          for (const tgt of d.attackTargets(p, a)) {
+            let v = await evalAttack(a, tgt);
+            if (v === -Infinity) continue;
+            // 对方有盖卡时，让价值低的怪兽先去试探
+            if (sets) v -= sets * 0.12 * monVal(d, a, true);
+            if (v > bestVal) { bestVal = v; best = { a, tgt }; }
+          }
+        }
+        if (!best && rush) {
+          const c = hiddenClone(d, p, 5);
+          await c.activateSpell(p, rush.uid); await AI.greedyBattle(c, p);
+          if (score(c, p) > bestVal + 200) { await AI.step(d, () => d.activateSpell(p, rush.uid)); continue; }
+        }
+        if (!best) break;
+        await AI.step(d, () => d.attack(p, best.a.uid, best.tgt));
+      }
+    },
+
+    async takeTurn(d, p, level) {
+      const lv = level || AI.level;
+      if (lv === 'hard') { await AI.hardMain(d, p); if (d.over()) return; await AI.hardBattle(d, p); }
+      else { await AI.greedyMain(d, p); if (d.over()) return; await AI.greedyBattle(d, p); }
       if (d.over()) return;
       await AI.step(d, () => d.endTurn());
     },
+
+    score, hiddenClone,
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = AI; else root.YGOAI = AI;

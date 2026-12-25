@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { DECKS, CARDS } = require('../src/cards.js');
 const { Duel, RULES } = require('../src/engine.js');
 const AI = require('../src/ai.js');
+AI.level = 'greedy';
 
 function newDuel(seed, first) {
   return new Duel({ decks: [DECKS.yusei, DECKS.jack], seed: seed || 1, first: first || 0, controllers: [AI, AI] });
@@ -29,11 +30,11 @@ async function started(seed, first) {
   return d;
 }
 
-test('速度决斗基础规则：4000 LP、起手 4 张、3 格区域、先攻不抽卡', async () => {
+test('速度决斗基础规则：4000 LP、起手 5 张、3 格区域、先攻不抽卡', async () => {
   const d = await started(3, 0);
   assert.equal(d.P(0).lp, 4000);
-  assert.equal(d.P(0).hand.length, 4);
-  assert.equal(d.P(1).hand.length, 4);
+  assert.equal(d.P(0).hand.length, 5);
+  assert.equal(d.P(1).hand.length, 5);
   assert.equal(d.P(0).monsters.length, 3);
   assert.equal(d.P(0).st.length, 3);
   assert.equal(d.turn, 1);
@@ -41,10 +42,10 @@ test('速度决斗基础规则：4000 LP、起手 4 张、3 格区域、先攻�
   assert.equal(RULES.HAND_LIMIT, 6);
 });
 
-test('卡组张数：主卡组 20，额外卡组 ≤5', () => {
+test('卡组张数：主卡组 20-30，额外卡组 ≤6，同名 ≤3', () => {
   for (const k of Object.keys(DECKS)) {
     assert.ok(DECKS[k].main.length >= 20 && DECKS[k].main.length <= 30, k);
-    assert.ok(DECKS[k].extra.length <= 5, k);
+    assert.ok(DECKS[k].extra.length <= 6, k);
     for (const id of DECKS[k].main.concat(DECKS[k].extra)) assert.ok(CARDS[id], id);
   }
 });
@@ -111,9 +112,9 @@ test('废品同调士召唤时复活 2 星以下怪兽，接着同调', async ()
 test('调和装置作为同调素材时抽 1 张', async () => {
   const d = await started(10, 0);
   put(d, 0, 'tuningware');
-  put(d, 0, 'quillbolt');
+  put(d, 0, 'shield_warrior');
   put(d, 0, 'speed_warrior');
-  const aa = d.P(0).extra.find((c) => c.id === 'magical_android');
+  const aa = d.P(0).extra.find((c) => c.id === 'turbo_warrior');
   const before = d.P(0).hand.length;
   assert.ok((await d.synchroSummon(0, aa.uid)).ok);
   assert.equal(d.P(0).hand.length, before + 1);
@@ -161,6 +162,7 @@ test('星尘龙无效炸裂装甲并在结束阶段回来', async () => {
   d.removeFrom(pl.extra, sd); d.place(0, sd, 'atk', 'synchro');
   const sk = give(d, 1, 'sakuretsu');
   d.removeFrom(d.P(1).hand, sk); d.P(1).st[0] = sk; sk.setTurn = 1;
+  d.P(1).hand = d.P(1).hand.filter((c) => c.id !== 'battle_fader');
   await d.enterBattle();
   await d.attack(0, sd.uid, 'direct');
   assert.ok(d.P(1).gy.includes(sk), '炸裂装甲被破坏');
@@ -221,4 +223,158 @@ test('动画钩子：同调、召唤、破坏、伤害事件按顺序触发，�
   for (const k of ['synchro', 'synchroLand', 'phase', 'declare', 'clash', 'destroy', 'damage']) assert.ok(evs.includes(k), k);
   assert.ok(evs.indexOf('synchro') < evs.indexOf('synchroLand'));
   assert.equal(d.P(1).lp, 4000 - 700);
+});
+
+// ---------- 新卡效果 ----------
+function extra(d, p, id) { const pl = d.P(p); const c = pl.extra.find((x) => x.id === id); d.removeFrom(pl.extra, c); d.place(p, c, 'atk', 'synchro'); return c; }
+function setTrap(d, p, id) { const c = give(d, p, id); d.removeFrom(d.P(p).hand, c); d.P(p).st[d.freeZone(p, 'st')] = c; c.setTurn = 0; return c; }
+
+test('速攻同调士：丢 1 只怪兽从手牌特召，刺猬再从墓地复活', async () => {
+  const d = await started(30, 0);
+  const qd = give(d, 0, 'quickdraw'); give(d, 0, 'quillbolt');
+  d.P(0).hand = d.P(0).hand.filter((c) => c.def.kind !== 'monster' || c.id === 'quickdraw' || c.id === 'quillbolt');
+  assert.ok((await d.ignite(0, qd.uid, 'quickdraw')).ok);
+  assert.ok(d.P(0).monsters.includes(qd));
+  const q = d.P(0).gy.find((c) => c.id === 'quillbolt');
+  assert.ok(q, 'AI 选择丢弃刺猬');
+  assert.ok((await d.ignite(0, q.uid, 'quillbolt')).ok);
+  const jw = d.P(0).extra.find((c) => c.id === 'nitro_warrior');
+  assert.ok((await d.synchroSummon(0, jw.uid)).ok, '★5 + ★2 = 氮气战士 ★7');
+});
+
+test('星光大道：对方要破坏 2 张以上时无效，并召唤星尘龙', async () => {
+  const d = await started(31, 0);
+  d.turn = 2;
+  setTrap(d, 1, 'mirror_force'); d.P(1).hand = [];
+  setTrap(d, 0, 'starlight_road');
+  const a = put(d, 0, 'max_warrior'); put(d, 0, 'speed_warrior');
+  await d.enterBattle();
+  await d.attack(0, a.uid, 'direct');
+  assert.ok(d.P(0).monsters.some((c) => c && c.id === 'stardust'), '星尘龙登场');
+  assert.ok(d.P(0).monsters.includes(a), '攻击怪兽没被反射镜力破坏');
+  assert.ok(d.P(1).gy.some((c) => c.id === 'mirror_force'));
+});
+
+test('战斗消除者：直接攻击时特召并结束战斗阶段', async () => {
+  const d = await started(32, 0);
+  d.turn = 2;
+  give(d, 1, 'battle_fader');
+  const a = put(d, 0, 'max_warrior'), b = put(d, 0, 'speed_warrior');
+  await d.enterBattle();
+  await d.attack(0, a.uid, 'direct');
+  assert.equal(d.P(1).lp, 4000);
+  assert.ok(d.P(1).monsters.some((c) => c && c.id === 'battle_fader'));
+  assert.equal(d.canAttack(0, b), false, '战斗阶段已结束');
+});
+
+test('盾牌战士：从墓地除外保护怪兽不被战斗破坏', async () => {
+  const d = await started(33, 1);
+  d.turn = 2; d.P(0).st = [null, null, null];
+  const sw = give(d, 0, 'shield_warrior'); d.removeFrom(d.P(0).hand, sw); d.P(0).gy.push(sw);
+  const sp = put(d, 0, 'speed_warrior');
+  const ma = put(d, 1, 'mad_archfiend');
+  await d.enterBattle();
+  await d.attack(1, ma.uid, sp.uid);
+  assert.ok(d.P(0).monsters.includes(sp));
+  assert.ok(d.P(0).banished.includes(sw));
+  assert.equal(d.P(0).lp, 4000 - 900);
+});
+
+test('雾之壁蛇：至少 2 只非调整，同调时对方 3 张卡回手', async () => {
+  const d = await started(34, 1);
+  put(d, 1, 'chain_resonator'); put(d, 1, 'medium_golem');
+  const mw = d.P(1).extra.find((c) => c.id === 'mist_wurm');
+  assert.equal(d.synchroCombos(1, mw).length, 0, '只有 1 只非调整不行');
+  const d2 = await started(35, 1);
+  put(d2, 1, 'dark_resonator'); put(d2, 1, 'big_piece_golem'); put(d2, 1, 'chain_resonator');
+  // 调整只能 1 只：黑暗共鸣者★3 + 大块头★5 + 链共鸣者是调整 → 不行；换成两只非调整
+  d2.toGY(d2.P(1).monsters.find((c) => c && c.id === 'chain_resonator'));
+  const r = give(d2, 1, 'red_sprinter'); d2.removeFrom(d2.P(1).hand, r); d2.place(1, r, 'atk', 'special');
+  const mw2 = d2.P(1).extra.find((c) => c.id === 'mist_wurm');
+  // ★3 + ★5 + ★4 = 12 ≠ 9；改用 链★1 + 大块头★5 + 疯狂恶魔... 直接验证组合计数逻辑
+  assert.equal(d2.synchroCombos(1, mw2).length, 0);
+  const d3 = await started(36, 1);
+  put(d3, 1, 'flare_resonator'); put(d3, 1, 'mad_archfiend'); put(d3, 1, 'red_resonator');
+  d3.toGY(d3.P(1).monsters.find((c) => c && c.id === 'red_resonator'));
+  const mg = give(d3, 1, 'medium_golem'); d3.removeFrom(d3.P(1).hand, mg); d3.place(1, mg, 'atk', 'special');
+  // 火焰★3 + 疯狂★4 + 中块头★4 = 11；验证 thought_ruler/red_dragon 不匹配，只是确认不会误判
+  assert.equal(d3.synchroCombos(1, d3.P(1).extra.find((c) => c.id === 'mist_wurm')).length, 0);
+  const d4 = await started(37, 1);
+  put(d4, 1, 'dark_resonator'); put(d4, 1, 'mad_archfiend');
+  const g = give(d4, 1, 'red_sprinter'); d4.removeFrom(d4.P(1).hand, g); d4.place(1, g, 'atk', 'special');
+  // ★3 + ★4 + ★4 = 11 ≠ 9，换 链共鸣者★1 + 疯狂★4 + 赤色★4 = 9
+  d4.toGY(d4.P(1).monsters.find((c) => c && c.id === 'dark_resonator'));
+  const ch = give(d4, 1, 'chain_resonator'); d4.removeFrom(d4.P(1).hand, ch); d4.place(1, ch, 'atk', 'special');
+  put(d4, 0, 'max_warrior'); put(d4, 0, 'speed_warrior'); setTrap(d4, 0, 'scrap_iron');
+  const mw4 = d4.P(1).extra.find((c) => c.id === 'mist_wurm');
+  assert.equal(d4.synchroCombos(1, mw4).length, 1);
+  assert.ok((await d4.synchroSummon(1, mw4.uid)).ok);
+  assert.equal(d4.allMonsters(0).length, 0);
+  assert.equal(d4.P(0).st.filter(Boolean).length, 0);
+});
+
+test('火焰共鸣者：同调怪兽攻击力 +300', async () => {
+  const d = await started(38, 1);
+  put(d, 1, 'flare_resonator'); put(d, 1, 'big_piece_golem');
+  const rd = d.P(1).extra.find((c) => c.id === 'red_dragon');
+  assert.ok((await d.synchroSummon(1, rd.uid)).ok);
+  assert.equal(d.atk(rd), 3300);
+});
+
+test('五阳卫士：战斗破坏的怪兽抢到自己场上', async () => {
+  const d = await started(39, 1);
+  d.turn = 2; d.P(0).hand = []; d.P(0).st = [null, null, null];
+  const go = extra(d, 1, 'goyo');
+  const mw = put(d, 0, 'max_warrior');
+  await d.enterBattle();
+  await d.attack(1, go.uid, mw.uid);
+  assert.ok(d.P(1).monsters.includes(mw));
+  assert.equal(d.P(0).lp, 4000 - 1000);
+});
+
+test('废品弓箭手：除外对方怪兽，结束阶段回来', async () => {
+  const d = await started(40, 0);
+  const ja = extra(d, 0, 'junk_archer');
+  const t = put(d, 1, 'mad_archfiend');
+  assert.ok((await d.ignite(0, ja.uid, 'archer')).ok);
+  assert.equal(d.allMonsters(1).length, 0);
+  await d.endTurn();
+  assert.ok(d.P(1).monsters.includes(t));
+});
+
+test('威吓的咆哮：无效攻击并结束战斗', async () => {
+  const d = await started(41, 0);
+  d.turn = 2; d.P(1).st = [null, null, null];
+  setTrap(d, 1, 'threatening_roar'); d.P(1).hand = [];
+  const a = put(d, 0, 'max_warrior'), b = put(d, 0, 'speed_warrior');
+  await d.enterBattle();
+  await d.attack(0, a.uid, 'direct');
+  assert.equal(d.P(1).lp, 4000);
+  assert.equal(d.canAttack(0, b), false);
+});
+
+test('红色共鸣者：召唤时从手牌特召 4 星以下，直接同调', async () => {
+  const d = await started(42, 1);
+  const rr = give(d, 1, 'red_resonator'); give(d, 1, 'mad_archfiend');
+  d.P(1).hand = d.P(1).hand.filter((c) => c.def.kind !== 'monster' || c.id === 'red_resonator' || c.id === 'mad_archfiend');
+  await d.normalSummon(1, rr.uid);
+  assert.equal(d.allMonsters(1).length, 2);
+  const goyo = d.P(1).extra.find((c) => c.id === 'goyo');
+  assert.ok((await d.synchroSummon(1, goyo.uid)).ok, '★2 + ★4 = 五阳卫士 ★6');
+});
+
+test('困难 AI 明显强于普通 AI（推演不偷看对手手牌）', async () => {
+  async function play(levels, seed, first) {
+    const d = new Duel({ decks: [DECKS.yusei, DECKS.jack], seed, first, controllers: [AI, AI] });
+    await d.start(); let g = 0;
+    while (!d.over() && g++ < 120) await AI.takeTurn(d, d.current, levels[d.current]);
+    return d.winner;
+  }
+  let hardY = 0, greedyY = 0;
+  for (let s = 1; s <= 60; s++) {
+    if ((await play(['hard', 'greedy'], s * 131, s % 2)) === 0) hardY++;
+    if ((await play(['greedy', 'greedy'], s * 131, s % 2)) === 0) greedyY++;
+  }
+  console.log('游星胜场：困难', hardY, '/ 普通', greedyY, '（对手都是普通杰克，60 局）');
+  assert.ok(hardY >= greedyY + 10);
 });

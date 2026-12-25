@@ -37,6 +37,19 @@
   M('stardust', { name: '星尘龙', level: 8, atk: 2500, def: 2000, attr: '风', race: '龙', mtype: 'synchro',
     text: '调整＋调整以外怪兽 1 只以上。对方发动破坏场上卡的效果时，可以解放这张卡，无效并破坏。这个效果解放的这张卡在结束阶段回到场上。' });
 
+  M('quickdraw', { name: '速攻同调士', level: 5, atk: 700, def: 1400, attr: '风', race: '战士', tuner: true, archetype: 'synchron',
+    text: '调整。可以把手牌 1 只其他怪兽送去墓地，从手牌特殊召唤这张卡。' });
+  M('nitro_synchron', { name: '氮气同调士', level: 2, atk: 300, def: 100, attr: '火', race: '机械', tuner: true, archetype: 'synchron',
+    text: '调整。作为「氮气战士」的同调素材送去墓地时，抽 1 张卡。' });
+  M('shield_warrior', { name: '盾牌战士', level: 3, atk: 800, def: 1600, attr: '地', race: '战士',
+    text: '自己怪兽要被战斗破坏时，可以把墓地的这张卡除外，那只怪兽不会被破坏（每次战斗 1 次）。' });
+  S('mst', { name: '旋风', destroys: true, text: '选场上 1 张魔法 / 陷阱卡破坏。' });
+  T('starlight_road', { name: '星光大道', destroys: false, text: '对方发动会破坏自己场上 2 张以上卡的效果时：无效并破坏，然后可以从额外卡组特殊召唤「星尘龙」。' });
+  M('junk_gardna', { name: '废品护卫者', level: 6, atk: 1400, def: 2600, attr: '地', race: '战士', mtype: 'synchro', needTuner: 'junk_synchron',
+    text: '「废品同调士」＋调整以外怪兽 1 只以上。每回合 1 次：改变对方场上 1 只表侧怪兽的表示形式。' });
+  M('junk_archer', { name: '废品弓箭手', level: 7, atk: 2300, def: 2000, attr: '地', race: '战士', mtype: 'synchro', needTuner: 'junk_synchron',
+    text: '「废品同调士」＋调整以外怪兽 1 只以上。每回合 1 次（这张卡攻击前）：把对方场上 1 只怪兽除外，结束阶段回到场上。' });
+
   // ---------- 杰克 ----------
   M('dark_resonator', { name: '黑暗共鸣者', level: 3, atk: 1300, def: 300, attr: '暗', race: '恶魔', tuner: true, archetype: 'resonator',
     text: '调整。每回合 1 次，不会被战斗破坏。' });
@@ -44,6 +57,14 @@
     text: '调整。通常召唤成功时，自己场上有同调怪兽的话，可以从卡组特殊召唤 1 只「链共鸣者」以外的「共鸣者」。' });
   M('mad_archfiend', { name: '疯狂恶魔', level: 4, atk: 1800, def: 0, attr: '暗', race: '恶魔', pierce: true,
     text: '攻击守备表示怪兽时，造成贯通伤害。' });
+  M('red_resonator', { name: '红色共鸣者', level: 2, atk: 600, def: 200, attr: '火', race: '恶魔', tuner: true, archetype: 'resonator',
+    text: '调整。通常召唤成功时，可以从手牌特殊召唤 1 只 4 星以下怪兽。' });
+  M('flare_resonator', { name: '火焰共鸣者', level: 3, atk: 300, def: 1300, attr: '火', race: '恶魔', tuner: true, archetype: 'resonator',
+    text: '调整。用这张卡作为素材同调召唤的怪兽攻击力上升 300。' });
+  M('battle_fader', { name: '战斗消除者', level: 1, atk: 0, def: 0, attr: '暗', race: '恶魔', tuner: true,
+    text: '调整。对方怪兽直接攻击宣言时，可以从手牌特殊召唤这张卡，结束战斗阶段。' });
+  M('red_sprinter', { name: '赤色疾行者', level: 4, atk: 1700, def: 1200, attr: '火', race: '恶魔',
+    text: '通常召唤成功时，自己场上没有其他怪兽的话，可以从手牌特殊召唤 1 只 3 星以下恶魔族调整。' });
   M('vice_dragon', { name: '毁灭龙', level: 5, atk: 2000, def: 2400, attr: '暗', race: '龙',
     text: '对方场上有怪兽而自己场上没有怪兽时，可以从手牌特殊召唤。这个方法召唤的这张卡原本攻击力和守备力减半。' });
   M('medium_golem', { name: '中块头石魔', level: 4, atk: 1600, def: 0, attr: '地', race: '岩石', mtype: 'normal',
@@ -54,10 +75,15 @@
   S('rush_recklessly', { name: '猛进', text: '选自己场上 1 只表侧怪兽，攻击力上升 700，直到回合结束。（自己回合的主要/战斗阶段）' });
   T('sakuretsu', { name: '炸裂装甲', trigger: 'attack', destroys: true, text: '对方怪兽攻击宣言时：破坏那只攻击怪兽。' });
   T('mirror_force', { name: '神圣防护罩 -反射镜力-', trigger: 'attack', destroys: true, text: '对方怪兽攻击宣言时：破坏对方场上全部攻击表示怪兽。' });
+  T('threatening_roar', { name: '威吓的咆哮', trigger: 'attack', text: '对方怪兽攻击宣言时：无效那次攻击，这个回合对方不能再攻击。' });
+  M('mist_wurm', { name: '雾之壁蛇', level: 9, atk: 2500, def: 1500, attr: '风', race: '水族', mtype: 'synchro',
+    text: '调整＋调整以外怪兽 2 只以上。同调召唤成功时，选对方场上最多 3 张卡返回手牌。' , minNonTuners: 2 });
+  M('thought_ruler', { name: '思念统治恶魔', level: 8, atk: 2700, def: 2300, attr: '暗', race: '念动力', mtype: 'synchro',
+    text: '调整＋调整以外怪兽 1 只以上。战斗破坏对方怪兽时，回复那只怪兽原本攻击力的 LP。' });
   M('catastor', { name: '正义盟军·灾亡', level: 5, atk: 2200, def: 1200, attr: '暗', race: '机械', mtype: 'synchro',
     text: '调整＋调整以外怪兽 1 只以上。和暗属性以外的怪兽战斗时，伤害计算前破坏那只怪兽。' });
   M('goyo', { name: '五阳卫士', level: 6, atk: 2800, def: 2000, attr: '地', race: '战士', mtype: 'synchro',
-    text: '调整＋调整以外怪兽 1 只以上。' });
+    text: '调整＋调整以外怪兽 1 只以上。战斗破坏对方怪兽时，可以把那只怪兽在自己场上守备表示特殊召唤。' });
   M('exploder', { name: '爆炸翼龙', level: 7, atk: 2400, def: 1600, attr: '暗', race: '龙', mtype: 'synchro',
     text: '调整＋调整以外怪兽 1 只以上。攻击攻击力不高于这张卡的表侧怪兽时，可以不进行伤害计算直接破坏它，给予对方那只怪兽攻击力的伤害。' });
   M('red_dragon', { name: '红莲魔龙', level: 8, atk: 3000, def: 2000, attr: '暗', race: '龙', mtype: 'synchro',
@@ -74,7 +100,12 @@
     stardust: '解放自身无效破坏，结束阶段回归', dark_resonator: '每回合 1 次不被战斗破坏', chain_resonator: '有同调时：卡组拉共鸣者',
     mad_archfiend: '贯通伤害', vice_dragon: '对方有怪兽时手牌特召（攻守减半）', medium_golem: '通常怪兽', big_piece_golem: '通常怪兽',
     fissure: '破坏对方 ATK 最低的怪兽', rush_recklessly: '自己 1 只怪兽 ATK+700', sakuretsu: '破坏攻击怪兽', mirror_force: '破坏对方全部攻击表示怪兽',
-    catastor: '与非暗属性战斗：直接破坏', goyo: '同调：调整+非调整', exploder: '直接破坏并造成其 ATK 伤害', red_dragon: '攻击守备后：全灭守备怪兽',
+    catastor: '与非暗属性战斗：直接破坏', goyo: '战斗破坏的怪兽抢过来',
+    quickdraw: '丢 1 只怪兽：从手牌特召', nitro_synchron: '做氮气战士素材：抽 1 张', shield_warrior: '墓地除外：防战斗破坏',
+    mst: '破坏 1 张魔法 / 陷阱', starlight_road: '无效群体破坏，召唤星尘龙', junk_gardna: '每回合改变对方表示形式',
+    junk_archer: '除外对方 1 只怪兽到结束阶段', red_resonator: '召唤时：手牌特召 ≤4 星', flare_resonator: '同调怪兽 ATK+300',
+    battle_fader: '被直接攻击时：特召并结束战斗', red_sprinter: '单独召唤时：特召手牌恶魔调整', threatening_roar: '无效攻击，本回合不能再攻击',
+    mist_wurm: '同调时：对方最多 3 张卡回手', thought_ruler: '战斗破坏怪兽：回复其 ATK', exploder: '直接破坏并造成其 ATK 伤害', red_dragon: '攻击守备后：全灭守备怪兽',
   };
   const CHANT = {
     stardust: '集结的星辰，化为新的力量！成为照亮前路的光芒吧！同调召唤！飞翔吧，星尘龙！',
@@ -85,6 +116,10 @@
     exploder: '王者的怒火，化为爆炎之翼！同调召唤！爆炸翼龙！',
     catastor: '正义的使者，降临吧！同调召唤！正义盟军·灾亡！',
     goyo: '守护之力，束缚邪恶！同调召唤！五阳卫士！',
+    junk_gardna: '集结的星辰，化为守护之盾！同调召唤！守护吧，废品护卫者！',
+    junk_archer: '集结的星辰，化为贯穿的箭矢！同调召唤！射穿吧，废品弓箭手！',
+    mist_wurm: '迷雾之中，巨蛇苏醒！同调召唤！雾之壁蛇！',
+    thought_ruler: '王者的意志，支配一切思念！同调召唤！思念统治恶魔！',
     magical_android: '心灵之力，凝聚成形！同调召唤！魔力机械人！',
   };
   for (const id in C) { C[id].short = SHORT[id] || ''; if (CHANT[id]) C[id].chant = CHANT[id]; }
@@ -93,17 +128,19 @@
   const DECKS = {
     yusei: {
       name: '不动游星', ace: 'stardust', skill: 'gather_stars',
-      main: [].concat(rep('junk_synchron', 3), rep('debris_dragon', 1), rep('tuningware', 1), rep('speed_warrior', 3),
-        rep('quillbolt', 2), rep('sonic_chick', 1), rep('max_warrior', 3), rep('tuning', 2), rep('double_summon', 1),
-        rep('monster_reborn', 1), rep('scrap_iron', 1), rep('sakuretsu', 1)),
-      extra: ['magical_android', 'junk_warrior', 'turbo_warrior', 'nitro_warrior', 'stardust'],
+      main: [].concat(rep('junk_synchron', 3), rep('quickdraw', 2), rep('nitro_synchron', 2), rep('debris_dragon', 1), rep('tuningware', 1),
+        rep('speed_warrior', 3), rep('quillbolt', 2), rep('sonic_chick', 1), rep('shield_warrior', 2), rep('max_warrior', 2),
+        rep('tuning', 2), rep('double_summon', 1), rep('monster_reborn', 1), rep('mst', 1),
+        rep('scrap_iron', 1), rep('starlight_road', 1), rep('sakuretsu', 1), rep('defense_draw', 1)),
+      extra: ['junk_warrior', 'junk_gardna', 'nitro_warrior', 'junk_archer', 'turbo_warrior', 'stardust'],
     },
     jack: {
       name: '杰克·阿特拉斯', ace: 'red_dragon', skill: 'kings_presence',
-      main: [].concat(rep('dark_resonator', 3), rep('chain_resonator', 3), rep('medium_golem', 2), rep('mad_archfiend', 3), rep('vice_dragon', 2),
-        rep('big_piece_golem', 1), rep('fissure', 2), rep('monster_reborn', 1), rep('rush_recklessly', 2),
-        rep('sakuretsu', 1)),
-      extra: ['catastor', 'goyo', 'exploder', 'red_dragon'],
+      main: [].concat(rep('dark_resonator', 3), rep('chain_resonator', 2), rep('red_resonator', 2), rep('flare_resonator', 1), rep('battle_fader', 1),
+        rep('mad_archfiend', 3), rep('red_sprinter', 2), rep('vice_dragon', 2), rep('big_piece_golem', 2), rep('medium_golem', 1),
+        rep('fissure', 2), rep('rush_recklessly', 2), rep('monster_reborn', 1), rep('mst', 1),
+        rep('sakuretsu', 1), rep('threatening_roar', 1), rep('mirror_force', 1)),
+      extra: ['catastor', 'goyo', 'exploder', 'thought_ruler', 'red_dragon', 'mist_wurm'],
     },
   };
   const SKILLS = {

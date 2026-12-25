@@ -1,11 +1,12 @@
 (function (root) {
   'use strict';
   const GLYPH = {
-    junk_synchron: '🔧', debris_dragon: '🐉', tuningware: '📡', speed_warrior: '💨', quillbolt: '🦔', sonic_chick: '🐤', max_warrior: '🛡️',
+    junk_synchron: '🔧', debris_dragon: '🐉', tuningware: '📡', speed_warrior: '💨', quillbolt: '🦔', sonic_chick: '🐤', max_warrior: '⚔️',
     tuning: '🎼', double_summon: '✌️', monster_reborn: '☥', scrap_iron: '🎃', defense_draw: '🃏', sakuretsu: '🦾', mirror_force: '🪞',
     magical_android: '🔮', junk_warrior: '🤖', turbo_warrior: '🌪️', nitro_warrior: '🔥', stardust: '🐉',
     dark_resonator: '🔔', chain_resonator: '⛓️', mad_archfiend: '👹', vice_dragon: '🐲', medium_golem: '🗿', big_piece_golem: '🗿',
-    fissure: '⚡', rush_recklessly: '💪', catastor: '🦿', goyo: '👮', exploder: '💥', red_dragon: '🐲',
+    fissure: '⚡', quickdraw: '🤠', nitro_synchron: '⛽', shield_warrior: '🛡️', mst: '🌀', starlight_road: '🌠', junk_gardna: '🦾', junk_archer: '🏹',
+    red_resonator: '🔴', flare_resonator: '🔥', battle_fader: '🔕', red_sprinter: '🏃', threatening_roar: '🦁', mist_wurm: '🐍', thought_ruler: '🧠', rush_recklessly: '💪', catastor: '🦿', goyo: '👮', exploder: '💥', red_dragon: '🐲',
   };
   const ART = { stardust: 'art-stardust', red_dragon: 'art-red' };
 

@@ -10,6 +10,7 @@
   const SPEEDS = { normal: 1, fast: 0.45, off: 0 };
   let speedKey = /[?&]fast/.test(location.search) ? 'off' : (localStorage.getItem('ygo-speed') || 'normal');
   let duel = null, me = 0, ai = 1, busy = false, mode = null, logs = [];
+  AI.level = localStorage.getItem('ygo-ai') || 'hard';
 
   const cardHTML = (c, o) => V.cardHTML(c, o, duel);
   const fx = YGOFx.createFx({
@@ -34,18 +35,21 @@
       <h1>游戏王 5D's 速度决斗</h1>
       <div style="color:var(--dim)">Duel Links 规则 · 同调召唤 · 人机对战</div>
       <div class="heroes">
-        <div class="hero" data-k="yusei">${V.cardHTML(stardust, { size: 'sm' })}<div><h2>🌟 不动游星</h2><p>王牌：星尘龙 ★8</p><p>废品同调士拉起 2 星小怪，连续同调召唤</p><p>技能「${SKILLS.gather_stars.name}」：${SKILLS.gather_stars.text}</p></div></div>
-        <div class="hero" data-k="jack">${V.cardHTML(red, { size: 'sm' })}<div><h2>🔥 杰克·阿特拉斯</h2><p>王牌：红莲魔龙 ★8</p><p>高攻击力怪兽 + 陷阱压制</p><p>技能「${SKILLS.kings_presence.name}」：${SKILLS.kings_presence.text}</p></div></div>
+        <div class="hero" data-k="yusei">${V.cardHTML(stardust, { size: 'sm' })}<div><h2>🌟 不动游星</h2><p>王牌：星尘龙 ★8</p><p>废品同调士 / 速攻同调士连续同调；星光大道、盾牌战士防守</p><p>技能「${SKILLS.gather_stars.name}」：${SKILLS.gather_stars.text}</p></div></div>
+        <div class="hero" data-k="jack">${V.cardHTML(red, { size: 'sm' })}<div><h2>🔥 杰克·阿特拉斯</h2><p>王牌：红莲魔龙 ★8</p><p>共鸣者展开，雾之壁蛇 / 五阳卫士控场，战斗消除者防守</p><p>技能「${SKILLS.kings_presence.name}」：${SKILLS.kings_presence.text}</p></div></div>
       </div>
+      <div style="margin:-8px 0 18px">对手难度：
+        <label><input type="radio" name="lv" value="hard" ${AI.level !== 'greedy' ? 'checked' : ''}> 困难（模拟推演每一步）</label>
+        <label style="margin-left:12px"><input type="radio" name="lv" value="greedy" ${AI.level === 'greedy' ? 'checked' : ''}> 普通</label></div>
       <div class="rules">${rulesHTML()}</div>
       <p><button id="bDex0">📖 查看全部卡牌效果</button></p>
     </div>`;
-    root.querySelectorAll('.hero').forEach((el) => el.onclick = () => newGame(el.dataset.k));
+    root.querySelectorAll('.hero').forEach((el) => el.onclick = () => { const lv = root.querySelector('input[name=lv]:checked'); AI.level = lv ? lv.value : 'hard'; localStorage.setItem('ygo-ai', AI.level); newGame(el.dataset.k); });
     $('#bDex0').onclick = showDex;
   }
 
   function rulesHTML() {
-    return `<b>速度决斗规则</b>（Duel Links）：LP ${RULES.LP}；起手 ${RULES.HAND} 张；怪兽区 / 魔陷区各 3 格；没有主要阶段 2；先攻第一回合不抽卡、不能攻击；每回合 1 次通常召唤（5–6 星解放 1 只，7 星以上解放 2 只）；回合结束手牌上限 ${RULES.HAND_LIMIT}。<br>
+    return `<b>速度决斗规则</b>（Duel Links）：LP ${RULES.LP}；起手 ${RULES.HAND} 张（Duel Links 原版 4 张，这里按你的要求改成 5 张）；额外卡组最多 ${RULES.EXTRA_MAX} 张；怪兽区 / 魔陷区各 3 格；没有主要阶段 2；先攻第一回合不抽卡、不能攻击；每回合 1 次通常召唤（5–6 星解放 1 只，7 星以上解放 2 只）；回合结束手牌上限 ${RULES.HAND_LIMIT}。<br>
       <b>同调召唤</b>：场上表侧的 <b>1 只调整</b> + <b>1 只以上非调整</b>，等级合计等于同调怪兽等级 → 素材送墓，从额外卡组特殊召唤。特殊召唤不占通常召唤次数，所以「召唤调整 → 效果拉怪 → 同调」是基本连招。<br>
       <b>操作</b>：鼠标移到卡上看右侧大图和完整效果；点手牌 / 场上卡弹出操作菜单；「同调召唤」按钮发光时可以同调；攻击时点红框目标。`;
   }
@@ -136,7 +140,7 @@
     if (!duel || !$('#p0')) return;
     renderPlayer(0); renderPlayer(1);
     const ph = { setup: '准备', draw: '抽卡阶段', main: '主要阶段', battle: '战斗阶段', end: '结束阶段', over: '决斗结束' }[duel.phase] || '';
-    $('#phase').innerHTML = `第 ${duel.turn} 回合 · <b>${duel.P(duel.current).name}</b> · ${ph}${busy && duel.current === ai ? ' · 对手行动中…' : ''}`;
+    $('#phase').innerHTML = `${AI.level === 'hard' ? '困难' : '普通'} · 第 ${duel.turn} 回合 · <b>${duel.P(duel.current).name}</b> · ${ph}${busy && duel.current === ai ? ' · 对手行动中…' : ''}`;
     renderControls();
     bindCards();
   }
@@ -226,13 +230,14 @@
         let desc = '';
         if (a.key === 'summon') desc = summonDesc(c);
         else if (a.key === 'set' || a.key === 'setTribute') desc = '里侧守备表示放置，对手看不到';
-        else if (a.key === 'vice') desc = '对方有怪兽而自己没有时可用，攻守减半';
+        else if (a.key.startsWith('ig:')) desc = a.desc || c.def.short;
         else if (a.key === 'activate') desc = c.def.text;
         else if (a.key === 'setST') desc = c.def.kind === 'trap' ? '盖放后，下个对手回合起可在对方攻击时发动' : '盖放到魔陷区';
         items.push([a.label, desc, () => handAct(c, a.key)]);
       }
     } else if (pl.monsters.includes(c)) {
       if (duel.canAttack(me, c)) items.push(['🗡 攻击', `ATK ${duel.atk(c)}，选择对方怪兽或直接攻击`, () => { mode = { type: 'attack', attacker: c }; render(); }]);
+      for (const ig of duel.ignitions(me)) if (ig.card === c) items.push(['✦ ' + ig.label, ig.desc, () => run(async () => { const r = await duel.ignite(me, c.uid, ig.key); if (!r.ok) toast(r.err); })]);
       if (duel.phase === 'main') {
         if (!c.faceUp) items.push(['反转召唤', '翻成表侧攻击表示', () => run(() => duel.flipSummon(me, c.uid))]);
         else items.push([`改为${c.pos === 'atk' ? '守备' : '攻击'}表示`, '召唤当回合和攻击过后不能改', () => run(async () => { const r = await duel.changePosition(me, c.uid); if (!r.ok) toast(r.err); })]);
@@ -249,7 +254,7 @@
       let r;
       if (key === 'summon') r = await duel.normalSummon(me, c.uid);
       else if (key === 'set' || key === 'setTribute') r = await duel.normalSummon(me, c.uid, { set: true });
-      else if (key === 'vice') r = await duel.specialFromHand(me, c.uid);
+      else if (key.startsWith('ig:')) r = await duel.ignite(me, c.uid, key.slice(3));
       else if (key === 'activate') r = await duel.activateSpell(me, c.uid);
       else if (key === 'setST') r = await duel.setSpellTrap(me, c.uid);
       if (r && !r.ok) toast(r.err);
@@ -330,6 +335,7 @@
           const i = +el.dataset.i, o = req.options[i];
           if (!multi) return done([o.value]);
           picked.has(i) ? picked.delete(i) : picked.add(i);
+          if (!o.card) el.style.outline = picked.has(i) ? '3px solid var(--gold)' : '';
           m.querySelectorAll('.opt').forEach((x) => { const cd = x.querySelector('.card'); if (cd) cd.classList.toggle('picked', picked.has(+x.dataset.i)); });
         };
       });
