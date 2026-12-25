@@ -5,7 +5,7 @@ const out = __dirname + '/shots';
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('http://127.0.0.1:8765/?fast');
-  await page.click('.hero[data-k="jack"]');
+  await page.click(".hero[data-k=\"jack\"][data-side=\"mine\"]"); await page.click(".hero[data-k=\"yusei\"][data-side=\"opp\"]"); await page.click("#bStart");
   for (let i = 0; i < 300; i++) { const ok = await page.$('#bEnd:not([disabled])'); if (ok) break; const b = await page.$('.modal .opts button'); if (b) await b.click().catch(()=>{}); await page.waitForTimeout(50); }
   await page.evaluate(() => { localStorage.setItem('ygo-speed', 'normal'); document.querySelector('#speed').value = 'normal'; document.querySelector('#speed').dispatchEvent(new Event('change')); });
   await page.evaluate(() => {

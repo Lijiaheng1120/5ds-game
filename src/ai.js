@@ -5,7 +5,7 @@
   // 隐藏信息：AI 推演时看不到对手的手牌、里侧卡和卡组顺序
   const UNKNOWN_TRAP = { id: 'unknown', kind: 'trap', name: '?', text: '', short: '' };
   const UNKNOWN_MON = { id: 'unknown_m', kind: 'monster', mtype: 'normal', name: '?', level: 4, atk: 1000, def: 1500, attr: '?', race: '?', text: '', short: '' };
-  const ACE = { stardust: 900, red_dragon: 900, junk_archer: 500, junk_gardna: 300, mist_wurm: 400, goyo: 500, exploder: 500, thought_ruler: 400, nitro_warrior: 300, junk_warrior: 200, catastor: 300 };
+  const ACE = { ccapac_apu: 1200, infernity_doom: 800, hundred_eyes: 500, brionac: 400, stardust: 900, red_dragon: 900, junk_archer: 500, junk_gardna: 300, mist_wurm: 400, goyo: 500, exploder: 500, thought_ruler: 400, nitro_warrior: 300, junk_warrior: 200, catastor: 300 };
 
   function cardValue(d, c) {
     if (!c) return 0;
@@ -60,7 +60,9 @@
     const myMons = d.allMonsters(p), opMons = d.allMonsters(o);
     for (const m of myMons) s += monVal(d, m, true);
     for (const m of opMons) s -= monVal(d, m, false);
-    s += me.hand.length * 330 - (d.hiddenHand != null ? d.hiddenHand : op.hand.length) * 300;
+    const infDeck = (pl) => pl.deck.concat(pl.gy, pl.monsters.filter(Boolean)).filter((x) => x.def.archetype === 'infernity').length >= 6;
+    s += me.hand.length * (infDeck(me) ? AI.W.handInf : AI.W.hand) - (d.hiddenHand != null ? d.hiddenHand : op.hand.length) * AI.W.hand;
+    if (infDeck(me) && me.hand.length === 0) s += AI.W.zero;
     s += me.st.filter((x) => x && !x.faceUp).length * 420 - op.st.filter((x) => x && !x.faceUp).length * 420;
     for (const r of d.pendingReturn) s += r.card.owner === p ? 2400 : -2400;
     for (const r of d.tempBanish) s += r.card.owner === p ? 1800 : -1800;
@@ -104,11 +106,18 @@
     delay: 0,
     level: 'hard',
     lookahead: true,
+    W: { hand: 600, handInf: 480, zero: 600 },
 
     async choose(d, p, req) {
       const opts = req.options || [];
       if (!opts.length) return [];
       if (req.kind === 'yesno' || req.kind === 'fader') return [true];
+      if (req.kind === 'discardN') return opts.slice(0, req.max).map((o) => o.value);
+      if (req.kind === 'search' || req.kind === 'revive') {
+        const wc = opts.filter((o) => o.card);
+        wc.sort((x, y) => cardValue(d, y.card) - cardValue(d, x.card));
+        return wc.length ? [wc[0].value] : (req.optional ? [] : [opts[0].value]);
+      }
       if (req.kind === 'attackTrap') {
         const a = req.attacker;
         const av = d.atk(a);
@@ -164,13 +173,15 @@
           const ob0 = oppBestAtk(d, p);
           const kingsUseful = pl.skill === 'kings_presence' && d.allMonsters(p).length === 0
             && hand.some((c) => c.def.kind === 'monster' && d.level(c) >= 5 && c.def.atk >= ob0);
-          if ((pl.skill === 'gather_stars' && !hasTuner) || kingsUseful) { await AI.step(d, () => d.useSkill(p)); continue; }
+          const voidUseful = pl.skill === 'infernity_soul' && pl.hand.length <= 3 && pl.gy.some((x) => x.def.archetype === 'infernity' && x.def.kind === 'monster');
+          if ((pl.skill === 'gather_stars' && !hasTuner) || kingsUseful || voidUseful) { await AI.step(d, () => d.useSkill(p)); continue; }
         }
         for (const c of hand) {
           if (c.def.kind !== 'spell' || !d.canActivateSpell(p, c)) continue;
           let go = false;
           if (c.id === 'tuning') go = !hand.some((x) => x.id === 'junk_synchron');
           if (c.id === 'fissure') go = true;
+          if (c.id === 'into_the_void' || c.id === 'infernity_launcher') go = true;
           if (c.id === 'mst') go = d.P(d.opp(p)).st.some((x) => x && !x.faceUp);
           if (c.id === 'monster_reborn') go = [0, 1].some((i) => d.P(i).gy.some((x) => x.def.kind === 'monster' && x.def.atk >= 1800));
           if (c.id === 'double_summon') go = pl.summonsLeft === 0 && hand.some((x) => x.def.kind === 'monster' && x.def.mtype !== 'synchro' && d.level(x) <= 4) && d.freeZone(p) >= 0;
@@ -178,7 +189,8 @@
         }
         if (acted) continue;
         const igs = d.ignitions(p);
-        const ig = igs.find((x) => x.key === 'quillbolt' || x.key === 'gardna' || x.key === 'archer')
+        const ig = igs.find((x) => ['quillbolt', 'gardna', 'archer', 'necro', 'mirage', 'doom', 'fire', 'dump'].includes(x.key))
+          || igs.find((x) => x.key === 'brionac' && d.P(d.opp(p)).monsters.some((m) => m && m.faceUp && d.atk(m) >= 1800))
           || igs.find((x) => x.key === 'quickdraw' && hand.some((h) => h !== x.card && h.def.kind === 'monster' && (h.def.atk < 1500 || h.id === 'quillbolt')))
           || igs.find((x) => x.key === 'vice' && !hand.some((c) => d.canNormalSummon(p, c) && d.tributesNeeded(p, c) === 0 && c.def.atk >= 1800));
         if (ig) { await AI.step(d, () => d.ignite(p, ig.card.uid, ig.key)); continue; }
@@ -211,7 +223,8 @@
             continue;
           }
         }
-        const trap = hand.find((c) => c.def.kind === 'trap' && d.freeZone(p, 'st') >= 0);
+        const infMode = d.P(p).deck.concat(d.P(p).gy).some((x) => x.def.archetype === 'infernity');
+        const trap = hand.find((c) => (c.def.kind === 'trap' || (infMode && c.def.kind === 'spell' && !d.canActivateSpell(p, c))) && d.freeZone(p, 'st') >= 0);
         if (trap) { await AI.step(d, () => d.setSpellTrap(p, trap.uid)); continue; }
         const ob = oppBestAtk(d, p);
         const weak = d.faceUpMonsters(p).find((m) => m.pos === 'atk' && d.atk(m) < ob && !m.posChanged && m.summonTurn !== d.turn && d.defv(m) > d.atk(m));
@@ -226,8 +239,9 @@
 
     pickTarget(d, p, a) {
       const o = d.opp(p);
-      const opps = d.allMonsters(o);
-      if (!opps.length) return 'direct';
+      const legal = d.attackTargets(p, a);
+      const opps = d.allMonsters(o).filter((m) => legal.includes(m.uid));
+      if (!opps.length) return legal.includes('direct') ? 'direct' : null;
       const av = d.atk(a);
       let best = null, bestScore = 0;
       for (const t of opps) {
@@ -243,8 +257,11 @@
         }
         if (a.id === 'exploder' && t.faceUp && d.atk(t) <= av) sc = 3000 + d.atk(t);
         if (a.id === 'catastor' && t.faceUp && t.def.attr !== '暗') sc = 2500 + t.def.atk;
+        if (t.faceUp && (t.id === 'infernity_guardian' || t.id === 'dark_resonator') && sc > 0 && t.pos === 'def') sc = 50;
         if (sc > bestScore) { bestScore = sc; best = t.uid; }
       }
+      if (legal.includes('direct') && a.def.earthbound && !best) return 'direct';
+      if (legal.includes('direct') && a.def.earthbound && av >= 2000) return 'direct';
       return best;
     },
 
@@ -278,7 +295,7 @@
       const pl = d.P(p);
       for (const c of pl.hand) {
         for (const a of d.handActions(p, c)) {
-          if (a.key === 'setST' && c.def.kind === 'spell') continue;
+          if (a.key === 'setST' && c.def.kind === 'spell' && !c.id.startsWith('into')) { if (!pl.deck.concat(pl.gy).some((x) => x.def.archetype === 'infernity')) continue; }
           if (a.key === 'setTribute') continue;
           acts.push({ t: 'hand', uid: c.uid, key: a.key });
         }

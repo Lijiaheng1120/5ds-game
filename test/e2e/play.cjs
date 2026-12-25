@@ -11,7 +11,7 @@ const out = __dirname + '/shots';
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(url);
   await page.screenshot({ path: out + '/0-start.png' });
-  await page.click('.hero[data-k="yusei"]');
+  await page.click(".hero[data-k=\"yusei\"][data-side=\"mine\"]"); await page.click("#bStart");
   const idle = async () => { for (let i = 0; i < 60; i++) {
     if (await page.$('.modal h2:has-text("胜利"), .modal h2:has-text("败北")')) return true;
     if (await page.$('.modal')) { const b = await page.$('.modal .opts button') || await page.$('.modal #mNo') || await page.$('.modal button'); if (b) await b.click(); }

@@ -122,6 +122,53 @@
     thought_ruler: '王者的意志，支配一切思念！同调召唤！思念统治恶魔！',
     magical_android: '心灵之力，凝聚成形！同调召唤！魔力机械人！',
   };
+
+  // ---------- 鬼柳京介（永火 / 地缚神） ----------
+  const INF = { archetype: 'infernity', race: '恶魔', attr: '暗' };
+  M('infernity_archfiend', Object.assign({ name: '永火恶魔', level: 4, atk: 1800, def: 1200,
+    text: '通常召唤成功时，自己手牌为 0 张的话，可以从卡组把 1 张「永火」卡加入手牌。' }, INF));
+  M('infernity_necromancer', Object.assign({ name: '永火死灵', level: 3, atk: 0, def: 2000,
+    text: '通常召唤成功时变为守备表示。每回合 1 次，自己手牌为 0 张时：从墓地特殊召唤 1 只「永火死灵」以外的「永火」怪兽。' }, INF));
+  M('infernity_beast', Object.assign({ name: '永火野兽', level: 3, atk: 1600, def: 1200,
+    text: '自己手牌为 0 张时，这张卡攻击的场合，对方不能发动陷阱卡。' }, INF));
+  M('infernity_destroyer', Object.assign({ name: '永火毁灭者', level: 6, atk: 2300, def: 1000,
+    text: '战斗破坏对方怪兽时，自己手牌为 0 张的话，给予对方 1600 点伤害。' }, INF));
+  M('infernity_mirage', Object.assign({ name: '永火幻象', level: 1, atk: 0, def: 0,
+    text: '自己手牌为 0 张时：解放这张卡，从墓地特殊召唤最多 2 只「永火幻象」以外的「永火」怪兽。' }, INF));
+  M('infernity_guardian', Object.assign({ name: '永火守护者', level: 4, atk: 1200, def: 1700,
+    text: '自己手牌为 0 张时，这张卡不会被战斗或效果破坏。' }, INF));
+  M('infernity_dwarf', Object.assign({ name: '永火矮人', level: 2, atk: 800, def: 500, tuner: true,
+    text: '调整。自己手牌为 0 张时，自己的怪兽攻击守备表示怪兽造成贯通伤害。' }, INF));
+  M('infernity_avenger', Object.assign({ name: '永火复仇者', level: 1, atk: 0, def: 0, tuner: true,
+    text: '调整。自己的怪兽被战斗破坏时，自己手牌为 0 张的话，可以把墓地的这张卡特殊召唤，等级变为被破坏怪兽的等级。' }, INF));
+  M('ccapac_apu', { name: '地缚神 Ccapac Apu', level: 10, atk: 3000, def: 2500, attr: '暗', race: '恶魔', earthbound: true,
+    text: '场上只能有 1 只「地缚神」。对方不能选择这张卡作为攻击对象。这张卡可以直接攻击。战斗破坏对方怪兽时，给予对方那只怪兽攻击力的伤害。' });
+  S('infernity_launcher', { name: '永火发射器', continuous: true,
+    text: '永续魔法。每回合 1 次：把手牌 1 只「永火」怪兽送去墓地。自己手牌为 0 张时：把这张卡送去墓地，从墓地特殊召唤最多 2 只「永火」怪兽。' });
+  S('into_the_void', { name: '虚无之抽卡', text: '自己手牌 3 张以上时（不含这张）：抽 1 张卡。这个回合的结束阶段，丢弃全部手牌。' });
+  T('infernity_barrier', { name: '永火屏障', trigger: 'attack', destroys: true,
+    text: '对方怪兽攻击宣言时，自己手牌为 0 张且场上有表侧攻击表示的「永火」怪兽：无效那次攻击并破坏攻击怪兽。' });
+  T('infernity_break', { name: '永火破坏', trigger: 'attack', destroys: true,
+    text: '对方怪兽攻击宣言时，自己手牌为 0 张：把墓地 1 只「永火」怪兽除外，破坏攻击怪兽。' });
+  M('infernity_doom', { name: '永火末日龙', level: 8, atk: 3000, def: 2400, attr: '暗', race: '龙', mtype: 'synchro', archetype: 'infernity',
+    text: '调整＋调整以外怪兽 1 只以上。每回合 1 次，自己手牌为 0 张时：破坏对方 1 只表侧怪兽，给予对方那只怪兽攻击力一半的伤害。这个回合这张卡不能攻击。' });
+  M('hundred_eyes', { name: '百眼龙', level: 8, atk: 3000, def: 2500, attr: '暗', race: '龙', mtype: 'synchro',
+    text: '调整＋调整以外怪兽 1 只以上。（本作简化）这张卡不会被效果破坏。' });
+  M('brionac', { name: '冰结界之龙 光枪龙', level: 6, atk: 2300, def: 1400, attr: '水', race: '龙', mtype: 'synchro',
+    text: '调整＋调整以外怪兽 1 只以上。每回合 1 次：丢弃任意张手牌，把相同数量的对方场上的卡返回手牌。' });
+  Object.assign(SHORT, {
+    infernity_archfiend: '0 手牌召唤：检索永火卡', infernity_necromancer: '0 手牌：墓地复活永火', infernity_beast: '0 手牌攻击：对方不能发陷阱',
+    infernity_destroyer: '0 手牌破坏怪兽：烧 1600', infernity_mirage: '0 手牌：解放复活 2 只永火', infernity_guardian: '0 手牌：不被战斗/效果破坏',
+    infernity_dwarf: '0 手牌：己方贯通', infernity_avenger: '0 手牌：怪兽被破坏时复活', ccapac_apu: '不能被攻击，可直接攻击',
+    into_the_void: '抽 1，结束阶段丢光手牌', infernity_launcher: '送永火进墓地；0 手牌时拉回 2 只', infernity_barrier: '0 手牌：无效攻击并破坏', infernity_break: '0 手牌：除外墓地永火破坏攻击者',
+    infernity_doom: '0 手牌：破坏 1 只并烧一半 ATK', hundred_eyes: '不会被效果破坏', brionac: '丢 N 张，弹回对方 N 张',
+  });
+  Object.assign(CHANT, {
+    infernity_doom: '燃尽一切的地狱之火，从虚无中升起！同调召唤！永火末日龙！',
+    hundred_eyes: '黑暗中睁开的百只眼睛，看穿一切！同调召唤！百眼龙！',
+    brionac: '冰结界的守护龙，降临吧！同调召唤！光枪龙！',
+  });
+
   for (const id in C) { C[id].short = SHORT[id] || ''; if (CHANT[id]) C[id].chant = CHANT[id]; }
 
   function rep(id, n) { return Array(n).fill(id); }
@@ -142,9 +189,18 @@
         rep('sakuretsu', 1), rep('threatening_roar', 1), rep('mirror_force', 1)),
       extra: ['catastor', 'goyo', 'exploder', 'thought_ruler', 'red_dragon', 'mist_wurm'],
     },
+    kiryu: {
+      name: '鬼柳京介', ace: 'ccapac_apu', skill: 'infernity_soul',
+      main: [].concat(rep('infernity_archfiend', 3), rep('infernity_necromancer', 1), rep('infernity_beast', 3), rep('infernity_destroyer', 2),
+        rep('infernity_guardian', 2), rep('big_piece_golem', 1), rep('infernity_dwarf', 3), rep('infernity_avenger', 2), rep('ccapac_apu', 1),
+        rep('into_the_void', 1), rep('infernity_launcher', 2), rep('monster_reborn', 1), rep('fissure', 1), rep('mst', 1),
+        rep('infernity_barrier', 2), rep('infernity_break', 1), rep('sakuretsu', 1)),
+      extra: ['catastor', 'brionac', 'goyo', 'exploder', 'infernity_doom', 'hundred_eyes'],
+    },
   };
   const SKILLS = {
     gather_stars: { name: '聚集的星光', text: '每局 1 次（主要阶段）：从卡组把 1 只调整加入手牌。' },
+    infernity_soul: { name: '虚无之力', text: '每局 1 次（主要阶段）：手牌 1~3 张时，把手牌全部送去墓地，然后从墓地（含刚送去的）特殊召唤最多 2 只「永火」怪兽。' },
     kings_presence: { name: '王者的风范', text: '每局 1 次（主要阶段）：自己 LP ≤ 对手时，手牌 1 只 5 星以上怪兽可以不解放通常召唤。' },
   };
 

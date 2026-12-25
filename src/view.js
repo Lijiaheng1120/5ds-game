@@ -5,10 +5,12 @@
     tuning: '🎼', double_summon: '✌️', monster_reborn: '☥', scrap_iron: '🎃', defense_draw: '🃏', sakuretsu: '🦾', mirror_force: '🪞',
     magical_android: '🔮', junk_warrior: '🤖', turbo_warrior: '🌪️', nitro_warrior: '🔥', stardust: '🐉',
     dark_resonator: '🔔', chain_resonator: '⛓️', mad_archfiend: '👹', vice_dragon: '🐲', medium_golem: '🗿', big_piece_golem: '🗿',
-    fissure: '⚡', quickdraw: '🤠', nitro_synchron: '⛽', shield_warrior: '🛡️', mst: '🌀', starlight_road: '🌠', junk_gardna: '🦾', junk_archer: '🏹',
+    fissure: '⚡', ccapac_apu: '🗿', infernity_archfiend: '😈', infernity_necromancer: '💀', infernity_beast: '🐺', infernity_destroyer: '👺', infernity_mirage: '👻',
+    infernity_guardian: '🛡️', infernity_dwarf: '🧌', infernity_avenger: '⚰️', into_the_void: '🕳️', infernity_launcher: '🎯', infernity_barrier: '🔥', infernity_break: '💢',
+    infernity_doom: '🐲', hundred_eyes: '👁️', brionac: '❄️', quickdraw: '🤠', nitro_synchron: '⛽', shield_warrior: '🛡️', mst: '🌀', starlight_road: '🌠', junk_gardna: '🦾', junk_archer: '🏹',
     red_resonator: '🔴', flare_resonator: '🔥', battle_fader: '🔕', red_sprinter: '🏃', threatening_roar: '🦁', mist_wurm: '🐍', thought_ruler: '🧠', rush_recklessly: '💪', catastor: '🦿', goyo: '👮', exploder: '💥', red_dragon: '🐲',
   };
-  const ART = { stardust: 'art-stardust', red_dragon: 'art-red' };
+  const ART = { stardust: 'art-stardust', red_dragon: 'art-red', ccapac_apu: 'art-apu', infernity_doom: 'art-red' };
 
   function esc(s) { return String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])); }
 

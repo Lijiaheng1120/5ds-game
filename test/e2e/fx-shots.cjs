@@ -13,7 +13,7 @@ const out = __dirname + '/shots';
   await page.evaluate(() => localStorage.setItem('ygo-speed', 'normal'));
   await page.reload();
   await page.screenshot({ path: out + '/fx-0-start.png' });
-  await page.click('.hero[data-k="yusei"]');
+  await page.click(".hero[data-k=\"yusei\"][data-side=\"mine\"]"); await page.click("#bStart");
   // 等到轮到我
   for (let i = 0; i < 400; i++) {
     const ok = await page.evaluate(() => { const d = window.__ygo.duel; return d && d.current === 0 && !document.querySelector('#bEnd[disabled]') && !!document.querySelector('#bEnd'); });

@@ -378,3 +378,112 @@ test('困难 AI 明显强于普通 AI（推演不偷看对手手牌）', async (
   console.log('游星胜场：困难', hardY, '/ 普通', greedyY, '（对手都是普通杰克，60 局）');
   assert.ok(hardY >= greedyY + 10);
 });
+
+// ---------- 鬼柳京介 ----------
+function kDuel(seed, first) { return new Duel({ decks: [DECKS.yusei, DECKS.kiryu], seed, first: first || 0, controllers: [AI, AI] }); }
+async function kStarted(seed, first) { const d = kDuel(seed, first); await d.start(); return d; }
+
+test('地缚神：不能被选为攻击对象，可以直接攻击，战斗破坏时烧血', async () => {
+  const d = await kStarted(50, 0);
+  d.turn = 2; d.P(1).st = [null, null, null];
+  const apu = put(d, 1, 'ccapac_apu');
+  const mw = put(d, 0, 'max_warrior');
+  await d.enterBattle();
+  assert.deepEqual(d.attackTargets(0, mw), ['direct'], '地缚神不能被攻击，可以直接攻击对手');
+  d.current = 1; d.phase = 'battle'; d.P(0).hand = []; d.P(0).st = [null, null, null];
+  assert.ok(d.attackTargets(1, apu).includes('direct'));
+  await d.attack(1, apu.uid, mw.uid);
+  assert.equal(d.P(0).lp, 4000 - 1200 - 1800, '战斗伤害 1200 + 效果伤害 1800');
+});
+
+test('场上只能有 1 只地缚神', async () => {
+  const d = await kStarted(51, 1);
+  put(d, 1, 'ccapac_apu');
+  const pl = d.P(1);
+  const extra = pl.deck.find((c) => c.id === 'infernity_beast');
+  const fake = Object.assign({}, extra, { uid: 99999, id: 'ccapac_apu', def: CARDS.ccapac_apu });
+  pl.hand.push(fake); put(d, 1, 'infernity_beast'); put(d, 1, 'infernity_dwarf');
+  assert.equal(d.canNormalSummon(1, fake), false);
+});
+
+test('永火守护者：手牌为 0 时不被战斗和效果破坏', async () => {
+  const d = await kStarted(52, 0);
+  d.turn = 2;
+  const g = put(d, 1, 'infernity_guardian');
+  d.P(1).hand = []; d.P(1).st = [null, null, null];
+  const ma = put(d, 0, 'max_warrior');
+  await d.enterBattle();
+  await d.attack(0, ma.uid, g.uid);
+  assert.ok(d.P(1).monsters.includes(g));
+  await d.kill(g, '被地裂破坏');
+  assert.ok(d.P(1).monsters.includes(g), '效果也破坏不了');
+  d.P(1).hand.push(d.P(1).deck.pop());
+  await d.kill(g, '被地裂破坏');
+  assert.ok(!d.P(1).monsters.includes(g), '有手牌时就会被破坏');
+});
+
+test('永火矮人：手牌为 0 时己方怪兽贯通；永火毁灭者额外 1600', async () => {
+  const d = await kStarted(53, 1);
+  d.turn = 2; d.P(0).st = [null, null, null]; d.P(0).hand = [];
+  put(d, 1, 'infernity_dwarf');
+  const de = put(d, 1, 'infernity_destroyer');
+  const sw = put(d, 0, 'shield_warrior', 'def');
+  d.P(0).gy = d.P(0).gy.filter((c) => c.id !== 'shield_warrior');
+  d.P(1).hand = [];
+  await d.enterBattle();
+  await d.attack(1, de.uid, sw.uid);
+  assert.equal(d.P(0).lp, 4000 - (2300 - 1600) - 1600);
+});
+
+test('永火野兽：手牌为 0 攻击时对方不能发动陷阱', async () => {
+  const d = await kStarted(54, 1);
+  d.turn = 2; d.P(0).hand = [];
+  setTrap(d, 0, 'sakuretsu');
+  const b = put(d, 1, 'infernity_beast');
+  d.P(1).hand = [];
+  await d.enterBattle();
+  await d.attack(1, b.uid, 'direct');
+  assert.ok(d.P(1).monsters.includes(b));
+  assert.equal(d.P(0).lp, 4000 - 1600);
+});
+
+test('虚无之抽卡：抽 1 张，结束阶段丢光手牌', async () => {
+  const d = await kStarted(55, 1);
+  const v = give(d, 1, 'into_the_void');
+  while (d.P(1).hand.length < 4) d.P(1).hand.push(d.P(1).deck.pop());
+  const before = d.P(1).hand.length;
+  assert.ok((await d.activateSpell(1, v.uid)).ok);
+  assert.equal(d.P(1).hand.length, before);  // -1 自身 +1 抽卡
+  await d.endTurn();
+  assert.equal(d.P(1).hand.length, 0);
+});
+
+test('永火发射器 + 永火复仇者：0 手牌复活 2 只；被战斗破坏时复仇者复活', async () => {
+  const d = await kStarted(56, 1);
+  const pl = d.P(1);
+  const l = give(d, 1, 'infernity_launcher');
+  const a1 = give(d, 1, 'infernity_beast'), a2 = give(d, 1, 'infernity_archfiend');
+  for (const x of [a1, a2]) { d.removeFrom(pl.hand, x); pl.gy.push(x); }
+  pl.hand = [l];
+  await d.activateSpell(1, l.uid);
+  assert.ok(pl.st.includes(l), '永续魔法留在场上');
+  assert.ok((await d.ignite(1, l.uid, 'fire')).ok);
+  assert.equal(d.allMonsters(1).length, 2);
+  const av = give(d, 1, 'infernity_avenger'); d.removeFrom(pl.hand, av); pl.gy.push(av);
+  d.current = 0; d.turn = 2; d.phase = 'battle'; d.P(0).hand = []; d.P(0).st = [null, null, null];
+  const sd = d.P(0).extra.find((c) => c.id === 'stardust'); d.removeFrom(d.P(0).extra, sd); d.place(0, sd, 'atk', 'synchro');
+  await d.attack(0, sd.uid, a2.uid);
+  assert.ok(pl.monsters.includes(av), '复仇者复活');
+  assert.equal(d.level(av), 4, '等级变为永火恶魔的 4');
+});
+
+test('三套卡组 AI 对打都能正常结束', async () => {
+  const keys = ['yusei', 'jack', 'kiryu'];
+  for (let s = 1; s <= 30; s++) {
+    const a = keys[s % 3], b = keys[(s + 1) % 3];
+    const d = new Duel({ decks: [DECKS[a], DECKS[b]], seed: s * 313, first: s % 2, controllers: [AI, AI] });
+    await d.start(); let g = 0;
+    while (!d.over() && g++ < 150) await AI.takeTurn(d, d.current, s % 2 ? 'hard' : 'greedy');
+    assert.ok(d.over(), `${a} vs ${b} seed ${s}`);
+  }
+});
