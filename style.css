@@ -289,3 +289,5 @@ button.synchro:not(:disabled) { animation: synGlow 1.6s infinite; }
 .bfilter label { display:inline-flex; align-items:center; }
 
 .pile.can-pile { border-color: var(--hi); color: var(--hi); box-shadow: 0 0 8px rgba(90,209,255,.6); animation: synGlow 1.6s infinite; }
+.hero:has(.meta-note) { border-color:#9d7b27; background:linear-gradient(145deg,#1b2843,#261d0c); }
+.hero .meta-note { color:var(--gold); font-weight:700; }

@@ -7,6 +7,7 @@
     "fuzz": "node test/fuzz.js 300 greedy",
     "build:pool": "python3 tools/build_pool.py 5000",
     "fetch:art": "bash tools/fetch_art.sh",
-    "e2e": "node test/e2e/v5.cjs"
+    "e2e": "node test/e2e/v5.cjs",
+    "deck:search": "node tools/deck_search.js crow 300 30 1"
   }
 }

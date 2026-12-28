@@ -113,6 +113,7 @@ def parse_target(S):
         d, v = m.group(3), m.group(4)
         loc = side_of(d)
         if not loc or 'banished' in d: continue
+        if re.search(r"(less|more|lower|higher) than (or equal to )?(this card|the|that|its)|with (the )?(same|different)|except", d): continue
         what = 'mon' if re.search(r'monster', d, re.I) else 'st' if re.search(r'Spell|Trap', d) else 'card'
         f = filt_from(d)
         vl = v.lower()
@@ -308,6 +309,7 @@ def parse_negate(s):
     pre, body = s.split(':', 1)
     if not re.search(r'[Nn]egate (the|that|its) (Spell/Trap |Spell |Trap )?(Summon or )?activation', body): return None
     pre = re.sub(r'^When a monster\(s\) would be Summoned, OR ', 'When ', pre)
+    if re.search(r'that could|that would|that includes|in response', pre): return None
     if re.search(r'Summon|targets? (this card|a card you control|a monster you control)|that would|in response|your (Main|Battle) Phase|Chain Link', pre): return None
     if not re.search(r'activat', pre): return None
     kinds = []
@@ -559,7 +561,7 @@ def parse_spelltrap(d, desc):
         return fx, notes
     if re.search(r'[Tt]arget', first_sent) and not parse_target(first_sent): return [], []
     # 一般发动型（魔法 / 无触发条件的陷阱）
-    acts = parse_actions(first if not is_trap else desc)
+    acts = parse_actions(first_sent if not is_trap else first)
     if acts:
         s0f = first.split('. ')[0]
         body0 = s0f.split(':', 1)[1] if ':' in s0f else s0f

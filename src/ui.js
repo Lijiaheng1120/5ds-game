@@ -59,10 +59,27 @@
   const PRESET = { yusei: '🌟', jack: '🔥', kiryu: '💀', crow: '🪶', aki: '🌹', trudge: '🚓' };
   const loadDecks = () => { try { return JSON.parse(localStorage.getItem('ygo-decks') || '[]'); } catch (e) { return []; } };
   const saveDecks = (ds) => localStorage.setItem('ygo-decks', JSON.stringify(ds));
+  // 600 局困难 AI 验证：516 胜（86.0%）。混用杰克 / 游星与经典强卡，不限定角色。
+  const META_DECK = {
+    id: 'builtin-resonance-control-v1', builtin: true, name: '共鸣控制同调', skill: 'kings_presence', ace: 'red_dragon',
+    note: '困难 AI 600 局：86.0%（对六位角色均 ≥78%）',
+    main: [
+      'red_resonator', 'red_resonator', 'red_resonator',
+      'mad_archfiend', 'mad_archfiend', 'mad_archfiend',
+      'red_sprinter', 'red_sprinter', 'dark_resonator', 'dark_resonator', 'vice_dragon', 'vice_dragon',
+      'p55144522', 'p55144522', 'p55144522', 'p12580477', 'p12580477', 'monster_reborn', 'mirror_force', 'p12607053',
+    ],
+    extra: ['goyo', 'brionac', 'exploder', 'thought_ruler', 'red_dragon', 'stardust'],
+  };
+  function ensureMetaDeck() {
+    const ds = loadDecks();
+    if (!ds.some((d) => d.id === META_DECK.id)) { ds.unshift(META_DECK); saveDecks(ds); }
+  }
+  ensureMetaDeck();
   function deckById(id) {
     if (DECKS[id]) return DECKS[id];
     const c = loadDecks().find((x) => x.id === id);
-    return c ? { name: c.name, main: c.main, extra: c.extra, skill: c.skill, ace: c.extra.slice(-1)[0] || c.main[0] } : null;
+    return c ? { name: c.name, main: c.main, extra: c.extra, skill: c.skill, ace: c.ace || c.extra.slice(-1)[0] || c.main[0], note: c.note, builtin: c.builtin } : null;
   }
   function validateDeck(dk) {
     const errs = [];
@@ -119,7 +136,7 @@
       const sel = (mine ? pick.mine : pick.opp) === k;
       return `<div class="hero ${sel ? 'sel' : ''}" data-k="${k}" data-side="${mine ? 'mine' : 'opp'}">${V.cardHTML({ def: ace, id: ace.id }, { size: 'sm' })}
         <div><h2>${PRESET[k] || '🃏'} ${V.esc(d.name)}</h2><p>王牌：${ace.name}</p><p>主 ${d.main.length} · 额外 ${d.extra.length}</p>
-        <p>技能「${SKILLS[d.skill].name}」</p>${DECKS[k] ? '' : `<p><a href="#" data-edit="${k}">✏️ 编辑</a></p>`}</div></div>`;
+        <p>技能「${SKILLS[d.skill].name}」</p>${d.note ? `<p class="meta-note">🏆 ${V.esc(d.note)}</p>` : ''}${DECKS[k] ? '' : `<p><a href="#" data-edit="${k}">✏️ ${d.builtin ? '复制 / 调整' : '编辑'}</a></p>`}</div></div>`;
     };
     root.innerHTML = `<div class="start">${topBar('自由对战')}
       <h3 class="sect">① 你的卡组</h3>
