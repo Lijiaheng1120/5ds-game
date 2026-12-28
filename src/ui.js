@@ -8,6 +8,33 @@
   const root = $('#root'), menu = $('#menu');
 
   const SPEEDS = { normal: 1, fast: 0.45, off: 0 };
+  // 连锁询问：all 每次都问 / key 只问关键时刻 / auto AI 代为决定 / off 从不发动
+  let chainAsk = localStorage.getItem('ygo-chainask') || 'key';
+  const RESP_KINDS = { chainResp: 1, attackTrap: 1, summonTrap: 1, fader: 1 };
+  function isKeyMoment(d, p, req) {
+    if (req.kind === 'attackTrap' || req.kind === 'fader') return true;            // 自己被攻击
+    if (req.kind === 'summonTrap') return d.atk(req.target) >= 1800 || req.target.def.mtype === 'synchro';
+    const ctx = req.ctx || {};
+    if (ctx.event === 'attack') return true;
+    if (ctx.event === 'chain') {
+      if (req.opts.some((o) => o.type === 'negate')) return true;                  // 手上有能无效的卡
+      return AI.linkThreat(d, p, ctx.link) >= 800;                                   // 对方发动了有威胁的效果
+    }
+    if (ctx.event === 'summon') return d.atk(ctx.card) >= 1800;
+    return false;                                                                    // 战斗阶段开始 / 结束阶段不打扰
+  }
+  async function humanChoose(d, p, req) {
+    if (RESP_KINDS[req.kind]) {
+      if (chainAsk === 'off') return [];
+      if (chainAsk === 'auto') {
+        const r = await AI.choose(d, p, req);
+        if (r && r.length) logs.push('🤖 已按「AI 代为决定」自动发动');
+        return r;
+      }
+      if (chainAsk === 'key' && !isKeyMoment(d, p, req)) return [];
+    }
+    return askModal(req);
+  }
   let speedKey = /[?&]fast/.test(location.search) ? 'off' : (localStorage.getItem('ygo-speed') || 'normal');
   let duel = null, me = 0, ai = 1, busy = false, mode = null, logs = [];
   AI.level = localStorage.getItem('ygo-ai') || 'hard';
@@ -371,7 +398,7 @@
   function newGame(myDeck, oppDeck, opt) {
     gameOpt = opt || {};
     logs = []; me = 0; ai = 1;
-    const human = { choose: (d, p, req) => askModal(req) };
+    const human = { choose: humanChoose };
     AI.delay = speedKey === 'off' ? 10 : 350;
     duel = new Duel({ decks: [myDeck, oppDeck], first: Math.random() < 0.5 ? 0 : 1, controllers: [human, AI], lp: [null, gameOpt.oppLP || null],
       onChange: render, onFx: fx, onLog: (m) => { logs.push(m); renderLog(); } });
@@ -401,7 +428,8 @@
       <div class="side">
         <div id="preview"><div class="hint">鼠标移到任意卡上<br>这里显示大图和完整效果</div></div>
         <div class="sidebtns"><button id="bDex">📖 图鉴</button><button id="bRules">📜 规则</button>
-          <span class="speedsel">动画 <select id="speed"><option value="normal">正常</option><option value="fast">快速</option><option value="off">关闭</option></select></span></div>
+          <span class="speedsel">动画 <select id="speed"><option value="normal">正常</option><option value="fast">快速</option><option value="off">关闭</option></select></span>
+          <span class="speedsel" title="对方回合 / 连锁时要不要弹窗问你">连锁询问 <select id="chainAsk"><option value="all">每次都问</option><option value="key">只问关键时刻</option><option value="auto">AI 帮我决定</option><option value="off">从不询问</option></select></span></div>
         <div id="log"></div>
         <button id="bQuit">退出对局</button>
       </div>
@@ -411,6 +439,8 @@
     $('#bRules').onclick = () => infoModal('📜 规则说明', `<div class="rules" style="max-width:none">${rulesHTML()}</div>`);
     const sel = $('#speed'); sel.value = speedKey;
     sel.onchange = () => { speedKey = sel.value; localStorage.setItem('ygo-speed', speedKey); AI.delay = speedKey === 'off' ? 10 : 350; };
+    const ca = $('#chainAsk'); ca.value = chainAsk;
+    ca.onchange = () => { chainAsk = ca.value; localStorage.setItem('ygo-chainask', chainAsk); logs.push('⚙️ 连锁询问：' + ca.options[ca.selectedIndex].text); renderLog(); };
   }
 
   function findCard(uid) {
