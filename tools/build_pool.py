@@ -81,6 +81,8 @@ def filt_from(txt):
     f = {}
     m = re.search(r'Level (\d+) or lower', txt); f['lvMax'] = int(m.group(1)) if m else None
     m = re.search(r'Level (\d+) or higher', txt); f['lvMin'] = int(m.group(1)) if m else None
+    m = re.search(r'Level (\d+) (?!or )', txt)
+    if m and f['lvMax'] is None and f['lvMin'] is None: f['lvMax'] = f['lvMin'] = int(m.group(1))
     m = re.search(r'(\d+) or less ATK', txt); f['atkMax'] = int(m.group(1)) if m else None
     m = re.search(r'(\d+) or less DEF', txt); f['defMax'] = int(m.group(1)) if m else None
     for en, cn in ATTRS.items():
@@ -193,7 +195,8 @@ def parse_actions(s):
     acts = []
     S = s
     m = re.search(r'\bdraw (\d|one|two|three|1|2) cards?', S, re.I)
-    if m: acts.append({'a': 'draw', 'n': num(m.group(1))})
+    if m and not re.search(r"(opponent|they|their|each player)[^.;]{0,60}\bdraws? (\d|one|two|three)", S[:m.end()], re.I):
+        acts.append({'a': 'draw', 'n': num(m.group(1))})
     m = re.search(r'inflict (\d+) damage to your opponent', S, re.I)
     if m: acts.append({'a': 'burn', 'n': int(m.group(1))})
     m = re.search(r'\byou gain (\d+) (LP|Life Points)', S, re.I) or re.search(r'^(?:\w+: )?Gain (\d+) (LP|Life Points)', S) or re.search(r'Increase your Life Points by (\d+)( points)?', S)
@@ -205,14 +208,14 @@ def parse_actions(s):
     elif re.search(r'destroy all Spells? (and|&) Traps?( Cards)? your opponent controls|destroy all Spell and Trap Cards your opponent controls', S, re.I):
         acts.append({'a': 'destroyAll', 'who': 'opp', 'what': 'st'})
     elif re.search(r'destroy all (face-down )?Spells? (and|&) Traps?( Cards)? on the field', S, re.I): acts.append({'a': 'destroyAll', 'who': 'all', 'what': 'st'})
-    elif re.search(r'(target|destroy) (1|one|up to (\d)) (Spell/Trap|Spell or Trap|Spell/Trap Card|card)s?( Card)? (on the field|your opponent controls)', S, re.I) and re.search(r'destroy', S, re.I):
+    elif re.search(r'(target|destroy) (1|one|up to (\d)) (Spell/Trap|Spell or Trap|Spell/Trap Card|card)s?( Card)? (on the field|your opponent controls)', S, re.I) and re.search(r'\bdestroy\b', S, re.I):
         m = re.search(r'up to (\d)', S)
         tgt = 'card' if re.search(r'\b(1|one|up to \d) cards?\b', S) else 'st'
         acts.append({'a': 'destroy', 'what': tgt, 'n': int(m.group(1)) if m else 1, 'side': 'opp' if 'opponent controls' in S else 'any'})
-    elif re.search(r'(target|destroy) (1|one|up to (\d)) (face-up |Defense Position |Attack Position |face-down )?monsters? (your opponent controls|on the field)', S, re.I) and re.search(r'destroy', S, re.I):
+    elif re.search(r'(target|destroy) (1|one|up to (\d)) (face-up |Defense Position |Attack Position |face-down )?monsters? (your opponent controls|on the field)', S, re.I) and re.search(r'\bdestroy\b', S, re.I):
         m = re.search(r'up to (\d)', S)
         acts.append({'a': 'destroy', 'what': 'mon', 'n': int(m.group(1)) if m else 1, 'side': 'opp' if 'opponent controls' in S else 'any',
-                     'faceUp': bool(re.search(r'face-up', S))})
+                     'faceUp': bool(re.search(r'face-up', S)), 'pos': 'def' if re.search(r'Defense Position monster', S) else 'atk' if re.search(r'Attack Position monster', S) else None})
     m = re.search(r'Special Summon (1|one) (.{0,80}?)monster (from|in) (your|either player\'s|either) (GY|Graveyard)', S, re.I) \
         or re.search(r'target (1|one) (.{0,80}?)monster in (your|either) (GY|Graveyard|player\'s Graveyard)(;| and) Special Summon', S, re.I)
     if m and 'this card' not in S[:S.find('Special Summon')]:
@@ -519,10 +522,12 @@ def parse_spelltrap(d, desc):
     # 一般发动型（魔法 / 无触发条件的陷阱）
     acts = parse_actions(first if not is_trap else desc)
     if acts:
-        cost = None
-        m = re.search(r'[Pp]ay (\d+) LP', desc)
-        if m: cost = {'lp': int(m.group(1))}
-        if re.search(r'^Discard (1|one) card', desc): cost = {'discard': 1}
+        s0f = first.split('. ')[0]
+        body0 = s0f.split(':', 1)[1] if ':' in s0f else s0f
+        cost = parse_cost(body0) if ';' in body0 else None
+        if cost == 'unknown': return [], []
+        if re.search(r'^(Tribute|Send|Banish|Reveal|Shuffle|Return|Activate (this card )?by|Activate only|You can only activate)', first) and ';' not in first.split('.')[0]: return [], []
+        if re.search(r'(cannot|can only) (be )?activate[d]? (this card )?(unless|if|when|while)|only (if|when|while) ', first): return [], []
         cond, conds, when = None, [], None
         s0 = first.split('. ')[0]
         pre = s0.split(':')[0] if ':' in s0 else ''

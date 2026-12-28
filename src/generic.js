@@ -337,7 +337,7 @@
       return out;
     };
     switch (a.a) {
-      case 'destroy': return field(a.side === 'opp' ? 'opp' : 'any', a.what).filter((x) => !a.faceUp || x.faceUp);
+      case 'destroy': return field(a.side === 'opp' ? 'opp' : 'any', a.what).filter((x) => (!a.faceUp || x.faceUp) && (!a.pos || (x.def.kind === 'monster' && x.pos === a.pos)));
       case 'revive': return (a.any ? pl.gy.concat(op.gy) : pl.gy).filter((x) => isMainMon(x) && this.gMatch(x, Object.assign({ kind: 'monster' }, a.f)));
       case 'deckSS': return pl.deck.filter((x) => isMainMon(x) && this.gMatch(x, Object.assign({ kind: 'monster' }, a.f)));
       case 'handSS': return pl.hand.filter((x) => x !== src && isMainMon(x) && this.gMatch(x, Object.assign({ kind: 'monster' }, a.f)));
