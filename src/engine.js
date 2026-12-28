@@ -69,6 +69,7 @@
       d.tempBanish = this.tempBanish.map((r) => ({ card: cc(r.card) }));
       d.tempSteal = (this.tempSteal || []).map((r) => ({ card: cc(r.card), from: r.from }));
       d.gOnce = Object.assign({}, this.gOnce || {});
+      d.chain = [];
       d.laterFx = null; d.stats = null; d.ssOnce = Object.assign({}, this.ssOnce || {}); d.logs = []; d.onLog = function () {}; d.onChange = function () {}; d.onFx = null; d.sim = true;
       d.rand = rng(seed || 12345);
       return d;
@@ -195,7 +196,7 @@
     }
     resetCard(c) {
       c.faceUp = false; c.pos = 'atk'; c.atkMod = 0; c.defMod = 0; c.tempAtk = 0; c.attacks = 0;
-      c.summonKind = null; c.summonTurn = -1; c.posChanged = false; c.used = {}; c.lvSet = 0; c.tunerTurn = -1; c.noTribAtk = null; c.equipTo = null; c.shield1 = false;
+      c.summonKind = null; c.summonTurn = -1; c.posChanged = false; c.used = {}; c.lvSet = 0; c.tunerTurn = -1; c.negTurn = -1; c.noTribAtk = null; c.equipTo = null; c.shield1 = false;
     }
     removeFrom(arr, c) { const i = arr.indexOf(c); if (i >= 0) arr.splice(i, 1); return i >= 0; }
 
@@ -254,12 +255,15 @@
       this.changed();
       await this.fx({ type: 'phase', name: '战斗阶段' });
       this.changed();
+      await this.gWindow(this.opp(this.current), { event: 'battle' });
+      this.changed();
       return { ok: true };
     }
 
     async endTurn() {
       if (this.over()) return { ok: false };
       const p = this.current, pl = this.P(p);
+      if (this.phase !== 'end') { this.phase = 'end'; await this.gWindow(this.opp(p), { event: 'end' }); if (this.over()) return { ok: false }; }
       this.phase = 'end';
       // 星尘龙回归
       const back = this.pendingReturn; this.pendingReturn = [];
@@ -775,7 +779,8 @@
       this.log(`📗 ${pl.name} 发动魔法「${c.def.name}」`);
       this.changed();
       await this.fx({ type: 'activate', card: c, p });
-      await this.resolveSpell(p, c);
+      const pf = (c.def.fx || []).find((x) => x.t === 'act');
+      await this.chainRun({ p, card: c, kind: 'spell', name: c.def.name, acts: pf ? pf.acts : null, custom: !c.def.pool, resolve: () => this.resolveSpell(p, c) });
       if (this.zoneOf(c) && !c.def.continuous) this.toGY(c);
       this.changed();
       return { ok: true };
@@ -959,7 +964,7 @@
       if (a.id === 'infernity_beast' && this.handZero(p)) {
         res = { negated: false, noDamage: false };
         if (this.P(o).st.some((x) => x && !x.faceUp)) { this.log('永火野兽：手牌为 0，对方不能发动陷阱'); await this.effectFx(a, '手牌为 0！这次攻击对方不能发动陷阱卡。'); }
-      } else res = await this.attackTrapWindow(p, a);
+      } else res = await this.attackTrapWindow(p, a, t);
       if (this.over()) return { ok: true };
       if (res.negated || !this.allMonsters(p).includes(a)) { this.changed(); return { ok: true }; }
       if (t && !this.allMonsters(o).includes(t)) { this.changed(); return { ok: true }; }
@@ -977,9 +982,16 @@
       return { ok: true };
     }
 
-    async attackTrapWindow(p, a) {
-      const o = this.opp(p), op = this.P(o);
+    async attackTrapWindow(p, a, t) {
+      const o = this.opp(p);
       const res = { negated: false, noDamage: false };
+      await this.attackTrapPick(p, a, res);
+      if (!res.negated && this.zoneOf(a) && !this.over()) await this.gWindow(o, { event: 'attack', attacker: a, target: t || null, res });
+      return res;
+    }
+
+    async attackTrapPick(p, a, res) {
+      const o = this.opp(p), op = this.P(o);
       const traps = op.st.filter((x) => x && !x.faceUp && x.def.kind === 'trap' && x.def.trigger === 'attack' && x.setTurn < this.turn && this.trapReady(o, x));
       if (!traps.length) return res;
       const v = await this.ask1(o, `${a.def.name}（${this.atk(a)}）攻击宣言！要发动陷阱吗？`,
@@ -990,9 +1002,18 @@
       this.log(`📕 ${op.name} 发动陷阱「${trap.def.name}」`);
       this.changed();
       await this.fx({ type: 'activate', card: trap, p: o });
+      const tf = (trap.def.fx || []).find((x) => x.t === 'onAttack');
+      await this.chainRun({ p: o, card: trap, kind: 'trap', name: trap.def.name, acts: tf ? tf.acts : null, custom: !trap.def.pool, resolve: () => this.attackTrapResolve(p, a, trap, res) });
+      if (this.zoneOf(trap) && !(trap.id === 'scrap_iron' && !trap.faceUp)) this.toGY(trap);
+      return res;
+    }
+
+    async attackTrapResolve(p, a, trap, res) {
+      const o = this.opp(p), op = this.P(o);
+      if (!this.zoneOf(a)) return;
       const cnt = trap.id === 'mirror_force' ? this.allMonsters(p).filter((m) => m.faceUp && m.pos === 'atk').length : 1;
-      if (trap.def.destroys && await this.destroyNegated(o, trap.def.name, trap, cnt)) return res;
-      if (trap.def.pool) { await this.gTrapAttack(o, p, trap, a, res); if (this.zoneOf(trap)) this.toGY(trap); return res; }
+      if (trap.def.destroys && await this.destroyNegated(o, trap.def.name, trap, cnt)) return;
+      if (trap.def.pool) { await this.gTrapAttack(o, p, trap, a, res); return; }
       if (trap.id === 'infernity_break') {
         const g = op.gy.find((m) => this.isInf(m) && m.def.kind === 'monster');
         if (g) { this.removeFrom(op.gy, g); op.banished.push(g); this.log(`除外墓地的 ${g.def.name}`); }
@@ -1007,7 +1028,7 @@
         res.negated = true;
         this.log('攻击被无效，废铁稻草人再次盖放');
         trap.faceUp = false; trap.setTurn = this.turn;
-        return res;
+        return;
       } else if (trap.id === 'threatening_roar') {
         res.negated = true; this.battleOver = true;
         this.log('威吓的咆哮：这回合不能再攻击');
@@ -1016,8 +1037,6 @@
         this.draw(o);
         this.log(`${op.name} 这次战斗伤害为 0，抽 1 张卡`);
       }
-      if (this.zoneOf(trap)) this.toGY(trap);
-      return res;
     }
 
     trapReady(o, x) {
@@ -1173,5 +1192,5 @@
   }
 
   const api = { Duel, RULES, rng };
-  if (typeof module !== 'undefined' && module.exports) { module.exports = api; require('./generic.js'); } else root.YGOEngine = api;
+  if (typeof module !== 'undefined' && module.exports) { module.exports = api; require('./generic.js'); require('./chain.js'); } else root.YGOEngine = api;
 })(this);

@@ -661,3 +661,56 @@ test('夺取控制权到回合结束会还回去；离场除外标记生效', as
   d.toGY(x, '测试');
   assert.ok(d.P(1).banished.includes(x));
 });
+
+// ---------- v5.2：连锁与对方回合发动 ----------
+test('连锁：魔法封印之咒无效强欲之壶并破坏', async () => {
+  const d = poolDuel(80); await d.start();
+  setST(d, 1, byEn('Magic Jammer'));
+  const pot = inject(d, 0, byEn('Pot of Greed'), 'hand');
+  const h1 = d.P(1).hand.length, h0 = d.P(0).hand.length;
+  await d.activateSpell(0, pot.uid);
+  assert.equal(d.P(0).hand.length, h0 - 1, '强欲之壶被无效，没有抽卡');
+  assert.equal(d.P(1).hand.length, h1 - 1, '对方丢了 1 张作为代价');
+  assert.ok(d.P(0).gy.includes(pot));
+});
+
+test('三层连锁：对方用神之宣告无效我的反击陷阱，后发动的先结算', async () => {
+  const d = poolDuel(81); await d.start();
+  setST(d, 1, byEn('Magic Jammer'));
+  setST(d, 0, byEn('Solemn Judgment'));
+  const always = { choose: async (dd, q, req) => (req.kind === 'chainResp' ? [0] : AI.choose(dd, q, req)) };
+  d.controllers = [always, always];
+  const pot = inject(d, 0, byEn('Pot of Greed'), 'hand');
+  const h0 = d.P(0).hand.length;
+  await d.activateSpell(0, pot.uid);
+  assert.equal(d.P(0).hand.length, h0 - 1 + 2, '魔法封印之咒被神之宣告无效，强欲之壶照常抽 2');
+  assert.equal(d.P(0).lp, 2000, '支付一半 LP');
+});
+
+test('对方回合发动：栗子球让战斗伤害变 0；效果遮蒙者无效对方怪兽效果', async () => {
+  const d = poolDuel(82); await d.start();
+  d.turn = 2; d.P(1).st = [null, null, null]; d.P(1).hand = [];
+  inject(d, 1, byEn('Kuriboh'), 'hand');
+  const a = onField(d, 0, 'big_piece_golem');
+  await d.enterBattle();
+  await d.attack(0, a.uid, 'direct');
+  assert.equal(d.P(1).lp, 4000);
+  assert.ok(d.P(1).gy.some((c) => c.def.en === 'Kuriboh'));
+  const d2 = poolDuel(83); await d2.start();
+  const m = onField(d2, 1, byEn('Cyber Dragon Nachster'));
+  inject(d2, 0, byEn('Effect Veiler'), 'hand');
+  d2.current = 0;
+  const opts = d2.gResponses(0, { event: 'battle' });
+  const o = opts.find((x) => x.card.def.en === 'Effect Veiler');
+  assert.ok(o, '遮蒙者可以作为快速效果发动');
+  await d2.gRespond(0, o, { event: 'battle' });
+  assert.equal(m.negTurn, d2.turn);
+});
+
+test('对方结束阶段可以发动盖放的陷阱（贪欲之瓶抽卡）', async () => {
+  const d = poolDuel(84); await d.start();
+  setST(d, 1, byEn('Jar of Greed'));
+  const h = d.P(1).hand.length;
+  await d.endTurn();
+  assert.ok(d.P(1).hand.length >= h + 2, '结束阶段发动抽 1，再加正常抽卡');
+});

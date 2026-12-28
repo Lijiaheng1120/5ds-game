@@ -6,7 +6,7 @@
   const D = E.Duel.prototype;
 
   const fxOf = (c) => (c && c.def.fx) || [];
-  D.gHas = function (c, t) { return !!c && c.faceUp !== false && fxOf(c).some((f) => f.t === t); };
+  D.gHas = function (c, t) { return !!c && c.faceUp !== false && c.negTurn !== this.turn && fxOf(c).some((f) => f.t === t); };
 
   // ---------- 过滤条件 ----------
   D.gMatch = function (c, f) {
@@ -97,7 +97,7 @@
     const normal = how === 'normal' || how === 'tribute';
     const traps = op.st.filter((x) => x && !x.faceUp && x.def.kind === 'trap' && x.setTurn < this.turn && fxOf(x).some((f) => f.t === 'onSummon'
       && (normal ? /Normal|Flip/.test(f.how) : /Special/.test(f.how)) && this.atk(c) >= (f.atkMin || 0)));
-    if (!traps.length) return;
+    if (!traps.length) { if (this.zoneOf(c)) await this.gWindow(o, { event: 'summon', card: c }); return; }
     const v = await this.ask1(o, `对方召唤了「${c.def.name}」（ATK ${this.atk(c)}）。要发动陷阱吗？`,
       traps.map((x) => ({ label: `发动「${x.def.name}」`, value: x.uid, card: x })), true, { kind: 'summonTrap', target: c });
     const trap = traps.find((x) => x.uid === v);
@@ -107,14 +107,17 @@
     this.log(`📕 ${op.name} 发动陷阱「${trap.def.name}」`);
     this.changed();
     await this.fx({ type: 'activate', card: trap, p: o });
-    if (f.bounce) await this.gBounce(c);
-    else if (!(await this.destroyNegated(o, trap.def.name, trap, 1))) await this.kill(c, `被「${trap.def.name}」破坏`);
+    await this.chainRun({ p: o, card: trap, kind: 'trap', name: trap.def.name, acts: [{ a: 'destroy' }], resolve: async () => {
+      if (!this.zoneOf(c)) return;
+      if (f.bounce) await this.gBounce(c);
+      else if (!(await this.destroyNegated(o, trap.def.name, trap, 1))) await this.kill(c, `被「${trap.def.name}」破坏`);
+    } });
     if (this.zoneOf(trap)) this.toGY(trap);
   };
 
   // ---------- 诱发效果 ----------
   D.gTrig = async function (c, on, ctx) {
-    if (!c.def.pool || this.over()) return false;
+    if (!c.def.pool || this.over() || c.negTurn === this.turn) return false;
     const owner = this.controllerOf(c) != null ? this.controllerOf(c) : c.owner;
     let did = false;
     for (const [i, f] of fxOf(c).entries()) {
@@ -149,7 +152,7 @@
         out.push({ card: c, key: 'g:handSS', label: '特殊召唤', desc: c.def.notes.find((n) => n.includes('手牌特召')) || '满足条件，从手牌特殊召唤' });
     }
     const scan = (c, zone) => {
-      if (!c || !c.def.pool) return;
+      if (!c || !c.def.pool || c.negTurn === this.turn) return;
       fxOf(c).forEach((f, i) => {
         if (f.t !== 'trig' || f.on !== 'ignite') return;
         const w = f.where || 'field';
@@ -166,7 +169,7 @@
     for (const c of pl.st) {
       if (!c || c.faceUp || c.def.kind !== 'trap' || !c.def.pool || c.setTurn >= this.turn) continue;
       const f = fxOf(c).find((x) => x.t === 'act');
-      if (f && this.gCanActs(p, f.acts, c) && this.gCostOk(p, f.cost, c)) out.push({ card: c, key: 'g:trap', label: '发动陷阱', desc: this.gActsText(f.acts) });
+      if (f && !f.when && this.gConds(p, f.conds, c) && this.gCanActs(p, f.acts, c) && this.gCostOk(p, f.cost, c)) out.push({ card: c, key: 'g:trap', label: '发动陷阱', desc: this.gActsText(f.acts) });
     }
     return out;
   };
@@ -187,8 +190,7 @@
       this.gOnce = this.gOnce || {}; this.gOnce[p + ':' + c.def.id + ':' + i] = this.turn;
       await this.gPayCost(p, f.cost, c);
       this.log(`✦ ${pl.name} 发动「${c.def.name}」的效果`);
-      await this.effectFx(c, this.gActsText(f.acts));
-      await this.gDoActs(p, f.acts, c);
+      await this.chainRun({ p, card: c, kind: 'monster', name: c.def.name, acts: f.acts, resolve: async () => { await this.effectFx(c, this.gActsText(f.acts)); await this.gDoActs(p, f.acts, c); } });
       this.changed();
       return { ok: true };
     }
@@ -199,7 +201,7 @@
       this.changed();
       await this.fx({ type: 'activate', card: c, p });
       await this.gPayCost(p, f.cost, c);
-      await this.gDoActs(p, f.acts, c);
+      await this.chainRun({ p, card: c, kind: 'trap', name: c.def.name, acts: f.acts, resolve: () => this.gDoActs(p, f.acts, c) });
       if (this.zoneOf(c) && !c.def.continuous) this.toGY(c);
       this.changed();
       return { ok: true };
@@ -218,7 +220,7 @@
     for (const x of f) {
       if (x.t === 'equip') return this.gEquipTargets(p, x).length > 0;
       if (x.t === 'aura') return true;
-      if (x.t === 'act') return this.gCostOk(p, x.cost, c) && this.gCanActs(p, x.acts, c);
+      if (x.t === 'act') return !x.when && this.gConds(p, x.conds, c) && this.gCostOk(p, x.cost, c) && this.gCanActs(p, x.acts, c);
     }
     return false;
   };
@@ -277,7 +279,7 @@
     salvage: () => '从墓地把 1 张卡加入手牌', mill: () => '从卡组把 1 张卡送去墓地', bounce: () => '把对方 1 只怪兽返回手牌',
     pump: (a) => `1 只怪兽攻击力 +${a.n}`, weaken: (a) => `对方 1 只怪兽攻击力 -${a.n}`, flipPos: () => '改变对方怪兽的表示形式',
     burnKilled: () => '给予对方被破坏怪兽攻击力的伤害', selfPump: (a) => `自身攻击力 +${a.n}`, weakenAll: (a) => `对方全部怪兽攻击力 -${a.n}`,
-    banish: () => '把对方 1 张卡除外', halve: () => '对方 1 只怪兽攻击力减半', steal: () => '夺取对方 1 只怪兽的控制权直到回合结束',
+    negateMon: () => '无效对方 1 只怪兽的效果直到回合结束', banish: () => '把对方 1 张卡除外', halve: () => '对方 1 只怪兽攻击力减半', steal: () => '夺取对方 1 只怪兽的控制权直到回合结束',
     ssFrom: (a) => `从${a.locs.map((l) => ({ hand: '手牌', deck: '卡组', gy: '墓地' }[l])).join('/')}特殊召唤怪兽`, selfSS: () => '特殊召唤这张卡',
     selfLevel: (a) => `这张卡等级${a.n > 0 ? '+' : ''}${a.n}`, selfLevelSet: (a) => `这张卡变成 ${a.n} 星`, selfTuner: () => '这张卡本回合当作调整',
     selfSalvage: () => '把这张卡加入手牌',
@@ -292,6 +294,7 @@
     if (cost.discard) return this.P(p).hand.filter((x) => x !== c).length >= cost.discard;
     if (cost.tributeSelf) return !!this.zoneOf(c);
     if (cost.tribute1) return this.allMonsters(p).some((m) => m !== c && (!cost.f || this.gMatch(m, Object.assign({}, cost.f, { kind: undefined }))));
+    if (cost.halfLP) return this.P(p).lp > 1;
     if (cost.banishSelf) return this.P(p).gy.includes(c);
     if (cost.sendSelf) return !!this.zoneOf(c);
     if (cost.discardSelf) return this.P(p).hand.includes(c);
@@ -308,6 +311,8 @@
       const t = ms.find((x) => x.uid === v) || ms[0];
       if (t) await this.kill(t, '被解放', 'tribute');
     }
+    if (cost.halfLP) { const n = Math.floor(pl.lp / 2); pl.lp -= n; this.log(`${pl.name} 支付 ${n} LP（一半）`); }
+    if (cost.oppDraw) { this.draw(this.opp(p), cost.oppDraw); this.log(`${this.P(this.opp(p)).name} 抽 ${cost.oppDraw} 张卡`); }
     if (cost.banishSelf && pl.gy.includes(c)) { this.removeFrom(pl.gy, c); pl.banished.push(c); this.log(`${c.def.name} 从墓地除外`); }
     if (cost.sendSelf && this.zoneOf(c)) this.toGY(c, '送去墓地');
     if (cost.discardSelf && pl.hand.includes(c)) { this.removeFrom(pl.hand, c); pl.gy.push(c); this.log(`丢弃 ${c.def.name}`); }
@@ -347,6 +352,7 @@
       case 'faceDown': return this.faceUpMonsters(o).concat(this.faceUpMonsters(p));
       case 'banish': return field('opp', a.what || 'card');
       case 'halve': return this.faceUpMonsters(o);
+      case 'negateMon': return this.faceUpMonsters(o).filter((m) => m.def.mtype !== 'normal' && m.negTurn !== this.turn);
       case 'steal': return this.freeZone(p) >= 0 ? this.faceUpMonsters(o) : [];
       case 'ssFrom': {
         let srcs = [];
@@ -474,6 +480,7 @@
         }
         case 'burnKilled': if (ctx && ctx.killedAtk) await this.hurt(o, ctx.killedAtk, src.def.name); break;
         case 'banish': { const x = await pick1(`${src.def.name}：选择除外的卡`, t0, 'removal'); if (x) { await this.fx({ type: 'destroy', card: x, style: 'tribute' }); const z = this.zoneOf(x); if (z) this.P(z.p)[z.area][z.i] = null; this.resetCard(x); this.P(x.owner).banished.push(x); this.log(`🚫 ${x.def.name} 被除外`); } break; }
+        case 'negateMon': { const x = await pick1(`${src.def.name}：选择无效效果的怪兽`, t0, 'removal'); if (x) { x.negTurn = this.turn; this.log(`🔇 ${x.def.name} 的效果本回合无效`); } break; }
         case 'halve': { const x = await pick1(`${src.def.name}：选择攻击力减半的怪兽`, t0, 'removal'); if (x) { const h = Math.floor(this.atk(x) / 2); x.tempAtk -= h; this.log(`${x.def.name} 攻击力减半 → ${this.atk(x)}`); } break; }
         case 'steal': {
           const x = await pick1(`${src.def.name}：选择夺取的怪兽`, t0, 'removal');

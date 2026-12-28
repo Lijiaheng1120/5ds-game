@@ -111,7 +111,7 @@ def parse_target(S):
         d, v = m.group(3), m.group(4)
         loc = side_of(d)
         if not loc or 'banished' in d: continue
-        what = 'mon' if re.search(r'monster', d) else 'st' if re.search(r'Spell|Trap', d) else 'card'
+        what = 'mon' if re.search(r'monster', d, re.I) else 'st' if re.search(r'Spell|Trap', d) else 'card'
         f = filt_from(d)
         vl = v.lower()
         if re.match(r'(you can )?destroy (it|that target|them|those targets|that card|that monster)', vl) and loc in ('opp', 'field'):
@@ -133,6 +133,8 @@ def parse_target(S):
             out.append({'a': 'weaken', 'n': int(re.search(r'loses (\d+) atk', vl).group(1))})
         elif re.search(r'(its|that target\'s) atk (becomes half|is halved)|halve (its|that target\'s) atk', vl) and loc in ('opp', 'field'):
             out.append({'a': 'halve'})
+        elif re.match(r"(you can )?negate (its|that target's|that face-up monster's|their|the effects of that (face-up )?monster)( effects)?", vl) and loc in ('opp', 'field') and what == 'mon':
+            out.append({'a': 'negateMon'})
         elif re.match(r'(you can )?take control of (it|that target)', vl) and loc in ('opp', 'field'):
             out.append({'a': 'steal'})
     return out
@@ -145,7 +147,7 @@ def cond_from(pre):
     conds, where = [], None
     for x in parts:
         x = re.sub(r'^(and|also)\s+', '', x)
-        if re.fullmatch(r"(Once per turn|During your Main Phase|During the Main Phase|During either player's turn|During either player's Main Phase|During your opponent's turn|During your turn|Once per Chain)", x): continue
+        if re.fullmatch(r"(Once per turn|During your Main Phase|During the Main Phase|During either player's turn|During either player's Main Phase|During your opponent's turn|During your opponent's Main Phase|During your opponent's Main Phase or Battle Phase|During the Battle Phase|During your turn|Once per Chain|during either player's turn|during your opponent's turn)", x): continue
         m = re.fullmatch(r'If this card is in your (hand|GY|Graveyard)( or (GY|Graveyard))?', x)
         if m: where = 'both' if m.group(2) else ('hand' if m.group(1) == 'hand' else 'gy'); continue
         if re.fullmatch(r'(If )?you control no monsters', x): conds.append({'c': 'empty'}); continue
@@ -166,7 +168,7 @@ def parse_cost(body):
     b = body.split(';')[0] if ';' in body else ''
     if not b: return None
     if re.search(r'[Pp]ay (\d+) LP', b): return {'lp': int(re.search(r'[Pp]ay (\d+) LP', b).group(1))}
-    if re.search(r'discard this card', b, re.I): return {'discardSelf': True}
+    if re.search(r'discard this card|send this card from your hand to the (GY|Graveyard)', b, re.I): return {'discardSelf': True}
     if re.search(r'discard (1|one) card|send (1|one) card from your hand to the (GY|Graveyard)', b, re.I): return {'discard': 1}
     if re.search(r'Tribute this card', b): return {'tributeSelf': True}
     if re.search(r'Tribute (1|one) (other )?monster', b): return {'tribute1': True}
@@ -289,6 +291,35 @@ def parse_actions(s):
         seen.add(k); out.append(a)
     return out
 
+def parse_negate(s):
+    """「…发动时：…无效那个发动（并破坏）」 → {'t':'negate', ...}；不认识返回 None"""
+    if ':' not in s: return None
+    pre, body = s.split(':', 1)
+    if not re.search(r'[Nn]egate (the|that|its) (Spell/Trap |Spell |Trap )?(Summon or )?activation', body): return None
+    pre = re.sub(r'^When a monster\(s\) would be Summoned, OR ', 'When ', pre)
+    if re.search(r'Summon|targets? (this card|a card you control|a monster you control)|that would|in response|your (Main|Battle) Phase|Chain Link', pre): return None
+    if not re.search(r'activat', pre): return None
+    kinds = []
+    if re.search(r'Spell', pre): kinds.append('spell')
+    if re.search(r'Trap', pre): kinds.append('trap')
+    if re.search(r'monster effect|monster activates its effect|Effect Monster|monster\'s effect', pre): kinds.append('monster')
+    if re.search(r'card or effect|a card or effect', pre): kinds = ['spell', 'trap', 'monster']
+    if not kinds: return None
+    if re.search(r"your opponent|opponent's", pre) is None and re.search(r'is activated', pre) is None: return None
+    cost = parse_cost(body)
+    if ';' in body and re.search(r'[Pp]ay half your LP', body.split(';')[0]): cost = {'halfLP': True}
+    if ';' in body and re.search(r'[Ss]end (1|one) Spell Card from your hand', body.split(';')[0]): cost = {'discard': 1, 'f': {'kind': 'spell'}}
+    if cost == 'unknown': return None
+    m = re.search(r'Your opponent draws (1|one) card', body)
+    if cost is None and ';' in body:
+        b0 = body.split(';')[0]
+        if re.search(r'discard this card|send this card from your hand', b0, re.I): cost = {'discardSelf': True}
+    if m: cost = dict(cost or {}, oppDraw=1)
+    return {'t': 'negate', 'kinds': kinds, 'destroy': bool(re.search(r'destroy (it|that card)', body)), 'cost': cost,
+            'quick': True, 'hand': bool(cost and cost.get('discardSelf'))}
+
+NEG_CN = {'spell': '魔法', 'trap': '陷阱', 'monster': '怪兽效果'}
+
 def parse_monster(d, desc):
     fx = []; notes = []
     if re.search(r'inflict piercing (battle )?damage', desc, re.I): fx.append({'t': 'pierce'}); notes.append('贯通')
@@ -327,6 +358,26 @@ def parse_monster(d, desc):
         if not s or re.match(r'You can only (use|activate|Special Summon|control)', s): continue
         pre, body = (s.split(':', 1) if ':' in s else ('', s))
         trig, where, conds = None, None, []
+        ng = parse_negate(s)
+        if ng:
+            ng['once'] = once_all
+            fx.append(ng); notes.append(('手牌' if ng['hand'] else '') + '无效对方' + '/'.join(NEG_CN[k] for k in ng['kinds']) + '的发动' + ('并破坏' if ng['destroy'] else ''))
+            continue
+        m = re.search(r"(When|If) (an|your) opponent's monster declares (a direct attack|an attack)|during damage calculation, if your opponent's monster attacks", pre, re.I)
+        if m and re.search(r'(discard this card|Special Summon this card from your hand|send this card from your hand)', body, re.I):
+            acts = []
+            if re.search(r'Special Summon this card', body): acts.append({'a': 'selfSS', 'loc': 'hand', 'def': 'Defense Position' in body, 'banishLeave': False})
+            if re.search(r'negate (the|that) attack', body, re.I): acts.append({'a': 'negateAtk'})
+            if re.search(r'end the Battle Phase', body, re.I): acts.append({'a': 'endBattle'})
+            if re.search(r'(you take no battle damage|battle damage .* becomes 0)', body, re.I): acts.append({'a': 'noDamage'})
+            if re.search(r'destroy (the|that) attacking monster|destroy that monster', body, re.I): acts.append({'a': 'killAttacker'})
+            m2 = re.search(r'(draw|Draw) (1|2) card', body)
+            if m2: acts.append({'a': 'draw', 'n': int(m2.group(2))})
+            if acts:
+                fx.append({'t': 'handAttack', 'direct': 'direct' in m.group(0), 'acts': acts,
+                           'cost': {'discardSelf': True} if re.search(r'discard this card|send this card from your hand', body, re.I) else None})
+                notes.append('对方' + ('直接' if 'direct' in m.group(0) else '') + '攻击时从手牌发动：' + trap_cn(acts))
+                continue
         if re.match(r'FLIP', s): trig = 'flip'
         elif re.search(r'(When|If) this card is sent to the (GY|Graveyard) as (a )?Synchro Material', pre): trig = 'synMat'
         elif re.search(r'(When|If) this card is (Normal or Special|Normal, Flip, or Special) Summoned|(When|If) this card is Summoned', pre): trig = 'summonAny'
@@ -350,16 +401,19 @@ def parse_monster(d, desc):
         if any(a['a'] == 'selfSS' and not a['loc'] for a in acts):
             for a in acts:
                 if a['a'] == 'selfSS' and not a['loc']: a['loc'] = where or ('gy' if trig in ('died', 'battleDied', 'synMat', 'standby') else 'hand')
+        cost0 = parse_cost(body)
+        if trig == 'ignite' and where is None and isinstance(cost0, dict) and cost0.get('discardSelf'): where = 'hand'
         if trig == 'ignite' and where is None and any(a['a'] == 'selfSS' for a in acts):
             where = next(a['loc'] for a in acts if a['a'] == 'selfSS')
         cost = parse_cost(body)
         if cost == 'unknown': continue
         if trig == 'standby' and where: continue
+        quick = trig == 'ignite' and bool(re.search(r"Quick Effect|During either player's|During your opponent's|during either player's|during your opponent's|During the Battle Phase", pre))
         fx.append({'t': 'trig', 'on': trig, 'acts': acts, 'cost': cost, 'opt': 'you can' in body.lower(), 'opt1': once_all or trig == 'ignite',
-                   'where': where, 'conds': conds})
+                   'where': where, 'conds': conds, 'quick': quick})
         notes.append({'flip': '反转', 'summon': '召唤时', 'summonAny': '召唤 / 特召时', 'synchro': '同调召唤时', 'synMat': '作为同调素材时',
                       'battleKill': '战斗破坏怪兽时', 'battleDied': '被战斗破坏时', 'hit': '造成战斗伤害时',
-                      'ignite': {'hand': '手牌起动', 'gy': '墓地起动', 'both': '手牌/墓地起动'}.get(where, '起动'),
+                      'ignite': ('快速·' if quick else '') + {'hand': '手牌起动', 'gy': '墓地起动', 'both': '手牌/墓地起动'}.get(where, '起动'),
                       'died': '被破坏/送墓时', 'ss': '特殊召唤时', 'standby': '每回合'}[trig] + '：' + act_cn(acts))
     return fx, notes
 
@@ -388,6 +442,7 @@ def act_cn(acts):
         elif t == 'steal': out.append('夺取控制权到回合结束')
         elif t == 'ssFrom': out.append({'hand': '手牌', 'deck': '卡组', 'gy': '墓地'}.get(a['locs'][0], '') + ('等' if len(a['locs']) > 1 else '') + '特召')
         elif t == 'selfSS': out.append('特召自身')
+        elif t == 'negateMon': out.append('无效对方怪兽的效果')
         elif t == 'millTop': out.append(f"卡组顶 {a['n']} 张送墓")
         elif t == 'selfBurn': out.append(f"自己受到 {a['n']} 伤害")
         elif t == 'selfFaceDown': out.append('自身变里侧')
@@ -427,6 +482,15 @@ def parse_spelltrap(d, desc):
     first = desc.split('\n')[0]
     # 陷阱触发
     if is_trap:
+        ng = None
+        for line in desc.split('\n'):
+            ng = parse_negate(line.lstrip('● ').split('. ')[0])
+            if ng and 'targets exactly' not in line: break
+            ng = None
+        if ng:
+            ng['hand'] = False
+            fx.append(ng); notes.append('无效' + '/'.join(NEG_CN[k] for k in ng['kinds']) + '的发动' + ('并破坏' if ng['destroy'] else ''))
+            return fx, notes
         if re.search(r'(When|when) (an opponent\'s|your opponent\'s|a|an) monster declares an attack|when your opponent declares an attack|when an opponent\'s monster declares a direct attack', desc):
             acts = []
             if re.search(r'destroy all (your opponent\'s )?(Attack Position monsters|monsters your opponent controls|face-up Attack Position monsters)', desc, re.I):
@@ -459,14 +523,22 @@ def parse_spelltrap(d, desc):
         m = re.search(r'[Pp]ay (\d+) LP', desc)
         if m: cost = {'lp': int(m.group(1))}
         if re.search(r'^Discard (1|one) card', desc): cost = {'discard': 1}
-        cond = None
-        if re.search(r'^(Activate only|You can only activate this card) (if|when|while)', desc) or re.search(r'^If (you|your opponent) (control|has|have)', desc): cond = 'unknown'
-        fx.append({'t': 'act', 'acts': acts, 'cost': cost, 'cond': cond})
-        notes.append(('发动：' if not is_trap else '自己回合发动：') + act_cn(acts))
+        cond, conds, when = None, [], None
+        s0 = first.split('. ')[0]
+        pre = s0.split(':')[0] if ':' in s0 else ''
+        if re.search(r"(When|when) (an|your) opponent's monster declares (an|a direct) attack|When an opponent's monster declares", pre): when = 'attack'
+        elif re.search(r'^(When|If) your opponent (Normal|Special|Flip)? ?Summons', pre): when = 'summon'
+        elif pre and not re.fullmatch(r'When this card is activated|When you activate this card', pre):
+            cf = cond_from(pre)
+            if cf is None: cond = 'unknown'
+            else: conds = cf['conds']
+        if re.search(r'^(Activate only|You can only activate this card) (if|when|while)', desc): cond = 'unknown'
+        fx.append({'t': 'act', 'acts': acts, 'cost': cost, 'cond': cond, 'conds': conds, 'when': when})
+        notes.append({'attack': '对方攻击宣言时发动：', 'summon': '对方召唤时发动：'}.get(when, '发动：') + act_cn(acts))
     return fx, notes
 
 def trap_cn(acts):
-    m = {'protect': '本回合己方怪兽不被战斗破坏', 'killAllAtk': '破坏对方全部攻击表示怪兽', 'killAllOpp': '破坏对方全部怪兽', 'killAttacker': '破坏攻击怪兽', 'negate': '无效攻击',
+    m = {'negateAtk': '无效那次攻击', 'selfSS': '特殊召唤这张卡', 'draw': '抽卡', 'protect': '本回合己方怪兽不被战斗破坏', 'killAllAtk': '破坏对方全部攻击表示怪兽', 'killAllOpp': '破坏对方全部怪兽', 'killAttacker': '破坏攻击怪兽', 'negate': '无效攻击',
          'endBattle': '结束战斗阶段', 'burnAttacker': '给予攻击怪兽攻击力的伤害', 'noDamage': '战斗伤害为 0'}
     return '、'.join(m.get(a['a'], act_cn([a])) for a in acts)
 
@@ -554,7 +626,10 @@ MUST = {'Mystic Tomato', 'Sangan', 'Bottomless Trap Hole', 'Dimensional Prison',
         'Dark Hole', 'Pot of Greed', 'Graceful Charity', 'Negate Attack', 'Magic Cylinder', 'Torrential Tribute', 'Giant Rat', 'Axe of Despair',
         'Black Pendant', 'United We Stand', 'Hinotama', 'Ookazi', 'Ancient Fairy Dragon', 'Power Tool Dragon', 'Scrap Dragon', 'Gaia Knight, the Force of Earth',
         'Trishula, Dragon of the Ice Barrier', 'Gungnir, Dragon of the Ice Barrier', 'Blue-Eyes White Dragon', 'Dark Magician', 'Summoned Skull',
-        'Gemini Elf', 'Vorse Raider', 'Luster Dragon', 'Cyber Dragon', 'Marauding Captain', 'Command Knight', 'Breaker the Magical Warrior'}
+        'Gemini Elf', 'Vorse Raider', 'Luster Dragon', 'Cyber Dragon', 'Marauding Captain', 'Command Knight', 'Breaker the Magical Warrior',
+        # v5.2：连锁相关的经典卡
+        'Magic Jammer', 'Seven Tools of the Bandit', 'Solemn Judgment', 'Trap Jammer', 'Dark Bribe', 'Negate Attack', 'Kuriboh', 'Effect Veiler',
+        'Book of Moon', 'Raigeki Break', 'Dust Tornado', 'Jar of Greed', 'Sakuretsu Armor', 'Magic Drain', 'Spell Shield Type-8', 'Divine Wrath'}
 # 选卡：DL 优先，已实现程度优先，同调与调整保证数量
 def rank(c):
     s = 0
@@ -570,7 +645,7 @@ def rank(c):
 STABLE = set(json.load(open(os.path.join(ROOT, 'tools', 'pool_ids.json')))) if os.path.exists(os.path.join(ROOT, 'tools', 'pool_ids.json')) else set()
 pool.sort(key=rank)
 if STABLE and '--reselect' not in sys.argv:
-    pick = [c for c in pool if c['pid'] in STABLE]   # 卡池固定，避免存档里的卡号失效
+    pick = [c for c in pool if c['pid'] in STABLE or c.get('en') in MUST]   # 卡池固定（只增不减），避免存档里的卡号失效
 else:
     pick = pool[:N_TARGET]
 pick.sort(key=lambda c: ({'monster': 0, 'spell': 1, 'trap': 2}[c['kind']], c.get('mtype') == 'synchro', c.get('level', 0), c['pid']))

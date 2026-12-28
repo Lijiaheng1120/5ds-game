@@ -114,6 +114,7 @@
       if (!opts.length) return [];
       if (req.kind === 'yesno' || req.kind === 'fader') return [true];
       if (req.kind === 'discardN') return opts.slice(0, req.max).map((o) => o.value);
+      if (req.kind === 'chainResp') return AI.chainPick(d, p, req);
       if (req.kind === 'summonTrap') return d.atk(req.target) >= 1500 || req.target.def.mtype === 'synchro' ? [opts[0].value] : [];
       if (req.kind === 'equip') {
         const mine = opts.filter((o) => o.card && d.controllerOf(o.card) === p).sort((x, y) => d.atk(y.card) - d.atk(x.card));
@@ -168,6 +169,55 @@
         return [best[0].value];
       }
       return [opts[0].value];
+    },
+
+    // ---------- 连锁 / 响应窗口 ----------
+    linkThreat(d, p, lk) {
+      if (!lk || lk.p === p) return 0;
+      const HARM = { destroy: 1000, destroyAll: 1600, bounce: 800, banish: 1000, steal: 1200, negateMon: 600, faceDown: 500, weaken: 400, halve: 500,
+        burn: 500, flipPos: 300, negateLink: 1200, killAttacker: 1000, killAllAtk: 1600, killAllOpp: 1800 };
+      const GAIN = { ssFrom: 600, deckSS: 600, revive: 700, handSS: 500, search: 400, salvage: 300, draw: 400, selfSS: 500, pumpAll: 400, pump: 300 };
+      if (lk.acts && lk.acts.length) return lk.acts.reduce((s, a) => s + (a.a === 'draw' ? 450 * (a.n || 1) : (HARM[a.a] || GAIN[a.a] || 150)), 0);
+      const C = { fissure: 1000, monster_reborn: 800, mst: 900, mirror_force: 1800, sakuretsu: 1000, threatening_roar: 700, starlight_road: 1500,
+        rush_recklessly: 500, double_summon: 400, tuning: 300, into_the_void: 300, infernity_launcher: 500 };
+      return C[lk.card && lk.card.id] || (lk.kind === 'monster' ? 600 : 300);
+    },
+    respValue(d, p, op, ctx) {
+      const o = d.opp(p), ev = ctx.event;
+      if (op.type === 'negate') {
+        let v = AI.linkThreat(d, p, ctx.link) - 300;
+        if (op.f.cost && op.f.cost.lp) v -= op.f.cost.lp / 3;
+        if (op.f.cost && op.f.cost.halfLP) v -= d.P(p).lp / 4;
+        if (op.f.cost && (op.f.cost.discard || op.f.cost.discardSelf)) v -= 200;
+        return v;
+      }
+      if (op.type === 'handAtk') {
+        const a = ctx.attacker, atk = d.atk(a);
+        if (!ctx.target) return atk >= 1200 || atk >= d.P(p).lp ? atk : -1;
+        const tv = ctx.target.pos === 'atk' ? d.atk(ctx.target) : d.defv(ctx.target);
+        return atk > tv ? cardValue(d, ctx.target) / 2 + (ctx.target.pos === 'atk' ? atk - tv : 0) : -1;
+      }
+      const acts = op.f.acts, card = op.card;
+      if (!AI.actsGood(d, p, acts, card)) return -1;
+      let v = 0;
+      const oppHas = d.allMonsters(o).length > 0 || d.P(o).st.some(Boolean);
+      for (const a of acts) {
+        if (['destroy', 'bounce', 'banish', 'negateMon', 'faceDown', 'halve', 'weaken', 'steal', 'flipPos'].includes(a.a)) v += oppHas ? 700 : 0;
+        else if (a.a === 'destroyAll') v += 1200;
+        else if (['draw', 'search', 'salvage', 'heal', 'burn', 'millTop', 'mill'].includes(a.a)) v += ev === 'end' ? 400 : 0;
+        else if (['ssFrom', 'deckSS', 'revive', 'handSS', 'selfSS'].includes(a.a)) v += ev === 'end' || ev === 'battle' ? 500 : 0;
+        else if (a.a === 'pump' || a.a === 'pumpAll') v += ev === 'attack' && ctx.target && d.controllerOf(ctx.target) === p ? 500 : 0;
+        else v += ev === 'end' ? 150 : 0;
+      }
+      // 打攻击的窗口里，破坏攻击怪兽最划算；被连锁威胁时「用掉总比被炸掉好」
+      if (ev === 'attack' && v > 0) v += 300;
+      if (ev === 'chain' && ctx.link && ctx.link.p === o && AI.linkThreat(d, p, ctx.link) >= 800 && card.def.kind !== 'monster') v += 200;
+      return v - 100;
+    },
+    chainPick(d, p, req) {
+      let best = null, bv = 0;
+      req.opts.forEach((op, i) => { const v = AI.respValue(d, p, op, req.ctx); if (v > bv) { bv = v; best = i; } });
+      return best == null ? [] : [best];
     },
 
     // 通用卡：判断发动是否划算（避免炸自己的场）
