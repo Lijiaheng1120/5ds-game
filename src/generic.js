@@ -44,7 +44,7 @@
   };
   // 装备卡失去装备对象就送墓
   D.gCleanup = function () {
-    for (const pl of this.players) for (let i = 0; i < 3; i++) {
+    for (const pl of this.players) for (let i = 0; i < pl.st.length; i++) {
       const s = pl.st[i];
       if (s && s.equipTo && !this.zoneOf(s.equipTo)) { pl.st[i] = null; s.equipTo = null; this.resetCard(s); this.P(s.owner).gy.push(s); this.log(`🪦 ${s.def.name} 失去装备对象，送去墓地`); }
     }

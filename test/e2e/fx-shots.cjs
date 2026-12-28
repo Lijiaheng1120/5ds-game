@@ -29,7 +29,7 @@ const out = __dirname + '/shots';
     const sw = take('speed_warrior'); pl.hand.splice(pl.hand.indexOf(sw), 1); pl.gy.push(sw);
     take('junk_synchron'); take('tuning');
     pl.summonsLeft = 1; d.phase = 'main';
-    for (let k = 0; k < 3; k++) pl.monsters[k] = null;
+    for (let k = 0; k < pl.monsters.length; k++) pl.monsters[k] = null;
     window.__ygo.render();
   });
   await page.hover('.hand .card:has(.c-name:text-is("废品同调士"))');

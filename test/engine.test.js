@@ -5,6 +5,7 @@ const { DECKS, CARDS } = require('../src/cards.js');
 const { Duel, RULES } = require('../src/engine.js');
 const AI = require('../src/ai.js');
 AI.level = 'greedy';
+const emptyZones = () => Array(RULES.ZONES).fill(null);
 
 function newDuel(seed, first) {
   return new Duel({ decks: [DECKS.yusei, DECKS.jack], seed: seed || 1, first: first || 0, controllers: [AI, AI] });
@@ -30,13 +31,13 @@ async function started(seed, first) {
   return d;
 }
 
-test('速度决斗基础规则：4000 LP、起手 5 张、3 格区域、先攻不抽卡', async () => {
+test('速度决斗基础规则：4000 LP、起手 5 张、5 格区域、先攻不抽卡', async () => {
   const d = await started(3, 0);
   assert.equal(d.P(0).lp, 4000);
   assert.equal(d.P(0).hand.length, 5);
   assert.equal(d.P(1).hand.length, 5);
-  assert.equal(d.P(0).monsters.length, 3);
-  assert.equal(d.P(0).st.length, 3);
+  assert.equal(d.P(0).monsters.length, 5);
+  assert.equal(d.P(0).st.length, 5);
   assert.equal(d.turn, 1);
   assert.equal(d.phase, 'main');
   assert.equal(RULES.HAND_LIMIT, 6);
@@ -269,7 +270,7 @@ test('战斗消除者：直接攻击时特召并结束战斗阶段', async () =>
 
 test('盾牌战士：从墓地除外保护怪兽不被战斗破坏', async () => {
   const d = await started(33, 1);
-  d.turn = 2; d.P(0).st = [null, null, null];
+  d.turn = 2; d.P(0).st = emptyZones();
   const sw = give(d, 0, 'shield_warrior'); d.removeFrom(d.P(0).hand, sw); d.P(0).gy.push(sw);
   const sp = put(d, 0, 'speed_warrior');
   const ma = put(d, 1, 'mad_archfiend');
@@ -323,7 +324,7 @@ test('火焰共鸣者：同调怪兽攻击力 +300', async () => {
 
 test('五阳卫士：战斗破坏的怪兽抢到自己场上', async () => {
   const d = await started(39, 1);
-  d.turn = 2; d.P(0).hand = []; d.P(0).st = [null, null, null];
+  d.turn = 2; d.P(0).hand = []; d.P(0).st = emptyZones();
   const go = extra(d, 1, 'goyo');
   const mw = put(d, 0, 'max_warrior');
   await d.enterBattle();
@@ -344,7 +345,7 @@ test('废品弓箭手：除外对方怪兽，结束阶段回来', async () => {
 
 test('威吓的咆哮：无效攻击并结束战斗', async () => {
   const d = await started(41, 0);
-  d.turn = 2; d.P(1).st = [null, null, null];
+  d.turn = 2; d.P(1).st = emptyZones();
   setTrap(d, 1, 'threatening_roar'); d.P(1).hand = [];
   const a = put(d, 0, 'max_warrior'), b = put(d, 0, 'speed_warrior');
   await d.enterBattle();
@@ -385,12 +386,12 @@ async function kStarted(seed, first) { const d = kDuel(seed, first); await d.sta
 
 test('地缚神：不能被选为攻击对象，可以直接攻击，战斗破坏时烧血', async () => {
   const d = await kStarted(50, 0);
-  d.turn = 2; d.P(1).st = [null, null, null];
+  d.turn = 2; d.P(1).st = emptyZones();
   const apu = put(d, 1, 'ccapac_apu');
   const mw = put(d, 0, 'max_warrior');
   await d.enterBattle();
   assert.deepEqual(d.attackTargets(0, mw), ['direct'], '地缚神不能被攻击，可以直接攻击对手');
-  d.current = 1; d.phase = 'battle'; d.P(0).hand = []; d.P(0).st = [null, null, null];
+  d.current = 1; d.phase = 'battle'; d.P(0).hand = []; d.P(0).st = emptyZones();
   assert.ok(d.attackTargets(1, apu).includes('direct'));
   await d.attack(1, apu.uid, mw.uid);
   assert.equal(d.P(0).lp, 4000 - 1200 - 1800, '战斗伤害 1200 + 效果伤害 1800');
@@ -410,7 +411,7 @@ test('永火守护者：手牌为 0 时不被战斗和效果破坏', async () =>
   const d = await kStarted(52, 0);
   d.turn = 2;
   const g = put(d, 1, 'infernity_guardian');
-  d.P(1).hand = []; d.P(1).st = [null, null, null];
+  d.P(1).hand = []; d.P(1).st = emptyZones();
   const ma = put(d, 0, 'max_warrior');
   await d.enterBattle();
   await d.attack(0, ma.uid, g.uid);
@@ -424,7 +425,7 @@ test('永火守护者：手牌为 0 时不被战斗和效果破坏', async () =>
 
 test('永火矮人：手牌为 0 时己方怪兽贯通；永火毁灭者额外 1600', async () => {
   const d = await kStarted(53, 1);
-  d.turn = 2; d.P(0).st = [null, null, null]; d.P(0).hand = [];
+  d.turn = 2; d.P(0).st = emptyZones(); d.P(0).hand = [];
   put(d, 1, 'infernity_dwarf');
   const de = put(d, 1, 'infernity_destroyer');
   const sw = put(d, 0, 'shield_warrior', 'def');
@@ -470,7 +471,7 @@ test('永火发射器 + 永火复仇者：0 手牌复活 2 只；被战斗破坏
   assert.ok((await d.ignite(1, l.uid, 'fire')).ok);
   assert.equal(d.allMonsters(1).length, 2);
   const av = give(d, 1, 'infernity_avenger'); d.removeFrom(pl.hand, av); pl.gy.push(av);
-  d.current = 0; d.turn = 2; d.phase = 'battle'; d.P(0).hand = []; d.P(0).st = [null, null, null];
+  d.current = 0; d.turn = 2; d.phase = 'battle'; d.P(0).hand = []; d.P(0).st = emptyZones();
   const sd = d.P(0).extra.find((c) => c.id === 'stardust'); d.removeFrom(d.P(0).extra, sd); d.place(0, sd, 'atk', 'synchro');
   await d.attack(0, sd.uid, a2.uid);
   assert.ok(pl.monsters.includes(av), '复仇者复活');
@@ -537,7 +538,7 @@ test('通用陷阱：落穴在对方召唤时破坏；奈落只对攻击力 1500
 
 test('通用怪兽：杀手番茄被战斗破坏后从卡组特召暗属性；装备魔法恶魔之斧 +1000', async () => {
   const d = poolDuel(63); await d.start();
-  d.turn = 2; d.current = 1; d.P(0).st = [null, null, null]; d.P(0).hand = [];
+  d.turn = 2; d.current = 1; d.P(0).st = emptyZones(); d.P(0).hand = [];
   const tom = onField(d, 0, byEn('Mystic Tomato'));
   inject(d, 0, 'dark_resonator', 'deck');
   const att = onField(d, 1, 'big_piece_golem');
@@ -689,7 +690,7 @@ test('三层连锁：对方用神之宣告无效我的反击陷阱，后发动�
 
 test('对方回合发动：栗子球让战斗伤害变 0；效果遮蒙者无效对方怪兽效果', async () => {
   const d = poolDuel(82); await d.start();
-  d.turn = 2; d.P(1).st = [null, null, null]; d.P(1).hand = [];
+  d.turn = 2; d.P(1).st = emptyZones(); d.P(1).hand = [];
   inject(d, 1, byEn('Kuriboh'), 'hand');
   const a = onField(d, 0, 'big_piece_golem');
   await d.enterBattle();
@@ -730,4 +731,27 @@ test('完整连锁顺序：对方放弃后发动者还能自己连锁，结算�
   assert.ok(d.logs.some((m) => m.includes('组连锁结束，从连锁 2 开始结算')));
   assert.ok(/1 张/.test(order[0]) && /2 张/.test(order[1]), '连锁 2（贪欲之瓶）先结算：' + order.join(' / '));
   assert.ok(d.P(0).gy.includes(jar) && d.P(0).gy.includes(pot));
+});
+
+
+test('五格场地：可以放满 5 只怪兽和 5 张魔陷，第 6 张会被拒绝', async () => {
+  const d = await started(90, 0);
+  d.P(0).monsters = emptyZones();
+  d.P(0).st = emptyZones();
+  const monsters = ['junk_synchron', 'speed_warrior', 'quillbolt', 'max_warrior', 'debris_dragon'];
+  for (const id of monsters) put(d, 0, id);
+  assert.equal(d.allMonsters(0).length, 5);
+  assert.equal(d.freeZone(0), -1);
+  const sixth = give(d, 0, 'sonic_chick');
+  assert.equal(d.place(0, sixth, 'atk', 'special'), false);
+
+  const sts = ['tuning', 'double_summon', 'monster_reborn', 'scrap_iron', 'defense_draw'];
+  for (const id of sts) {
+    const c = give(d, 0, id);
+    assert.ok((await d.setSpellTrap(0, c.uid)).ok, id);
+  }
+  assert.equal(d.P(0).st.filter(Boolean).length, 5);
+  assert.equal(d.freeZone(0, 'st'), -1);
+  const extra = give(d, 0, 'sakuretsu');
+  assert.equal((await d.setSpellTrap(0, extra.uid)).ok, false);
 });

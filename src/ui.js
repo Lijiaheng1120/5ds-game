@@ -59,10 +59,10 @@
   const PRESET = { yusei: '🌟', jack: '🔥', kiryu: '💀', crow: '🪶', aki: '🌹', trudge: '🚓' };
   const loadDecks = () => { try { return JSON.parse(localStorage.getItem('ygo-decks') || '[]'); } catch (e) { return []; } };
   const saveDecks = (ds) => localStorage.setItem('ygo-decks', JSON.stringify(ds));
-  // 600 局困难 AI 验证：516 胜（86.0%）。混用杰克 / 游星与经典强卡，不限定角色。
+  // 五格场地 600 局困难 AI 验证：508 胜（84.7%）。混用杰克 / 游星与经典强卡，不限定角色。
   const META_DECK = {
     id: 'builtin-resonance-control-v1', builtin: true, name: '共鸣控制同调', skill: 'kings_presence', ace: 'red_dragon',
-    note: '困难 AI 600 局：86.0%（对六位角色均 ≥78%）',
+    note: '五格场地困难 AI 600 局：84.7%（对六位角色均 ≥78%）',
     main: [
       'red_resonator', 'red_resonator', 'red_resonator',
       'mad_archfiend', 'mad_archfiend', 'mad_archfiend',
@@ -109,7 +109,7 @@
     const done = Progress.STORY.filter((c) => Progress.get().story[c.id]).length;
     root.innerHTML = `<div class="start">${topBar('')}
       <h1>游戏王 5D's 速度决斗</h1>
-      <div style="color:var(--dim)">Duel Links 规则 · 同调召唤 · ${Object.keys(CARDS).length} 种卡 · 人机对战</div>
+      <div style="color:var(--dim)">Duel Links 基础规则 · 自定义五格场地 · 同调召唤 · ${Object.keys(CARDS).length} 种卡 · 人机对战</div>
       <div class="menu-grid">
         <div class="mcard" id="mStory"><div class="mi">📜</div><h2>剧情模式</h2><p>跟着 5D's 的故事挑战牛尾、克罗、十六夜秋、杰克、鬼柳</p><p class="mp">进度 ${done} / ${Progress.STORY.length}</p></div>
         <div class="mcard" id="mFree"><div class="mi">⚔️</div><h2>自由对战</h2><p>选任意卡组，对战 ${PK().length} 位对手</p></div>
@@ -258,7 +258,7 @@
   }
 
   function rulesHTML() {
-    return `<b>速度决斗规则</b>（Duel Links）：LP ${RULES.LP}；起手 ${RULES.HAND} 张（Duel Links 原版 4 张，这里按你的要求改成 5 张）；主卡组 20–30 张，额外卡组最多 ${RULES.EXTRA_MAX} 张，同名卡最多 3 张；怪兽区 / 魔陷区各 3 格；没有主要阶段 2；先攻第一回合不抽卡、不能攻击；每回合 1 次通常召唤（5–6 星解放 1 只，7 星以上解放 2 只）；回合结束手牌上限 ${RULES.HAND_LIMIT}。<br>
+    return `<b>速度决斗规则</b>（以 Duel Links 为基础，本作自定义五格场地）：LP ${RULES.LP}；起手 ${RULES.HAND} 张（Duel Links 原版 4 张，这里按你的要求改成 5 张）；主卡组 20–30 张，额外卡组最多 ${RULES.EXTRA_MAX} 张，同名卡最多 3 张；怪兽区 / 魔陷区各 ${RULES.ZONES} 格；没有主要阶段 2；先攻第一回合不抽卡、不能攻击；每回合 1 次通常召唤（5–6 星解放 1 只，7 星以上解放 2 只）；回合结束手牌上限 ${RULES.HAND_LIMIT}。<br>
       <b>同调召唤</b>：场上表侧的 <b>1 只调整</b> + <b>1 只以上非调整</b>，等级合计等于同调怪兽等级 → 素材送墓，从额外卡组特殊召唤。特殊召唤不占通常召唤次数，所以「召唤调整 → 效果拉怪 → 同调」是基本连招。<br>
       <b>永火</b>：很多效果要求「自己手牌为 0 张」。<b>地缚神</b>：不能被选为攻击对象，可以直接攻击，场上只能有 1 只。<br>
       <b>操作</b>：鼠标移到卡上看右侧大图和完整效果；点手牌 / 场上卡弹出操作菜单；「同调召唤」按钮发光时可以同调；攻击时点红框目标。`;

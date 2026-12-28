@@ -4,7 +4,7 @@
   const { CARDS, SKILLS } = Cards;
 
   // 起手按用户要求改为 5 张（Duel Links 原版为 4 张）；额外卡组按 Speed Duel 规则最多 6 张
-  const RULES = { LP: 4000, HAND: 5, ZONES: 3, HAND_LIMIT: 6, EXTRA_MAX: 6 };
+  const RULES = { LP: 4000, HAND: 5, ZONES: 5, HAND_LIMIT: 6, EXTRA_MAX: 6 };
 
   function rng(seed) {
     let a = seed >>> 0;
@@ -50,7 +50,7 @@
         return {
           idx: i, name: d.name, lp: (opts.lp && opts.lp[i]) || RULES.LP, skill: d.skill, skillUsed: false,
           deck: d.main.map((id) => inst(id, i)), extra: d.extra.map((id) => { const c = inst(id, i); c.faceUp = true; return c; }),
-          hand: [], gy: [], banished: [], monsters: [null, null, null], st: [null, null, null],
+          hand: [], gy: [], banished: [], monsters: Array(RULES.ZONES).fill(null), st: Array(RULES.ZONES).fill(null),
           summonsLeft: 1, spellUsed: false, noTribute: false,
         };
       });

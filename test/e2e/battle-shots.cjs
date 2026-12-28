@@ -11,7 +11,7 @@ const out = __dirname + '/shots';
   await page.evaluate(() => {
     const d = window.__ygo.duel, me = d.P(0), op = d.P(1);
     const grab = (pl, id) => { for (const a of ['deck', 'hand', 'extra', 'gy']) { const i = pl[a].findIndex((c) => c.id === id); if (i >= 0) return pl[a].splice(i, 1)[0]; } };
-    for (const pl of [me, op]) { for (let k = 0; k < 3; k++) { if (pl.monsters[k]) pl.gy.push(pl.monsters[k]); pl.monsters[k] = null; pl.st[k] = null; } }
+    for (const pl of [me, op]) { for (let k = 0; k < pl.monsters.length; k++) { if (pl.monsters[k]) pl.gy.push(pl.monsters[k]); pl.monsters[k] = null; pl.st[k] = null; } }
     d.turn = 3; d.current = 0; d.phase = 'main';
     const rd = grab(me, 'red_dragon'); d.place(0, rd, 'atk', 'synchro'); rd.summonTurn = 1;
     const ma = grab(me, 'mad_archfiend'); d.place(0, ma, 'atk', 'normal'); ma.summonTurn = 1;
