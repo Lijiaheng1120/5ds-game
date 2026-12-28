@@ -714,3 +714,20 @@ test('对方结束阶段可以发动盖放的陷阱（贪欲之瓶抽卡）', as
   await d.endTurn();
   assert.ok(d.P(1).hand.length >= h + 2, '结束阶段发动抽 1，再加正常抽卡');
 });
+
+test('完整连锁顺序：对方放弃后发动者还能自己连锁，结算从后往前', async () => {
+  const d = poolDuel(85); await d.start();
+  const jar = setST(d, 0, byEn('Jar of Greed'));
+  const p0 = { choose: async (dd, q, req) => (req.kind === 'chainResp' ? [0] : AI.choose(dd, q, req)) };
+  const p1 = { choose: async (dd, q, req) => (req.kind === 'chainResp' ? [] : AI.choose(dd, q, req)) };
+  d.controllers = [p0, p1];
+  const order = [];
+  d.onLog = (m) => { if (/抽 \d 张卡/.test(m)) order.push(m); };
+  const pot = inject(d, 0, byEn('Pot of Greed'), 'hand');
+  const h = d.P(0).hand.length;
+  await d.activateSpell(0, pot.uid);
+  assert.equal(d.P(0).hand.length, h - 1 + 1 + 2, '贪欲之瓶 1 张 + 强欲之壶 2 张');
+  assert.ok(d.logs.some((m) => m.includes('组连锁结束，从连锁 2 开始结算')));
+  assert.ok(/1 张/.test(order[0]) && /2 张/.test(order[1]), '连锁 2（贪欲之瓶）先结算：' + order.join(' / '));
+  assert.ok(d.P(0).gy.includes(jar) && d.P(0).gy.includes(pot));
+});

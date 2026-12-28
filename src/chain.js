@@ -1,33 +1,47 @@
 (function (root) {
   'use strict';
   // 连锁与响应窗口。
-  // 每次发动（魔法 / 陷阱 / 怪兽效果）都通过 chainRun 入连锁：先给对手一次响应机会，
-  // 对手的响应本身也是 chainRun，于是形成「后发动的先结算」的连锁。最多 6 层。
+  // 每次发动（魔法 / 陷阱 / 怪兽效果）都通过 chainRun 入连锁。最多 6 层。
   // 另外在这些时点给非回合玩家开放窗口：战斗阶段开始、攻击宣言、结束阶段、对方召唤。
   const E = (typeof module !== 'undefined' && module.exports) ? require('./engine.js') : root.YGOEngine;
   const D = E.Duel.prototype;
   const fxOf = (c) => (c && c.def.fx) || [];
   const MAX_CHAIN = 6;
 
+  // 标准连锁：组连锁阶段双方轮流获得优先权（发动者的对手先），可以继续往上叠；
+  // 连续两次放弃后组连锁结束，从最后一层往前依次结算（LIFO）。
   D.chainRun = async function (link) {
-    this.chain = this.chain || [];
     link.negated = false;
-    this.chain.push(link);
-    const n = this.chain.length;
-    if (n >= 2) {
+    if (this.chainBuild) {                         // 正在组连锁：只入栈，稍后统一结算
+      this.chainBuild.push(link);
+      const n = this.chainBuild.length;
       this.log(`⛓ 连锁 ${n}：${this.P(link.p).name}「${link.name}」`);
       if (!this.sim) await this.fx({ type: 'phase', name: `连锁 ${n}` });
+      return;
     }
+    const stack = [link];
+    this.chainBuild = stack; this.chain = stack;
     try {
-      if (n < MAX_CHAIN && !this.over()) await this.gWindow(this.opp(link.p), { event: 'chain', link });
-      if (this.over()) return;
-      if (link.negated) {
-        this.log(`🚫「${link.name}」的发动被无效`);
-        if (link.card && link.negDestroy && this.zoneOf(link.card)) await this.kill(link.card, '被无效并破坏');
-      } else await link.resolve();
-    } finally {
-      this.chain.splice(this.chain.indexOf(link), 1);
+      let q = this.opp(link.p), passes = 0;
+      while (passes < 2 && stack.length < MAX_CHAIN && !this.over()) {
+        const top = stack[stack.length - 1], before = stack.length;
+        await this.gWindow(q, { event: 'chain', link: top });
+        if (stack.length > before) { passes = 0; q = this.opp(stack[stack.length - 1].p); }
+        else { passes++; q = this.opp(q); }
+      }
+    } finally { this.chainBuild = null; }
+    if (stack.length > 1) this.log(`⛓ 组连锁结束，从连锁 ${stack.length} 开始结算`);
+    while (stack.length) {
+      const lk = stack.pop();
+      if (!this.over()) {
+        if (lk.negated) {
+          this.log(`🚫「${lk.name}」的发动被无效`);
+          if (lk.card && lk.negDestroy && this.zoneOf(lk.card)) await this.kill(lk.card, '被无效并破坏');
+        } else await lk.resolve();
+      }
+      if (lk.after) await lk.after();
     }
+    this.chain = [];
   };
 
   // ---------- 可以响应的选项 ----------
@@ -133,8 +147,8 @@
       if (o.zone === 'field') c.used['n' + o.i] = true;
       await this.gPayCost(q, f.cost, c);
       await this.chainRun({ p: q, card: c, kind: o.zone === 'set' ? 'trap' : 'monster', name: c.def.name, acts: [{ a: 'negateLink' }],
-        resolve: async () => { ctx.link.negated = true; ctx.link.negDestroy = f.destroy; await this.effectFx(c, `无效「${ctx.link.name}」的发动${f.destroy ? '并破坏' : ''}！`); } });
-      if (o.zone === 'set' && this.zoneOf(c)) this.toGY(c);
+        resolve: async () => { ctx.link.negated = true; ctx.link.negDestroy = f.destroy; await this.effectFx(c, `无效「${ctx.link.name}」的发动${f.destroy ? '并破坏' : ''}！`); },
+        after: () => { if (o.zone === 'set' && this.zoneOf(c)) this.toGY(c); } });
       this.changed();
       return;
     }
@@ -149,8 +163,8 @@
       this.changed();
       await this.fx({ type: 'activate', card: c, p: q });
       await this.gPayCost(q, f.cost, c);
-      await this.chainRun({ p: q, card: c, kind: isTrap ? 'trap' : 'spell', name: c.def.name, acts: f.acts, resolve: () => this.gDoActs(q, f.acts, c, ctx) });
-      if (this.zoneOf(c) && !c.def.continuous) this.toGY(c);
+      await this.chainRun({ p: q, card: c, kind: isTrap ? 'trap' : 'spell', name: c.def.name, acts: f.acts, resolve: () => this.gDoActs(q, f.acts, c, ctx),
+        after: () => { if (this.zoneOf(c) && !c.def.continuous) this.toGY(c); } });
       this.changed();
       return;
     }

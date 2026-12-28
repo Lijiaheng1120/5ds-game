@@ -69,7 +69,7 @@
       d.tempBanish = this.tempBanish.map((r) => ({ card: cc(r.card) }));
       d.tempSteal = (this.tempSteal || []).map((r) => ({ card: cc(r.card), from: r.from }));
       d.gOnce = Object.assign({}, this.gOnce || {});
-      d.chain = [];
+      d.chain = []; d.chainBuild = null;
       d.laterFx = null; d.stats = null; d.ssOnce = Object.assign({}, this.ssOnce || {}); d.logs = []; d.onLog = function () {}; d.onChange = function () {}; d.onFx = null; d.sim = true;
       d.rand = rng(seed || 12345);
       return d;
@@ -780,8 +780,8 @@
       this.changed();
       await this.fx({ type: 'activate', card: c, p });
       const pf = (c.def.fx || []).find((x) => x.t === 'act');
-      await this.chainRun({ p, card: c, kind: 'spell', name: c.def.name, acts: pf ? pf.acts : null, custom: !c.def.pool, resolve: () => this.resolveSpell(p, c) });
-      if (this.zoneOf(c) && !c.def.continuous) this.toGY(c);
+      await this.chainRun({ p, card: c, kind: 'spell', name: c.def.name, acts: pf ? pf.acts : null, custom: !c.def.pool, resolve: () => this.resolveSpell(p, c),
+        after: () => { if (this.zoneOf(c) && !c.def.continuous) this.toGY(c); } });
       this.changed();
       return { ok: true };
     }
@@ -1004,8 +1004,8 @@
       this.changed();
       await this.fx({ type: 'activate', card: trap, p: o });
       const tf = (trap.def.fx || []).find((x) => x.t === 'onAttack');
-      await this.chainRun({ p: o, card: trap, kind: 'trap', name: trap.def.name, acts: tf ? tf.acts : null, custom: !trap.def.pool, resolve: () => this.attackTrapResolve(p, a, trap, res) });
-      if (this.zoneOf(trap) && !(trap.id === 'scrap_iron' && !trap.faceUp)) this.toGY(trap);
+      await this.chainRun({ p: o, card: trap, kind: 'trap', name: trap.def.name, acts: tf ? tf.acts : null, custom: !trap.def.pool, resolve: () => this.attackTrapResolve(p, a, trap, res),
+        after: () => { if (this.zoneOf(trap) && !(trap.id === 'scrap_iron' && !trap.faceUp)) this.toGY(trap); } });
       return res;
     }
 

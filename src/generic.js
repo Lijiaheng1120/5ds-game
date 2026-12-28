@@ -111,8 +111,7 @@
       if (!this.zoneOf(c)) return;
       if (f.bounce) await this.gBounce(c);
       else if (!(await this.destroyNegated(o, trap.def.name, trap, 1))) await this.kill(c, `被「${trap.def.name}」破坏`);
-    } });
-    if (this.zoneOf(trap)) this.toGY(trap);
+    }, after: () => { if (this.zoneOf(trap)) this.toGY(trap); } });
   };
 
   // ---------- 诱发效果 ----------
@@ -201,8 +200,8 @@
       this.changed();
       await this.fx({ type: 'activate', card: c, p });
       await this.gPayCost(p, f.cost, c);
-      await this.chainRun({ p, card: c, kind: 'trap', name: c.def.name, acts: f.acts, resolve: () => this.gDoActs(p, f.acts, c) });
-      if (this.zoneOf(c) && !c.def.continuous) this.toGY(c);
+      await this.chainRun({ p, card: c, kind: 'trap', name: c.def.name, acts: f.acts, resolve: () => this.gDoActs(p, f.acts, c),
+        after: () => { if (this.zoneOf(c) && !c.def.continuous) this.toGY(c); } });
       this.changed();
       return { ok: true };
     }
