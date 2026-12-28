@@ -510,7 +510,7 @@ def parse_spelltrap(d, desc):
     if mact: first_sent = mact.group(1) + ': ' + first[mact.end():].split('. ')[0]
     if re.search(r'^(If|While|When|At|During|Once|Activate only|You can only activate|This card can only be activated|You must|Activate this card only)', first_sent) and not re.search(r"^When (an|your) opponent's monster declares|^When your opponent [^:]*Summons|^When (a|an|1) monsters?(\(s\))? (is|are|would be) [^:]*Summoned|^When (a|an) (Spell|Trap|monster)|^When this card is activated", first_sent):
         if not (':' in first_sent and cond_from(first_sent.split(':')[0]) is not None): return [], []
-    if re.search(r'^(Discard|Tribute|Pay|Send|Banish|Reveal|Shuffle|Return)', first_sent) and ';' not in first_sent: return [], []
+    if re.search(r'^(Discard|Tribute|Pay|Send|Banish|Reveal|Shuffle|Return|Select|Choose|Declare)', first_sent) and ';' not in first_sent: return [], []
     if re.search(r'^(Discard|Tribute|Pay|Send|Banish|Reveal|Shuffle|Return)', first_sent) and parse_cost(first_sent) == 'unknown': return [], []
     # 陷阱触发
     if is_trap:
@@ -523,7 +523,8 @@ def parse_spelltrap(d, desc):
             ng['hand'] = False
             fx.append(ng); notes.append('无效' + '/'.join(NEG_CN[k] for k in ng['kinds']) + '的发动' + ('并破坏' if ng['destroy'] else ''))
             return fx, notes
-        if re.search(r'while (they|your opponent) controls?|and (you|your opponent) controls?|or more Attack Position', first_sent): return [], []
+        if re.search(r'\bwhile\b|you have|and (you|your opponent) controls?|or more Attack Position', first_sent.split(':')[0]): return [], []
+        if re.search(r'[Tt]arget 1 card', first_sent): return [], []
         if re.search(r'(When|when) (an opponent\'s|your opponent\'s|a|an) monster declares an attack|when your opponent declares an attack|when an opponent\'s monster declares a direct attack', desc):
             body1 = first_sent.split(':', 1)[-1]
             if re.search(r'You take damage|you take damage', body1): return [], []
