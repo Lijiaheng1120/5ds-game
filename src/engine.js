@@ -4,7 +4,7 @@
   const { CARDS, SKILLS } = Cards;
 
   // 起手按用户要求改为 5 张（Duel Links 原版为 4 张）；额外卡组按 Speed Duel 规则最多 6 张
-  const RULES = { LP: 4000, HAND: 5, ZONES: 5, HAND_LIMIT: 6, EXTRA_MAX: 6 };
+  const RULES = { LP: 8000, HAND: 5, ZONES: 5, HAND_LIMIT: 6, EXTRA_MAX: 6 };
 
   function rng(seed) {
     let a = seed >>> 0;
@@ -855,6 +855,10 @@
       if (pl.skillUsed || this.current !== p || this.phase !== 'main') return false;
       if (pl.skill === 'gather_stars') return pl.deck.some((x) => x.def.tuner);
       if (pl.skill === 'black_wind') return pl.deck.some((x) => x.def.kind === 'monster' && /Blackwing/.test(x.def.en || ''));
+      if (pl.skill === 'delta_accel') return pl.deck.some((x) => x.def.tuner && /T.G./.test(x.def.en || ''));
+      if (pl.skill === 'fleur_legacy') return pl.deck.some((x) => x.def.en === 'Fleur Synchron');
+      if (pl.skill === 'sun_moon') return pl.deck.some((x) => ['Supay', 'Fire Ant Ascator'].includes(x.def.en));
+      if (pl.skill === 'meklord_despair') return pl.deck.some((x) => /Meklord/.test(x.def.en || ''));
       if (pl.skill === 'rose_bloom') return pl.deck.some((x) => x.def.kind === 'monster' && x.def.race === '植物');
       if (pl.skill === 'security') return pl.deck.some((x) => x.def.kind === 'trap');
       if (pl.skill === 'infernity_soul') return pl.hand.length >= 1 && pl.hand.length <= 3 && this.freeZone(p) >= 0
@@ -876,6 +880,17 @@
         const t = cands.find((x) => x.uid === v) || cands[0];
         this.removeFrom(pl.deck, t); pl.hand.push(t); this.shuffle(pl.deck);
         this.log(`🔍 ${t.def.name} 加入手牌`);
+      } else if (['delta_accel', 'fleur_legacy', 'sun_moon', 'meklord_despair'].includes(pl.skill)) {
+        const test = pl.skill === 'delta_accel' ? (x) => x.def.tuner && /T.G./.test(x.def.en || '')
+          : pl.skill === 'fleur_legacy' ? (x) => x.def.en === 'Fleur Synchron'
+          : pl.skill === 'sun_moon' ? (x) => ['Supay', 'Fire Ant Ascator'].includes(x.def.en)
+          : (x) => /Meklord/.test(x.def.en || '');
+        const seen = new Set();
+        const cands = pl.deck.filter((x) => test(x) && !seen.has(x.id) && seen.add(x.id));
+        const v = await this.ask1(p, `${SKILLS[pl.skill].name}：选择加入手牌的怪兽`, cands.map((x) => ({ label: x.def.name, value: x.uid, card: x })), false, { kind: 'search' });
+        const t = cands.find((x) => x.uid === v) || cands[0];
+        this.removeFrom(pl.deck, t); pl.hand.push(t); this.shuffle(pl.deck); this.log(`🔍 ${t.def.name} 加入手牌`);
+        if (pl.skill === 'fleur_legacy' || pl.skill === 'sun_moon') { pl.lp += 500; this.log(`💚 ${pl.name} 回复 500 LP`); }
       } else if (pl.skill === 'black_wind' || pl.skill === 'rose_bloom' || pl.skill === 'security') {
         const test = pl.skill === 'black_wind' ? (x) => x.def.kind === 'monster' && /Blackwing/.test(x.def.en || '')
           : pl.skill === 'rose_bloom' ? (x) => x.def.kind === 'monster' && x.def.race === '植物' : (x) => x.def.kind === 'trap';

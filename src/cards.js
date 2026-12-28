@@ -263,6 +263,38 @@
       R('Trap Hole', 2), R('Negate Attack', 1), R('Torrential Tribute', 1)),
     extra: ['goyo'].concat(R('Goyo Chaser', 1), R('Goyo Predator', 1), R('Gaia Knight, the Force of Earth', 1), R('Scrap Dragon', 1), R('Power Tool Dragon', 1)),
   }));
+  // ---------- 后期精英对手：主题核心 + 强力泛用卡（五格场地） ----------
+  const power8 = () => [].concat(R('Pot of Greed', 3), R('Raigeki', 2), ['monster_reborn', 'mirror_force'], R('Solemn Judgment', 1));
+  add('antinomy', () => ({
+    name: '安提诺米', ace: EN['T.G. Power Gladiator'], skill: 'delta_accel', lp: 9000, elite: true,
+    note: '精英对手 · 科技属高速同调 · LP 9000',
+    main: [].concat(R('T.G. Striker', 3), R('T.G. Warwolf', 3), R('T.G. Catapult Dragon', 2), R('T.G. Jet Falcon', 2), R('T.G. Rush Rhino', 2), power8()),
+    extra: [EN['T.G. Power Gladiator'], 'catastor', 'goyo', 'nitro_warrior', 'stardust', 'mist_wurm'],
+  }));
+  add('sherry', () => ({
+    name: '雪莉·卢布朗', ace: EN['Baronne de Fleur'], skill: 'fleur_legacy', lp: 9000, elite: true,
+    note: '精英对手 · 花骑士同调 · LP 9000',
+    main: [].concat(R('Fleur Synchron', 3), R('Gemini Elf', 3), R('Luster Dragon', 3), R('Cyber Dragon', 2), R('Witch of the Black Rose', 1), power8()),
+    extra: ['goyo', EN['Splendid Rose'], EN['Black Rose Dragon'], 'stardust', 'thought_ruler', EN['Baronne de Fleur']],
+  }));
+  add('godwin', () => ({
+    name: '雷克斯·哥德温', ace: EN['Sun Dragon Inti'], skill: 'sun_moon', lp: 10000, elite: true,
+    note: '精英对手 · 太阳龙 / 月影龙 · LP 10000',
+    main: [].concat(R('Supay', 3), R('Fire Ant Ascator', 3), R('Oracle of the Sun', 3), R('Gemini Elf', 3), power8()),
+    extra: [EN['Moon Dragon Quilla'], 'goyo', EN['Black Rose Dragon'], EN['Sun Dragon Inti'], 'stardust', 'red_dragon'],
+  }));
+  add('aporia', () => ({
+    name: '阿波利亚', ace: EN['Meklord Army of Wisel'], skill: 'meklord_despair', lp: 12000, elite: true,
+    note: '终极对手 · 机皇控制 · LP 12000',
+    main: [].concat(R('Meklord Army of Wisel', 3), R('Meklord Army of Granel', 3), R('Meklord Army of Skiel', 3), rep('red_resonator', 3), power8()),
+    extra: ['catastor', 'goyo', 'exploder', 'thought_ruler', 'red_dragon', 'mist_wurm'],
+  }));
+  Object.assign(SKILLS, {
+    delta_accel: { name: '三角加速', text: '每局 1 次：从卡组把 1 只「T.G.」调整加入手牌。' },
+    fleur_legacy: { name: '花骑士的传承', text: '每局 1 次：从卡组把「花之同步士」加入手牌，回复 500 LP。' },
+    sun_moon: { name: '太阳与月的祭坛', text: '每局 1 次：从卡组把「苏帕伊」或「赤蚁 阿斯卡托尔」加入手牌，回复 500 LP。' },
+    meklord_despair: { name: '绝望的机皇帝', text: '每局 1 次：从卡组把 1 只「机皇」怪兽加入手牌。' },
+  });
   Object.assign(SKILLS, {
     black_wind: { name: '黑旋风之翼', text: '每局 1 次（主要阶段）：从卡组把 1 只「黑羽」怪兽加入手牌，然后可以从手牌特殊召唤 1 只「黑羽」怪兽。' },
     rose_bloom: { name: '黑蔷薇的觉醒', text: '每局 1 次（主要阶段）：从卡组把 1 只植物族怪兽加入手牌，自己回复 500 LP。' },

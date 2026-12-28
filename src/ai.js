@@ -266,7 +266,7 @@
           const kingsUseful = pl.skill === 'kings_presence' && d.allMonsters(p).length === 0
             && hand.some((c) => c.def.kind === 'monster' && d.level(c) >= 5 && c.def.atk >= ob0);
           const voidUseful = pl.skill === 'infernity_soul' && pl.hand.length <= 3 && pl.gy.some((x) => x.def.archetype === 'infernity' && x.def.kind === 'monster');
-          if ((pl.skill === 'gather_stars' && !hasTuner) || kingsUseful || voidUseful || ['black_wind', 'rose_bloom', 'security'].includes(pl.skill)) { await AI.step(d, () => d.useSkill(p)); continue; }
+          if ((pl.skill === 'gather_stars' && !hasTuner) || kingsUseful || voidUseful || ['black_wind', 'rose_bloom', 'security', 'delta_accel', 'fleur_legacy', 'sun_moon', 'meklord_despair'].includes(pl.skill)) { await AI.step(d, () => d.useSkill(p)); continue; }
         }
         for (const c of hand) {
           if (c.def.kind !== 'spell' || !d.canActivateSpell(p, c)) continue;

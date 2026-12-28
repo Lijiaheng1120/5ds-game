@@ -31,9 +31,9 @@ async function started(seed, first) {
   return d;
 }
 
-test('速度决斗基础规则：4000 LP、起手 5 张、5 格区域、先攻不抽卡', async () => {
+test('速度决斗基础规则：8000 LP、起手 5 张、5 格区域、先攻不抽卡', async () => {
   const d = await started(3, 0);
-  assert.equal(d.P(0).lp, 4000);
+  assert.equal(d.P(0).lp, RULES.LP);
   assert.equal(d.P(0).hand.length, 5);
   assert.equal(d.P(1).hand.length, 5);
   assert.equal(d.P(0).monsters.length, 5);
@@ -140,7 +140,7 @@ test('战斗伤害：攻击表示差值、守备表示不伤血、贯通', async
   const sw = put(d, 0, 'speed_warrior', 'def'); // 守 400
   await d.enterBattle();
   await d.attack(1, ma.uid, sw.uid);
-  assert.equal(d.P(0).lp, 4000 - (1800 - 400));
+  assert.equal(d.P(0).lp, RULES.LP - (1800 - 400));
   assert.ok(d.P(0).gy.includes(sw));
 });
 
@@ -152,7 +152,7 @@ test('黑暗共鸣者每回合 1 次不被战斗破坏', async () => {
   await d.enterBattle();
   await d.attack(0, mw.uid, dr.uid);
   assert.ok(d.P(1).monsters.includes(dr));
-  assert.equal(d.P(1).lp, 4000 - 500);
+  assert.equal(d.P(1).lp, RULES.LP - 500);
 });
 
 test('星尘龙无效炸裂装甲并在结束阶段回来', async () => {
@@ -223,7 +223,7 @@ test('动画钩子：同调、召唤、破坏、伤害事件按顺序触发，�
   await d.attack(0, sd.uid, t.uid);
   for (const k of ['synchro', 'synchroLand', 'phase', 'declare', 'clash', 'destroy', 'damage']) assert.ok(evs.includes(k), k);
   assert.ok(evs.indexOf('synchro') < evs.indexOf('synchroLand'));
-  assert.equal(d.P(1).lp, 4000 - 700);
+  assert.equal(d.P(1).lp, RULES.LP - 700);
 });
 
 // ---------- 新卡效果 ----------
@@ -263,7 +263,7 @@ test('战斗消除者：直接攻击时特召并结束战斗阶段', async () =>
   const a = put(d, 0, 'max_warrior'), b = put(d, 0, 'speed_warrior');
   await d.enterBattle();
   await d.attack(0, a.uid, 'direct');
-  assert.equal(d.P(1).lp, 4000);
+  assert.equal(d.P(1).lp, RULES.LP);
   assert.ok(d.P(1).monsters.some((c) => c && c.id === 'battle_fader'));
   assert.equal(d.canAttack(0, b), false, '战斗阶段已结束');
 });
@@ -278,7 +278,7 @@ test('盾牌战士：从墓地除外保护怪兽不被战斗破坏', async () =>
   await d.attack(1, ma.uid, sp.uid);
   assert.ok(d.P(0).monsters.includes(sp));
   assert.ok(d.P(0).banished.includes(sw));
-  assert.equal(d.P(0).lp, 4000 - 900);
+  assert.equal(d.P(0).lp, RULES.LP - 900);
 });
 
 test('雾之壁蛇：至少 2 只非调整，同调时对方 3 张卡回手', async () => {
@@ -330,7 +330,7 @@ test('五阳卫士：战斗破坏的怪兽抢到自己场上', async () => {
   await d.enterBattle();
   await d.attack(1, go.uid, mw.uid);
   assert.ok(d.P(1).monsters.includes(mw));
-  assert.equal(d.P(0).lp, 4000 - 1000);
+  assert.equal(d.P(0).lp, RULES.LP - 1000);
 });
 
 test('废品弓箭手：除外对方怪兽，结束阶段回来', async () => {
@@ -350,7 +350,7 @@ test('威吓的咆哮：无效攻击并结束战斗', async () => {
   const a = put(d, 0, 'max_warrior'), b = put(d, 0, 'speed_warrior');
   await d.enterBattle();
   await d.attack(0, a.uid, 'direct');
-  assert.equal(d.P(1).lp, 4000);
+  assert.equal(d.P(1).lp, RULES.LP);
   assert.equal(d.canAttack(0, b), false);
 });
 
@@ -394,7 +394,7 @@ test('地缚神：不能被选为攻击对象，可以直接攻击，战斗破�
   d.current = 1; d.phase = 'battle'; d.P(0).hand = []; d.P(0).st = emptyZones();
   assert.ok(d.attackTargets(1, apu).includes('direct'));
   await d.attack(1, apu.uid, mw.uid);
-  assert.equal(d.P(0).lp, 4000 - 1200 - 1800, '战斗伤害 1200 + 效果伤害 1800');
+  assert.equal(d.P(0).lp, RULES.LP - 1200 - 1800, '战斗伤害 1200 + 效果伤害 1800');
 });
 
 test('场上只能有 1 只地缚神', async () => {
@@ -433,7 +433,7 @@ test('永火矮人：手牌为 0 时己方怪兽贯通；永火毁灭者额外 1
   d.P(1).hand = [];
   await d.enterBattle();
   await d.attack(1, de.uid, sw.uid);
-  assert.equal(d.P(0).lp, 4000 - (2300 - 1600) - 1600);
+  assert.equal(d.P(0).lp, RULES.LP - (2300 - 1600) - 1600);
 });
 
 test('永火野兽：手牌为 0 攻击时对方不能发动陷阱', async () => {
@@ -445,7 +445,7 @@ test('永火野兽：手牌为 0 攻击时对方不能发动陷阱', async () =>
   await d.enterBattle();
   await d.attack(1, b.uid, 'direct');
   assert.ok(d.P(1).monsters.includes(b));
-  assert.equal(d.P(0).lp, 4000 - 1600);
+  assert.equal(d.P(0).lp, RULES.LP - 1600);
 });
 
 test('虚无之抽卡：抽 1 张，结束阶段丢光手牌', async () => {
@@ -559,7 +559,7 @@ test('通用陷阱：和睦使者让本回合战斗伤害为 0 且不被战斗�
   const a = onField(d, 0, 'big_piece_golem');
   await d.enterBattle();
   await d.attack(0, a.uid, def.uid);
-  assert.equal(d.P(1).lp, 4000);
+  assert.equal(d.P(1).lp, RULES.LP);
   assert.ok(d.P(1).monsters.includes(def));
 });
 
@@ -597,7 +597,7 @@ test('任务与剧情：胜利计入任务，剧情首通发奖励并解锁下�
   assert.equal(CARDS[pack[7]].mtype, 'synchro');
 });
 
-test('六套角色卡组 AI 互打都能正常结束', async () => {
+test('全部角色卡组 AI 互打都能正常结束', async () => {
   const keys = Object.keys(DECKS);
   for (let s = 1; s <= 30; s++) {
     const a = keys[s % keys.length], b = keys[(s * 5 + 1) % keys.length];
@@ -685,7 +685,7 @@ test('三层连锁：对方用神之宣告无效我的反击陷阱，后发动�
   const h0 = d.P(0).hand.length;
   await d.activateSpell(0, pot.uid);
   assert.equal(d.P(0).hand.length, h0 - 1 + 2, '魔法封印之咒被神之宣告无效，强欲之壶照常抽 2');
-  assert.equal(d.P(0).lp, 2000, '支付一半 LP');
+  assert.equal(d.P(0).lp, RULES.LP / 2, '支付一半 LP');
 });
 
 test('对方回合发动：栗子球让战斗伤害变 0；效果遮蒙者无效对方怪兽效果', async () => {
@@ -695,7 +695,7 @@ test('对方回合发动：栗子球让战斗伤害变 0；效果遮蒙者无效
   const a = onField(d, 0, 'big_piece_golem');
   await d.enterBattle();
   await d.attack(0, a.uid, 'direct');
-  assert.equal(d.P(1).lp, 4000);
+  assert.equal(d.P(1).lp, RULES.LP);
   assert.ok(d.P(1).gy.some((c) => c.def.en === 'Kuriboh'));
   const d2 = poolDuel(83); await d2.start();
   const m = onField(d2, 1, byEn('Cyber Dragon Nachster'));
@@ -754,4 +754,27 @@ test('五格场地：可以放满 5 只怪兽和 5 张魔陷，第 6 张会被�
   assert.equal(d.freeZone(0, 'st'), -1);
   const extra = give(d, 0, 'sakuretsu');
   assert.equal((await d.setSpellTrap(0, extra.uid)).ok, false);
+});
+
+
+test('四位精英对手：卡组合法、额外 LP 生效、专属技能可以检索主题怪兽', async () => {
+  const cfg = {
+    antinomy: { lp: 9000, en: /T\.G\./ },
+    sherry: { lp: 9000, en: /^Fleur Synchron$/ },
+    godwin: { lp: 10000, en: /^(Supay|Fire Ant Ascator)$/ },
+    aporia: { lp: 12000, en: /Meklord/ },
+  };
+  for (const [key, x] of Object.entries(cfg)) {
+    const deck = DECKS[key];
+    assert.equal(deck.main.length, 20, key);
+    assert.equal(deck.extra.length, 6, key);
+    const d = new Duel({ decks: [DECKS.yusei, deck], lp: [RULES.LP, deck.lp], seed: 100 + x.lp, first: 1, controllers: [AI, AI] });
+    await d.start();
+    assert.equal(d.P(1).lp, x.lp, key + ' LP');
+    const before = d.P(1).hand.length;
+    assert.ok(d.canUseSkill(1), key + ' skill ready');
+    assert.ok((await d.useSkill(1)).ok);
+    assert.ok(d.P(1).hand.length >= before, key + ' searched');
+    assert.ok(d.P(1).hand.some((c) => x.en.test(c.def.en || '')), key + ' theme card');
+  }
 });

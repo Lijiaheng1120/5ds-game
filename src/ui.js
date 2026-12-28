@@ -56,13 +56,13 @@
   });
 
   // ---------- 卡组存储 ----------
-  const PRESET = { yusei: '🌟', jack: '🔥', kiryu: '💀', crow: '🪶', aki: '🌹', trudge: '🚓' };
+  const PRESET = { yusei: '🌟', jack: '🔥', kiryu: '💀', crow: '🪶', aki: '🌹', trudge: '🚓', antinomy: '⚙️', sherry: '🌼', godwin: '☀️', aporia: '🤖' };
   const loadDecks = () => { try { return JSON.parse(localStorage.getItem('ygo-decks') || '[]'); } catch (e) { return []; } };
   const saveDecks = (ds) => localStorage.setItem('ygo-decks', JSON.stringify(ds));
-  // 五格场地 600 局困难 AI 验证：508 胜（84.7%）。混用杰克 / 游星与经典强卡，不限定角色。
+  // 8000 LP / 五格场地 600 局困难 AI 验证：542 胜（90.3%）。混用杰克 / 游星与经典强卡，不限定角色。
   const META_DECK = {
     id: 'builtin-resonance-control-v1', builtin: true, name: '共鸣控制同调', skill: 'kings_presence', ace: 'red_dragon',
-    note: '五格场地困难 AI 600 局：84.7%（对六位角色均 ≥78%）',
+    note: '8000 LP 困难 AI 600 局：90.3%（对原六位角色均 ≥81%）',
     main: [
       'red_resonator', 'red_resonator', 'red_resonator',
       'mad_archfiend', 'mad_archfiend', 'mad_archfiend',
@@ -136,7 +136,7 @@
       const sel = (mine ? pick.mine : pick.opp) === k;
       return `<div class="hero ${sel ? 'sel' : ''}" data-k="${k}" data-side="${mine ? 'mine' : 'opp'}">${V.cardHTML({ def: ace, id: ace.id }, { size: 'sm' })}
         <div><h2>${PRESET[k] || '🃏'} ${V.esc(d.name)}</h2><p>王牌：${ace.name}</p><p>主 ${d.main.length} · 额外 ${d.extra.length}</p>
-        <p>技能「${SKILLS[d.skill].name}」</p>${d.note ? `<p class="meta-note">🏆 ${V.esc(d.note)}</p>` : ''}${DECKS[k] ? '' : `<p><a href="#" data-edit="${k}">✏️ ${d.builtin ? '复制 / 调整' : '编辑'}</a></p>`}</div></div>`;
+        <p>技能「${SKILLS[d.skill].name}」</p>${!mine && d.lp ? `<p class="elite-lp">❤ 对手 LP ${d.lp}</p>` : ''}${d.note ? `<p class="meta-note">🏆 ${V.esc(d.note)}</p>` : ''}${DECKS[k] ? '' : `<p><a href="#" data-edit="${k}">✏️ ${d.builtin ? '复制 / 调整' : '编辑'}</a></p>`}</div></div>`;
     };
     root.innerHTML = `<div class="start">${topBar('自由对战')}
       <h3 class="sect">① 你的卡组</h3>
@@ -177,7 +177,7 @@
         const open = Progress.storyUnlocked(i), clear = s.story[c.id];
         const od = DECKS[c.opp];
         return `<div class="chap ${open ? '' : 'lock'} ${clear ? 'clear' : ''}" data-i="${i}" style="--bg:${c.bg}">
-          <div class="ct">${c.title}</div><div class="cs">对手：${od.name}${c.oppLP !== 4000 ? ` · LP ${c.oppLP}` : ''}</div>
+          <div class="ct">${c.title}</div><div class="cs">对手：${od.name}${c.oppLP !== RULES.LP ? ` · LP ${c.oppLP}` : ''}</div>
           <div class="cr">${clear ? '✔ 已通关' : open ? `首通奖励：💎${c.reward.gems}${c.reward.pack ? ` + 卡包 ×${c.reward.pack}` : ''}${c.reward.cards ? ' + 卡牌' : ''}` : '🔒 通关上一章解锁'}</div></div>`;
       }).join('')}</div>
       <p style="color:var(--dim)">使用卡组：<select id="stDeck">${PK().map((k) => `<option value="${k}" ${pick.mine === k ? 'selected' : ''}>${DECKS[k].name}</option>`).join('')}${loadDecks().map((d) => `<option value="${d.id}" ${pick.mine === d.id ? 'selected' : ''}>${V.esc(d.name)}</option>`).join('')}</select>
@@ -417,7 +417,7 @@
     logs = []; me = 0; ai = 1;
     const human = { choose: humanChoose };
     AI.delay = speedKey === 'off' ? 10 : 350;
-    duel = new Duel({ decks: [myDeck, oppDeck], first: Math.random() < 0.5 ? 0 : 1, controllers: [human, AI], lp: [null, gameOpt.oppLP || null],
+    duel = new Duel({ decks: [myDeck, oppDeck], first: Math.random() < 0.5 ? 0 : 1, controllers: [human, AI], lp: [null, gameOpt.oppLP || oppDeck.lp || null],
       onChange: render, onFx: fx, onLog: (m) => { logs.push(m); renderLog(); } });
     buildLayout();
     run(async () => { await duel.start(); await aiLoop(); });
@@ -739,7 +739,7 @@
     const win = duel.winner === me;
     const st = duel.stats[me];
     const res = Progress.recordDuel({ win, hard: AI.level === 'hard', myDeckKey: gameOpt.myKey, oppKey: gameOpt.oppKey, custom: gameOpt.custom,
-      turns: duel.turn, lpLost: (4000 - duel.P(me).lp), synchros: st.synchros, summoned: st.summoned, kills: st.kills, traps: st.traps, spells: st.spells,
+      turns: duel.turn, lpLost: (RULES.LP - duel.P(me).lp), synchros: st.synchros, summoned: st.summoned, kills: st.kills, traps: st.traps, spells: st.spells,
       bestTurnDamage: st.best, storyId: gameOpt.storyId });
     const ch = gameOpt.storyId && Progress.STORY.find((c) => c.id === gameOpt.storyId);
     const back = gameOpt.back || startScreen;
