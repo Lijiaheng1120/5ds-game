@@ -202,8 +202,8 @@ def parse_actions(s):
     m = re.search(r'\bdraw (\d|one|two|three|1|2) cards?', S, re.I)
     md = re.search(r'[Dd]raw (\d|one|two|three) cards?, then discard (\d|one|two) cards?\.', S)
     if md: acts += [{'a': 'draw', 'n': num(md.group(1))}, {'a': 'selfDiscard', 'n': num(md.group(2))}]; m = None
-    if m and re.search(r'draw (\d|one|two|three) cards?(, | and )(if|then (banish|discard|send|place|shuffle|return))|draw (\d|one|two|three) cards? for every', S, re.I): m = None
-    if m and not re.search(r"(opponent|they|their|each player)[^.;]{0,60}\bdraws? (\d|one|two|three)", S[:m.end()], re.I):
+    if m and re.search(r'draw (\d|one|two|three) cards?(, | and )(if|skip|then (banish|discard|send|place|shuffle|return))|draw (\d|one|two|three) cards? for every', S, re.I): m = None
+    if m and not re.search(r"(opponent|they|their|each player|both players)[^.;]{0,60}\bdraws? (\d|one|two|three)", S[:m.end()], re.I):
         acts.append({'a': 'draw', 'n': num(m.group(1))})
     m = re.search(r'inflict (\d+) damage to your opponent(?! for each)', S, re.I)
     if m: acts.append({'a': 'burn', 'n': int(m.group(1))})
@@ -410,6 +410,8 @@ def parse_monster(d, desc):
             if c is None: continue
             trig, where, conds = 'ignite', c['where'], c['conds']
         if not trig: continue
+        if 'reveal 1 monster in their hand to negate' in s: continue
+        if trig not in ('ignite',) and re.search(r", and (you|your opponent) (control|have)|\bwhile you\b|, if you control|, and (it|this card) (is|was)", pre): continue
         if ':' not in s and re.search(r'by (sending|Tributing|banishing|returning|shuffling|discarding)', s): continue
         if ':' not in s and ';' not in s and re.search(r'you can (Tribute|discard|send|banish|pay|return|shuffle|reveal)', s, re.I): continue
         if trig == 'ignite' and ':' not in s and re.match(r'(If|While|When|During|Each|At)', s):
@@ -505,10 +507,10 @@ def parse_spelltrap(d, desc):
     if fx: return fx, notes
     first = desc.split('\n')[0]
     first_sent = first.split('. ')[0]
-    if re.search(r'Activate (1|one) of these effects|Apply (1|one) of these effects|^Your LP must|^You must', desc): return [], []
+    if re.search(r'Activate (1|one) of these effects|Apply (1|one) of these effects|^Your LP must|^You must|reveal 1 monster in their hand to negate', desc): return [], []
     mact = re.match(r'(Activate only (?:if|while) you control (?:a )?face-up "[^"]+")\.\s*', first)
     if mact: first_sent = mact.group(1) + ': ' + first[mact.end():].split('. ')[0]
-    if re.search(r'^(If|While|When|At|During|Once|Activate only|You can only activate|This card can only be activated|You must|Activate this card only)', first_sent) and not re.search(r"^When (an|your) opponent's monster declares|^When your opponent [^:]*Summons|^When (a|an|1) monsters?(\(s\))? (is|are|would be) [^:]*Summoned|^When (a|an) (Spell|Trap|monster)|^When this card is activated", first_sent):
+    if re.search(r'^(If|While|When|At|During|Once|Activate only|You can only activate|This card can only be activated|You must|Activate this card only)', first_sent) and not re.search(r"^When (an|your) opponent's monster declares|^When your opponent [^:]*Summons|^When (a|an|1) monsters?(\(s\))? (is|are|would be) [^:]*Summoned|^When (a|an) (Spell|Trap) Card,? (or monster effect, )?is activated|^When this card is activated", first_sent):
         if not (':' in first_sent and cond_from(first_sent.split(':')[0]) is not None): return [], []
     if re.search(r'^(Discard|Tribute|Pay|Send|Banish|Reveal|Shuffle|Return|Select|Choose|Declare)', first_sent) and ';' not in first_sent: return [], []
     if re.search(r'^(Discard|Tribute|Pay|Send|Banish|Reveal|Shuffle|Return)', first_sent) and parse_cost(first_sent) == 'unknown': return [], []
