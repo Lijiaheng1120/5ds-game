@@ -205,7 +205,7 @@ def parse_actions(s):
     if m and re.search(r'draw (\d|one|two|three) cards?(, | and )(if|then (banish|discard|send|place|shuffle|return))|draw (\d|one|two|three) cards? for every', S, re.I): m = None
     if m and not re.search(r"(opponent|they|their|each player)[^.;]{0,60}\bdraws? (\d|one|two|three)", S[:m.end()], re.I):
         acts.append({'a': 'draw', 'n': num(m.group(1))})
-    m = re.search(r'inflict (\d+) damage to your opponent', S, re.I)
+    m = re.search(r'inflict (\d+) damage to your opponent(?! for each)', S, re.I)
     if m: acts.append({'a': 'burn', 'n': int(m.group(1))})
     m = re.search(r'\byou gain (\d+) (LP|Life Points)', S, re.I) or re.search(r'^(?:\w+: )?Gain (\d+) (LP|Life Points)', S) or re.search(r'Increase your Life Points by (\d+)( points)?', S)
     if m: acts.append({'a': 'heal', 'n': int(m.group(1))})
@@ -505,6 +505,7 @@ def parse_spelltrap(d, desc):
     if fx: return fx, notes
     first = desc.split('\n')[0]
     first_sent = first.split('. ')[0]
+    if re.search(r'Activate (1|one) of these effects|Apply (1|one) of these effects|^Your LP must|^You must', desc): return [], []
     mact = re.match(r'(Activate only (?:if|while) you control (?:a )?face-up "[^"]+")\.\s*', first)
     if mact: first_sent = mact.group(1) + ': ' + first[mact.end():].split('. ')[0]
     if re.search(r'^(If|While|When|At|During|Once|Activate only|You can only activate|This card can only be activated|You must|Activate this card only)', first_sent) and not re.search(r"^When (an|your) opponent's monster declares|^When your opponent [^:]*Summons|^When (a|an|1) monsters?(\(s\))? (is|are|would be) [^:]*Summoned|^When (a|an) (Spell|Trap|monster)|^When this card is activated", first_sent):
