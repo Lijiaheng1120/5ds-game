@@ -607,3 +607,57 @@ test('六套角色卡组 AI 互打都能正常结束', async () => {
     assert.ok(d.over(), `${a} vs ${b}`);
   }
 });
+
+// ---------- v5.1：更多效果模板 ----------
+test('对象类效果：武装忍者反转破坏魔陷；电子龙·次型从手牌丢怪兽自特召', async () => {
+  const d = poolDuel(70); await d.start();
+  d.turn = 2; d.current = 1;
+  const st = setST(d, 0, 'mst');
+  const ninja = onField(d, 1, byEn('Armed Ninja'), 'def'); ninja.faceUp = false; ninja.setTurn = 0;
+  d.phase = 'main';
+  await d.flipSummon(1, ninja.uid);
+  assert.ok(!d.P(0).st.includes(st), '反转时破坏了魔陷');
+  const d2 = poolDuel(71); await d2.start();
+  const n = inject(d2, 0, byEn('Cyber Dragon Nachster'), 'hand');
+  inject(d2, 0, 'max_warrior', 'hand');
+  const ig = d2.ignitions(0).find((x) => x.card === n);
+  assert.ok(ig, '可以从手牌发动');
+  await d2.ignite(0, n.uid, ig.key);
+  assert.ok(d2.P(0).monsters.includes(n));
+});
+
+test('墓地起动：喷气同调士丢 1 张手牌从墓地特召；作为同调素材时检索废品怪兽', async () => {
+  const d = new Duel({ decks: [DECKS.jack, DECKS.yusei], seed: 72, first: 0, controllers: [AI, AI] }); await d.start();
+  const js = inject(d, 0, byEn('Jet Synchron'), 'gy');
+  const ig = d.ignitions(0).find((x) => x.card === js);
+  assert.ok(ig, '墓地效果可发动');
+  const h = d.P(0).hand.length;
+  await d.ignite(0, js.uid, ig.key);
+  assert.ok(d.P(0).monsters.includes(js));
+  assert.equal(d.P(0).hand.length, h - 1, '丢了 1 张手牌');
+  onField(d, 0, 'mad_archfiend');
+  const cat = d.P(0).extra.find((c) => c.id === 'catastor');
+  assert.ok((await d.synchroSummon(0, cat.uid)).ok, '★1 + ★4 = 灾亡 ★5');
+  assert.ok(d.P(0).banished.includes(js), '复活的喷气同调士离场后除外，不进墓地，所以不触发检索');
+  // 正常在场的喷气同调士作为素材 → 送墓 → 检索
+  const d2 = new Duel({ decks: [DECKS.jack, DECKS.yusei], seed: 74, first: 0, controllers: [AI, AI] }); await d2.start();
+  onField(d2, 0, byEn('Jet Synchron')); onField(d2, 0, 'mad_archfiend');
+  inject(d2, 0, 'junk_synchron', 'deck');
+  const cat2 = d2.P(0).extra.find((c) => c.id === 'catastor');
+  const h2 = d2.P(0).hand.length;
+  assert.ok((await d2.synchroSummon(0, cat2.uid)).ok);
+  assert.equal(d2.P(0).hand.length, h2 + 1, '作为同调素材，检索 1 只「废品」怪兽');
+  assert.ok(d2.P(0).hand.some((c) => /Junk/.test(c.def.en || '')), d2.P(0).hand.map((c) => c.def.name + '/' + c.def.en).join(','));
+});
+
+test('夺取控制权到回合结束会还回去；离场除外标记生效', async () => {
+  const d = poolDuel(73); await d.start();
+  const t = onField(d, 1, 'big_piece_golem');
+  await d.gDoActs(0, [{ a: 'steal' }], { def: { name: '测试' } });
+  assert.ok(d.P(0).monsters.includes(t));
+  await d.endTurn();
+  assert.ok(d.P(1).monsters.includes(t), '结束阶段回到对方场上');
+  const x = onField(d, 1, 'max_warrior'); x.banishLeave = true;
+  d.toGY(x, '测试');
+  assert.ok(d.P(1).banished.includes(x));
+});

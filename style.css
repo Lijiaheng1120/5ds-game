@@ -287,3 +287,5 @@ button.synchro:not(:disabled) { animation: synGlow 1.6s infinite; }
 #preview .card.sz-lg { font-size:17px; }
 .bfilter input[type=checkbox] { flex:none; min-width:0; width:auto; margin-right:4px; }
 .bfilter label { display:inline-flex; align-items:center; }
+
+.pile.can-pile { border-color: var(--hi); color: var(--hi); box-shadow: 0 0 8px rgba(90,209,255,.6); animation: synGlow 1.6s infinite; }

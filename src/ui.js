@@ -432,7 +432,7 @@
       <div class="lpbar"><i style="width:${(pl.lp / RULES.LP) * 100}%"></i></div>
       <span class="who">${mine ? '你 · ' : '对手 · '}${pl.name}</span>
       <span class="pile" data-pile="deck" data-p="${p}">卡组 ${pl.deck.length}</span>
-      <span class="pile" data-pile="gy" data-p="${p}">墓地 ${pl.gy.length}</span>
+      <span class="pile ${mine && !busy && duel.current === me && duel.ignitions(me).some((ig) => pl.gy.includes(ig.card)) ? 'can-pile' : ''}" data-pile="gy" data-p="${p}">墓地 ${pl.gy.length}</span>
       <span class="pile" data-pile="extra" data-p="${p}">额外 ${pl.extra.length}</span>
       <span class="pile" data-pile="skill" data-p="${p}" title="${skill ? skill.text : ''}">🎴 ${skill ? skill.name : '-'}${pl.skillUsed ? '（已用）' : ''}</span>
       ${mine ? '' : `<span class="pile" data-pile="hand" data-p="${p}">手牌 ${pl.hand.length}</span>`}</div>`;
@@ -672,10 +672,12 @@
     if (kind === 'skill') { const s = SKILLS[pl.skill]; return infoModal(`🎴 ${s.name}`, `<p>${s.text}</p><p style="color:var(--dim)">${pl.skillUsed ? '本局已使用' : '本局尚未使用'}</p>`); }
     if (kind === 'extra' && p !== me) return infoModal('对手的额外卡组', `<p>还剩 ${pl.extra.length} 张（里侧，看不到）</p>`);
     const list = kind === 'gy' ? pl.gy : pl.extra;
-    const canQ = kind === 'gy' && p === me && !busy ? pl.gy.filter((c) => duel.canQuillbolt(me, c)) : [];
-    if (canQ.length) {
-      askModal({ prompt: '墓地：刺猬可以特殊召唤（自己场上有调整）', optional: true, min: 0, max: 1,
-        options: canQ.map((c) => ({ label: '特殊召唤', value: c.uid, card: c })) }).then((v) => { if (v.length) run(() => duel.quillboltRevive(me, v[0])); });
+    const gyIgs = kind === 'gy' && p === me && !busy ? duel.ignitions(me).filter((ig) => pl.gy.includes(ig.card)) : [];
+    if (gyIgs.length) {
+      askModal({ prompt: '墓地里有可以发动的效果', optional: true, min: 0, max: 1,
+        options: gyIgs.map((ig, i) => ({ label: `${ig.label}：${ig.desc}`, value: i, card: ig.card })) }).then((v) => {
+        if (v.length) { const ig = gyIgs[v[0]]; run(async () => { const r = await duel.ignite(me, ig.card.uid, ig.key); if (!r.ok) toast(r.err); }); }
+      });
       return;
     }
     if (!list.length) { toast((kind === 'gy' ? '墓地' : '额外卡组') + '是空的'); return; }

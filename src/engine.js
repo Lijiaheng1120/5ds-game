@@ -67,6 +67,8 @@
         monsters: pl.monsters.map(cc), st: pl.st.map(cc) }));
       d.pendingReturn = this.pendingReturn.map((r) => ({ card: cc(r.card) }));
       d.tempBanish = this.tempBanish.map((r) => ({ card: cc(r.card) }));
+      d.tempSteal = (this.tempSteal || []).map((r) => ({ card: cc(r.card), from: r.from }));
+      d.gOnce = Object.assign({}, this.gOnce || {});
       d.laterFx = null; d.stats = null; d.ssOnce = Object.assign({}, this.ssOnce || {}); d.logs = []; d.onLog = function () {}; d.onChange = function () {}; d.onFx = null; d.sim = true;
       d.rand = rng(seed || 12345);
       return d;
@@ -185,13 +187,15 @@
     toGY(c, why) {
       const z = this.zoneOf(c);
       if (z) this.P(z.p)[z.area][z.i] = null;
+      const bl = c.banishLeave;
       this.resetCard(c);
+      if (bl && z) { c.banishLeave = false; this.P(c.owner).banished.push(c); if (why) this.log(`🚫 ${c.def.name} 离场后除外`); return; }
       this.P(c.owner).gy.push(c);
       if (why) this.log(`🪦 ${c.def.name} ${why}`);
     }
     resetCard(c) {
       c.faceUp = false; c.pos = 'atk'; c.atkMod = 0; c.defMod = 0; c.tempAtk = 0; c.attacks = 0;
-      c.summonKind = null; c.summonTurn = -1; c.posChanged = false; c.used = {}; c.lvSet = 0; c.noTribAtk = null; c.equipTo = null; c.shield1 = false;
+      c.summonKind = null; c.summonTurn = -1; c.posChanged = false; c.used = {}; c.lvSet = 0; c.tunerTurn = -1; c.noTribAtk = null; c.equipTo = null; c.shield1 = false;
     }
     removeFrom(arr, c) { const i = arr.indexOf(c); if (i >= 0) arr.splice(i, 1); return i >= 0; }
 
@@ -268,6 +272,16 @@
           await this.summonFx(r.card, 'special');
           await this.effectFx(r.card, '被自身效果解放的星尘龙，在结束阶段回到场上！');
         }
+      }
+      // 夺取的怪兽还回去
+      const ts = this.tempSteal || []; this.tempSteal = [];
+      for (const r of ts) {
+        const z = this.zoneOf(r.card);
+        if (!z) continue;
+        this.P(z.p).monsters[z.i] = null;
+        const k = this.freeZone(r.from);
+        if (k >= 0) { this.P(r.from).monsters[k] = r.card; r.card.controller = r.from; this.log(`↩️ ${r.card.def.name} 回到原来的控制者场上`); }
+        else this.toGY(r.card);
       }
       // 废品弓箭手除外的怪兽回归
       const tb = this.tempBanish; this.tempBanish = [];
@@ -601,7 +615,7 @@
       for (let mask = 1; mask < (1 << n); mask++) {
         const set = mats.filter((_, i) => mask & (1 << i));
         if (set.length < 2) continue;
-        const tuners = set.filter((x) => x.def.tuner);
+        const tuners = set.filter((x) => x.def.tuner || x.tunerTurn === this.turn);
         if (tuners.length !== 1) continue;
         if (sc.def.needTuner && tuners[0].id !== sc.def.needTuner) continue;
         if (sc.def.minNonTuners && set.length - 1 < sc.def.minNonTuners) continue;
@@ -643,6 +657,7 @@
       await this.fx({ type: 'synchro', card: sc, materials: set.slice(), p });
       for (const m of set) this.toGY(m);
       this.removeFrom(pl.extra, sc);
+      const matsForTrig = set.slice();
       this.place(p, sc, 'atk', 'synchro', zone);
       this.changed();
       await this.fx({ type: 'synchroLand', card: sc });
@@ -677,6 +692,7 @@
       }
       this.changed();
       this.afterSynchro = null;
+      for (const m of matsForTrig) if (m.def.pool && this.P(m.owner).gy.includes(m)) await this.gTrig(m, 'synMat');
       await this.gTrig(sc, 'synchro');
       if (this.zoneOf(sc)) await this.gTrig(sc, 'ss');
       if (this.zoneOf(sc)) await this.gOnSummonTraps(this.opp(p), sc, 'special');

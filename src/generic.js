@@ -55,8 +55,22 @@
     for (const f of fxOf(c)) if (f.t === 'noTrib' && (f.cond === 'any' || (this.allMonsters(p).length === 0 && (f.cond !== 'oppOnly' || this.allMonsters(this.opp(p)).length > 0)))) return f;
     return null;
   };
+  D.gConds = function (p, conds, c) {
+    for (const k of conds || []) {
+      const mine = this.allMonsters(p), opp = this.allMonsters(this.opp(p));
+      if (k.c === 'empty' && mine.filter((m) => m !== c).length) return false;
+      if (k.c === 'noCards' && (mine.filter((m) => m !== c).length || this.P(p).st.some(Boolean))) return false;
+      if (k.c === 'oppHas' && !opp.length) return false;
+      if (k.c === 'oppMore' && opp.length <= mine.length) return false;
+      if (k.c === 'lpLow' && this.P(p).lp >= this.P(this.opp(p)).lp) return false;
+      if (k.c === 'noHand' && this.P(p).hand.filter((x) => x !== c).length) return false;
+      if (k.c === 'have' && !this.faceUpMonsters(p).some((m) => m !== c && this.gMatch(m, k.f))) return false;
+    }
+    return true;
+  };
   D.gHandSSOk = function (p, c, f) {
     if (this.freeZone(p) < 0) return false;
+    if (f.cond === 'conds') return this.gConds(p, f.conds, c);
     const mine = this.allMonsters(p), opp = this.allMonsters(this.opp(p));
     if (f.cond === 'empty') return mine.length === 0;
     if (f.cond === 'oppOnly') return mine.length === 0 && opp.length > 0;
@@ -72,6 +86,7 @@
     if (c.faceUp) {
       if (how === 'normal' || how === 'tribute') await this.gTrig(c, 'summon');
       else await this.gTrig(c, 'ss');
+      if (this.zoneOf(c)) await this.gTrig(c, 'summonAny');
     }
     if (this.zoneOf(c) && c.faceUp) await this.gOnSummonTraps(this.opp(p), c, how);
   };
@@ -133,14 +148,21 @@
       for (const f of fxOf(c)) if (f.t === 'handSS' && this.gHandSSOk(p, c, f) && !(c.def.en && this.ssOnce && this.ssOnce[p + c.def.en]))
         out.push({ card: c, key: 'g:handSS', label: '特殊召唤', desc: c.def.notes.find((n) => n.includes('手牌特召')) || '满足条件，从手牌特殊召唤' });
     }
-    for (const c of this.faceUpMonsters(p)) {
-      if (!c.def.pool) continue;
+    const scan = (c, zone) => {
+      if (!c || !c.def.pool) return;
       fxOf(c).forEach((f, i) => {
-        if (f.t !== 'trig' || f.on !== 'ignite' || (c.used && c.used['g' + i])) return;
-        if (!this.gCanActs(p, f.acts, c) || !this.gCostOk(p, f.cost, c)) return;
-        out.push({ card: c, key: 'g:ign:' + i, label: '发动效果', desc: this.gActsText(f.acts) });
+        if (f.t !== 'trig' || f.on !== 'ignite') return;
+        const w = f.where || 'field';
+        if (!(w === zone || (w === 'both' && zone !== 'field'))) return;
+        if ((c.used && c.used['g' + i]) || (this.gOnce && this.gOnce[p + ':' + c.def.id + ':' + i] === this.turn)) return;
+        if (!this.gConds(p, f.conds, c) || !this.gCanActs(p, f.acts, c) || !this.gCostOk(p, f.cost, c)) return;
+        const lbl = zone === 'hand' ? '从手牌发动效果' : zone === 'gy' ? '从墓地发动效果' : '发动效果';
+        out.push({ card: c, key: 'g:ign:' + i, label: lbl, desc: this.gActsText(f.acts) });
       });
-    }
+    };
+    for (const c of this.faceUpMonsters(p)) scan(c, 'field');
+    for (const c of pl.hand) if (c.def.kind === 'monster') scan(c, 'hand');
+    for (const c of pl.gy) if (c.def.kind === 'monster') scan(c, 'gy');
     for (const c of pl.st) {
       if (!c || c.faceUp || c.def.kind !== 'trap' || !c.def.pool || c.setTurn >= this.turn) continue;
       const f = fxOf(c).find((x) => x.t === 'act');
@@ -162,6 +184,7 @@
     if (key.startsWith('g:ign:')) {
       const i = +key.slice(6), f = fxOf(c)[i];
       c.used['g' + i] = true;
+      this.gOnce = this.gOnce || {}; this.gOnce[p + ':' + c.def.id + ':' + i] = this.turn;
       await this.gPayCost(p, f.cost, c);
       this.log(`✦ ${pl.name} 发动「${c.def.name}」的效果`);
       await this.effectFx(c, this.gActsText(f.acts));
@@ -254,6 +277,11 @@
     salvage: () => '从墓地把 1 张卡加入手牌', mill: () => '从卡组把 1 张卡送去墓地', bounce: () => '把对方 1 只怪兽返回手牌',
     pump: (a) => `1 只怪兽攻击力 +${a.n}`, weaken: (a) => `对方 1 只怪兽攻击力 -${a.n}`, flipPos: () => '改变对方怪兽的表示形式',
     burnKilled: () => '给予对方被破坏怪兽攻击力的伤害', selfPump: (a) => `自身攻击力 +${a.n}`, weakenAll: (a) => `对方全部怪兽攻击力 -${a.n}`,
+    banish: () => '把对方 1 张卡除外', halve: () => '对方 1 只怪兽攻击力减半', steal: () => '夺取对方 1 只怪兽的控制权直到回合结束',
+    ssFrom: (a) => `从${a.locs.map((l) => ({ hand: '手牌', deck: '卡组', gy: '墓地' }[l])).join('/')}特殊召唤怪兽`, selfSS: () => '特殊召唤这张卡',
+    selfLevel: (a) => `这张卡等级${a.n > 0 ? '+' : ''}${a.n}`, selfLevelSet: (a) => `这张卡变成 ${a.n} 星`, selfTuner: () => '这张卡本回合当作调整',
+    selfSalvage: () => '把这张卡加入手牌',
+    millTop: (a) => `卡组最上方 ${a.n} 张送去墓地`, selfBurn: (a) => `自己受到 ${a.n} 点伤害`, selfFaceDown: () => '这张卡变成里侧守备表示',
     pumpAll: (a) => `己方全部怪兽攻击力 +${a.n}`, faceDown: () => '把 1 只怪兽变成里侧守备表示', selfRevive: () => '从墓地特殊召唤这张卡', oppDiscard: () => '对方随机丢弃 1 张手牌',
   };
   D.gActsText = function (acts) { return acts.map((a) => (ACT_CN[a.a] ? ACT_CN[a.a](a) : a.a)).join('，'); };
@@ -263,14 +291,29 @@
     if (cost.lp) return this.P(p).lp > cost.lp;
     if (cost.discard) return this.P(p).hand.filter((x) => x !== c).length >= cost.discard;
     if (cost.tributeSelf) return !!this.zoneOf(c);
+    if (cost.tribute1) return this.allMonsters(p).some((m) => m !== c && (!cost.f || this.gMatch(m, Object.assign({}, cost.f, { kind: undefined }))));
+    if (cost.banishSelf) return this.P(p).gy.includes(c);
+    if (cost.sendSelf) return !!this.zoneOf(c);
+    if (cost.discardSelf) return this.P(p).hand.includes(c);
+    if (cost.banishGY) return this.P(p).gy.some((x) => x !== c && this.gMatch(x, cost.banishGY));
     return true;
   };
   D.gPayCost = async function (p, cost, c) {
     if (!cost) return;
     const pl = this.P(p);
     if (cost.lp) { pl.lp -= cost.lp; this.log(`${pl.name} 支付 ${cost.lp} LP`); }
+    if (cost.tribute1) {
+      const ms = this.allMonsters(p).filter((m) => m !== c && (!cost.f || this.gMatch(m, Object.assign({}, cost.f, { kind: undefined }))));
+      const v = await this.ask1(p, '选择解放的怪兽（发动代价）', ms.map((x) => ({ label: x.def.name, value: x.uid, card: x })), false, { kind: 'tribute' });
+      const t = ms.find((x) => x.uid === v) || ms[0];
+      if (t) await this.kill(t, '被解放', 'tribute');
+    }
+    if (cost.banishSelf && pl.gy.includes(c)) { this.removeFrom(pl.gy, c); pl.banished.push(c); this.log(`${c.def.name} 从墓地除外`); }
+    if (cost.sendSelf && this.zoneOf(c)) this.toGY(c, '送去墓地');
+    if (cost.discardSelf && pl.hand.includes(c)) { this.removeFrom(pl.hand, c); pl.gy.push(c); this.log(`丢弃 ${c.def.name}`); }
+    if (cost.banishGY) { const x = pl.gy.find((y) => y !== c && this.gMatch(y, cost.banishGY)); if (x) { this.removeFrom(pl.gy, x); pl.banished.push(x); this.log(`${x.def.name} 从墓地除外`); } }
     if (cost.discard) {
-      const hs = pl.hand.filter((x) => x !== c);
+      const hs = pl.hand.filter((x) => x !== c && (!cost.f || this.gMatch(x, cost.f)));
       const v = await this.ask1(p, '选择丢弃的手牌（发动代价）', hs.map((x) => ({ label: x.def.name, value: x.uid, card: x })), false, { kind: 'discard' });
       const t = hs.find((x) => x.uid === v) || hs[0];
       if (t) { this.removeFrom(pl.hand, t); pl.gy.push(t); }
@@ -294,13 +337,22 @@
       case 'revive': return (a.any ? pl.gy.concat(op.gy) : pl.gy).filter((x) => isMainMon(x) && this.gMatch(x, Object.assign({ kind: 'monster' }, a.f)));
       case 'deckSS': return pl.deck.filter((x) => isMainMon(x) && this.gMatch(x, Object.assign({ kind: 'monster' }, a.f)));
       case 'handSS': return pl.hand.filter((x) => x !== src && isMainMon(x) && this.gMatch(x, Object.assign({ kind: 'monster' }, a.f)));
-      case 'search': return pl.deck.filter((x) => this.gMatch(x, a.f) && x.def.mtype !== 'synchro');
+      case 'search': return (a.gy ? pl.deck.concat(pl.gy) : pl.deck).filter((x) => x !== src && this.gMatch(x, a.f) && x.def.mtype !== 'synchro');
       case 'salvage': return pl.gy.filter((x) => x !== src && this.gMatch(x, a.f) && x.def.mtype !== 'synchro');
+      case 'bounce': if (a.what && a.what !== 'mon') return field('opp', a.what); return this.allMonsters(o);
       case 'mill': return pl.deck.filter((x) => this.gMatch(x, a.f));
       case 'bounce': case 'weaken': return this.faceUpMonsters(o).length ? this.allMonsters(o).filter((m) => a.a !== 'weaken' || m.faceUp) : [];
       case 'pump': return a.side === 'me' ? this.faceUpMonsters(p) : this.faceUpMonsters(p).concat(this.faceUpMonsters(o));
       case 'flipPos': return this.faceUpMonsters(o);
       case 'faceDown': return this.faceUpMonsters(o).concat(this.faceUpMonsters(p));
+      case 'banish': return field('opp', a.what || 'card');
+      case 'halve': return this.faceUpMonsters(o);
+      case 'steal': return this.freeZone(p) >= 0 ? this.faceUpMonsters(o) : [];
+      case 'ssFrom': {
+        let srcs = [];
+        for (const l of a.locs) srcs = srcs.concat(l === 'hand' ? pl.hand : l === 'deck' ? pl.deck : pl.gy);
+        return srcs.filter((x) => x !== src && isMainMon(x) && this.gMatch(x, a.f));
+      }
       default: return null;
     }
   };
@@ -318,6 +370,13 @@
           : this.players.some((x, i) => (a.who !== 'opp' || i === o) && x.monsters.some(Boolean))); break;
         case 'revive': case 'deckSS': case 'handSS': ok = this.freeZone(p) >= 0 && this.gTargets(p, a, src).length > 0; break;
         case 'selfRevive': ok = this.freeZone(p) >= 0 && pl.gy.includes(src); break;
+        case 'selfSS': ok = this.freeZone(p) >= 0 && (pl.hand.includes(src) || pl.gy.includes(src)); break;
+        case 'ssFrom': ok = this.freeZone(p) >= 0 && this.gTargets(p, a, src).length > 0; break;
+        case 'millTop': ok = pl.deck.length > a.n; break;
+        case 'selfLevel': case 'selfLevelSet': case 'selfTuner': ok = !!this.zoneOf(src) && src.faceUp; break;
+        case 'selfSalvage': ok = pl.gy.includes(src); break;
+        case 'selfBurn': ok = true; break;
+        case 'selfFaceDown': ok = !!this.zoneOf(src) && src.faceUp && src.summonTurn !== this.turn; break;
         case 'selfPump': ok = !!this.zoneOf(src); break;
         case 'burnKilled': ok = !!(ctx && ctx.killedAtk); break;
         case 'weakenAll': ok = this.faceUpMonsters(o).length > 0; break;
@@ -379,6 +438,7 @@
         }
         case 'revive': case 'deckSS': case 'handSS': {
           if (this.freeZone(p) < 0) break;
+          if (!t0.length) break;
           const x = await pick1(`${src.def.name}：选择特殊召唤的怪兽`, t0, 'revive', a.a === 'deckSS' ? false : false);
           if (!x) break;
           const from = a.a === 'revive' ? this.P(x.owner).gy : a.a === 'deckSS' ? pl.deck : pl.hand;
@@ -401,7 +461,7 @@
           break;
         }
         case 'mill': { const x = await pick1(`${src.def.name}：选择送去墓地的卡`, t0, 'search'); if (x) { this.removeFrom(pl.deck, x); pl.gy.push(x); this.log(`${x.def.name} 送去墓地`); } break; }
-        case 'bounce': { const x = await pick1(`${src.def.name}：选择返回手牌的怪兽`, t0, 'removal'); if (x) await this.gBounce(x); break; }
+        case 'bounce': { const x = await pick1(`${src.def.name}：选择返回手牌的${a.what && a.what !== 'mon' ? '卡' : '怪兽'}`, t0, 'removal'); if (x) await this.gBounce(x); break; }
         case 'pump': { const x = await pick1(`${src.def.name}：选择攻击力上升的怪兽`, t0, 'equip'); if (x) { x.tempAtk += a.n; this.log(`${x.def.name} 攻击力 +${a.n}`); await this.fx({ type: 'buff', card: x, n: a.n }); } break; }
         case 'weaken': { const x = await pick1(`${src.def.name}：选择攻击力下降的怪兽`, t0, 'removal'); if (x) { x.tempAtk -= a.n; this.log(`${x.def.name} 攻击力 -${a.n}`); } break; }
         case 'weakenAll': for (const m of this.faceUpMonsters(o)) m.tempAtk -= a.n; this.log(`对方全部怪兽攻击力 -${a.n}`); break;
@@ -413,6 +473,39 @@
           break;
         }
         case 'burnKilled': if (ctx && ctx.killedAtk) await this.hurt(o, ctx.killedAtk, src.def.name); break;
+        case 'banish': { const x = await pick1(`${src.def.name}：选择除外的卡`, t0, 'removal'); if (x) { await this.fx({ type: 'destroy', card: x, style: 'tribute' }); const z = this.zoneOf(x); if (z) this.P(z.p)[z.area][z.i] = null; this.resetCard(x); this.P(x.owner).banished.push(x); this.log(`🚫 ${x.def.name} 被除外`); } break; }
+        case 'halve': { const x = await pick1(`${src.def.name}：选择攻击力减半的怪兽`, t0, 'removal'); if (x) { const h = Math.floor(this.atk(x) / 2); x.tempAtk -= h; this.log(`${x.def.name} 攻击力减半 → ${this.atk(x)}`); } break; }
+        case 'steal': {
+          const x = await pick1(`${src.def.name}：选择夺取的怪兽`, t0, 'removal');
+          if (x && this.freeZone(p) >= 0) { const z = this.zoneOf(x); this.P(z.p).monsters[z.i] = null; const k = this.freeZone(p); pl.monsters[k] = x; x.controller = p; x.attacks = 0; this.tempSteal = (this.tempSteal || []).concat([{ card: x, from: o }]); this.log(`🫳 ${pl.name} 夺取了 ${x.def.name} 的控制权`); }
+          break;
+        }
+        case 'ssFrom': {
+          if (this.freeZone(p) < 0) break;
+          const x = await pick1(`${src.def.name}：选择特殊召唤的怪兽`, t0, 'revive');
+          if (!x) break;
+          for (const arr of [pl.hand, pl.deck, pl.gy]) if (this.removeFrom(arr, x)) { if (arr === pl.deck) this.shuffle(pl.deck); break; }
+          this.place(p, x, a.def ? 'def' : 'atk', 'special');
+          this.log(`✨ ${x.def.name} 特殊召唤`);
+          await this.summonFx(x, 'special');
+          break;
+        }
+        case 'selfSS': {
+          if (this.freeZone(p) < 0) break;
+          if (!this.removeFrom(pl.hand, src) && !this.removeFrom(pl.gy, src)) break;
+          this.place(p, src, a.def ? 'def' : 'atk', 'special');
+          if (a.banishLeave) src.banishLeave = true;
+          this.log(`✨ ${src.def.name} 特殊召唤`);
+          await this.summonFx(src, 'special');
+          break;
+        }
+        case 'selfLevel': if (this.zoneOf(src)) { src.lvSet = Math.max(1, this.level(src) + a.n); this.log(`${src.def.name} 变成 ${src.lvSet} 星`); } break;
+        case 'selfLevelSet': if (this.zoneOf(src)) { src.lvSet = a.n; this.log(`${src.def.name} 变成 ${a.n} 星`); } break;
+        case 'selfTuner': if (this.zoneOf(src)) { src.tunerTurn = this.turn; this.log(`${src.def.name} 本回合当作调整`); } break;
+        case 'selfSalvage': if (this.removeFrom(pl.gy, src)) { pl.hand.push(src); this.log(`${src.def.name} 回到手牌`); } break;
+        case 'millTop': for (let k = 0; k < a.n && pl.deck.length; k++) pl.gy.push(pl.deck.shift()); this.log(`卡组最上方 ${a.n} 张送去墓地`); break;
+        case 'selfBurn': await this.hurt(p, a.n, src.def.name); break;
+        case 'selfFaceDown': if (this.zoneOf(src)) { src.faceUp = false; src.pos = 'def'; src.setTurn = this.turn; src.posChanged = true; this.log(`${src.def.name} 变成里侧守备表示`); } break;
         case 'faceDown': { const x = await pick1(`${src.def.name}：选择变成里侧守备的怪兽`, t0, 'removal'); if (x) { x.faceUp = false; x.pos = 'def'; x.setTurn = this.turn; this.log(`🌙 ${x.def.name} 变成里侧守备表示`); } break; }
         default: break;
       }
