@@ -168,7 +168,7 @@
     for (const c of pl.st) {
       if (!c || c.faceUp || c.def.kind !== 'trap' || !c.def.pool || c.setTurn >= this.turn) continue;
       const f = fxOf(c).find((x) => x.t === 'act');
-      if (f && !f.when && this.gConds(p, f.conds, c) && this.gCanActs(p, f.acts, c) && this.gCostOk(p, f.cost, c)) out.push({ card: c, key: 'g:trap', label: '发动陷阱', desc: this.gActsText(f.acts) });
+      if (f && !f.when && f.cond !== 'unknown' && this.gConds(p, f.conds, c) && this.gCanActs(p, f.acts, c) && this.gCostOk(p, f.cost, c)) out.push({ card: c, key: 'g:trap', label: '发动陷阱', desc: this.gActsText(f.acts) });
     }
     return out;
   };
@@ -219,7 +219,7 @@
     for (const x of f) {
       if (x.t === 'equip') return this.gEquipTargets(p, x).length > 0;
       if (x.t === 'aura') return true;
-      if (x.t === 'act') return !x.when && this.gConds(p, x.conds, c) && this.gCostOk(p, x.cost, c) && this.gCanActs(p, x.acts, c);
+      if (x.t === 'act') return !x.when && x.cond !== 'unknown' && this.gConds(p, x.conds, c) && this.gCostOk(p, x.cost, c) && this.gCanActs(p, x.acts, c);
     }
     return false;
   };
@@ -254,6 +254,7 @@
       else if (x.a === 'burnAttacker') await this.hurt(p, this.atk(a), trap.def.name);
       else if (x.a === 'noDamage') { res.noDamage = true; this.noDmgTurn = { p: o, turn: this.turn }; }
       else if (x.a === 'protect') this.protectTurn = { p: o, turn: this.turn };
+      else if (x.a === 'posAttacker') { if (this.zoneOf(a)) { a.pos = a.pos === 'atk' ? 'def' : 'atk'; this.log(`${a.def.name} 变为${a.pos === 'atk' ? '攻击' : '守备'}表示`); } res.negated = true; }
       else await this.gDoActs(o, [x], trap);
     }
   };
@@ -282,6 +283,7 @@
     ssFrom: (a) => `从${a.locs.map((l) => ({ hand: '手牌', deck: '卡组', gy: '墓地' }[l])).join('/')}特殊召唤怪兽`, selfSS: () => '特殊召唤这张卡',
     selfLevel: (a) => `这张卡等级${a.n > 0 ? '+' : ''}${a.n}`, selfLevelSet: (a) => `这张卡变成 ${a.n} 星`, selfTuner: () => '这张卡本回合当作调整',
     selfSalvage: () => '把这张卡加入手牌',
+    selfDiscard: (a) => `丢弃 ${a.n} 张手牌`,
     millTop: (a) => `卡组最上方 ${a.n} 张送去墓地`, selfBurn: (a) => `自己受到 ${a.n} 点伤害`, selfFaceDown: () => '这张卡变成里侧守备表示',
     pumpAll: (a) => `己方全部怪兽攻击力 +${a.n}`, faceDown: () => '把 1 只怪兽变成里侧守备表示', selfRevive: () => '从墓地特殊召唤这张卡', oppDiscard: () => '对方随机丢弃 1 张手牌',
   };
@@ -337,7 +339,8 @@
       return out;
     };
     switch (a.a) {
-      case 'destroy': return field(a.side === 'opp' ? 'opp' : 'any', a.what).filter((x) => (!a.faceUp || x.faceUp) && (!a.pos || (x.def.kind === 'monster' && x.pos === a.pos)));
+      case 'destroy': return field(a.side === 'opp' ? 'opp' : 'any', a.what).filter((x) => (!a.faceUp || x.faceUp) && (!a.faceDown || !x.faceUp)
+        && (!a.pos || (x.def.kind === 'monster' && x.pos === a.pos)) && (!a.f || !Object.keys(a.f).length || (x.faceUp && this.gMatch(x, a.f))));
       case 'revive': return (a.any ? pl.gy.concat(op.gy) : pl.gy).filter((x) => isMainMon(x) && this.gMatch(x, Object.assign({ kind: 'monster' }, a.f)));
       case 'deckSS': return pl.deck.filter((x) => isMainMon(x) && this.gMatch(x, Object.assign({ kind: 'monster' }, a.f)));
       case 'handSS': return pl.hand.filter((x) => x !== src && isMainMon(x) && this.gMatch(x, Object.assign({ kind: 'monster' }, a.f)));
@@ -380,7 +383,7 @@
         case 'millTop': ok = pl.deck.length > a.n; break;
         case 'selfLevel': case 'selfLevelSet': case 'selfTuner': ok = !!this.zoneOf(src) && src.faceUp; break;
         case 'selfSalvage': ok = pl.gy.includes(src); break;
-        case 'selfBurn': ok = true; break;
+        case 'selfBurn': case 'selfDiscard': ok = true; break;
         case 'selfFaceDown': ok = !!this.zoneOf(src) && src.faceUp && src.summonTurn !== this.turn; break;
         case 'selfPump': ok = !!this.zoneOf(src); break;
         case 'burnKilled': ok = !!(ctx && ctx.killedAtk); break;
@@ -511,6 +514,7 @@
         case 'selfSalvage': if (this.removeFrom(pl.gy, src)) { pl.hand.push(src); this.log(`${src.def.name} 回到手牌`); } break;
         case 'millTop': for (let k = 0; k < a.n && pl.deck.length; k++) pl.gy.push(pl.deck.shift()); this.log(`卡组最上方 ${a.n} 张送去墓地`); break;
         case 'selfBurn': await this.hurt(p, a.n, src.def.name); break;
+        case 'selfDiscard': for (let k = 0; k < a.n && pl.hand.length; k++) { const v = await this.ask1(p, `${src.def.name}：选择丢弃的手牌`, pl.hand.map((x) => ({ label: x.def.name, value: x.uid, card: x })), false, { kind: 'discard' }); const x = pl.hand.find((y) => y.uid === v) || pl.hand[0]; this.removeFrom(pl.hand, x); pl.gy.push(x); this.log(`🗑 丢弃 ${x.def.name}`); } break;
         case 'selfFaceDown': if (this.zoneOf(src)) { src.faceUp = false; src.pos = 'def'; src.setTurn = this.turn; src.posChanged = true; this.log(`${src.def.name} 变成里侧守备表示`); } break;
         case 'faceDown': { const x = await pick1(`${src.def.name}：选择变成里侧守备的怪兽`, t0, 'removal'); if (x) { x.faceUp = false; x.pos = 'def'; x.setTurn = this.turn; this.log(`🌙 ${x.def.name} 变成里侧守备表示`); } break; }
         default: break;
