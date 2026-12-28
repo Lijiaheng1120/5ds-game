@@ -192,9 +192,9 @@
     kiryu: {
       name: '鬼柳京介', ace: 'ccapac_apu', skill: 'infernity_soul',
       main: [].concat(rep('infernity_archfiend', 3), rep('infernity_necromancer', 1), rep('infernity_beast', 3), rep('infernity_destroyer', 2),
-        rep('infernity_guardian', 2), rep('big_piece_golem', 1), rep('infernity_dwarf', 3), rep('infernity_avenger', 2), rep('ccapac_apu', 1),
-        rep('into_the_void', 1), rep('infernity_launcher', 2), rep('monster_reborn', 1), rep('fissure', 1), rep('mst', 1),
-        rep('infernity_barrier', 2), rep('infernity_break', 1), rep('sakuretsu', 1)),
+        rep('infernity_guardian', 1), rep('infernity_dwarf', 3), rep('infernity_avenger', 2), rep('ccapac_apu', 1),
+        rep('infernity_launcher', 2), rep('monster_reborn', 1), rep('mst', 1),
+        rep('infernity_barrier', 2), rep('infernity_break', 1), rep('mirror_force', 1)),
       extra: ['catastor', 'brionac', 'goyo', 'exploder', 'infernity_doom', 'hundred_eyes'],
     },
   };
@@ -239,6 +239,7 @@
   for (const d of Object.values(C)) if (d.en && !EN[d.en]) EN[d.en] = d.id;
   const R = (en, n) => { const id = EN[en]; if (!id) throw new Error('卡池缺少：' + en); return Array(n).fill(id); };
   const add = (key, deck) => { try { DECKS[key] = deck(); } catch (e) { if (typeof console !== 'undefined') console.warn(e.message); } };
+  try { DECKS.kiryu.main = DECKS.kiryu.main.concat(R('Dark Hole', 1), R('Raigeki Break', 2), R('Torrential Tribute', 1)); } catch (e) { /* 卡池缺失时保持原样 */ }
   add('crow', () => ({
     name: '克罗·霍根', ace: EN['Black-Winged Dragon'], skill: 'black_wind',
     main: [].concat(R('Blackwing - Gale the Whirlwind', 3), R('Blackwing - Oroshi the Squall', 2), R('Blackwing - Vata the Emblem of Wandering', 1),
@@ -250,9 +251,9 @@
   }));
   add('aki', () => ({
     name: '十六夜秋', ace: EN['Black Rose Dragon'], skill: 'rose_bloom',
-    main: [].concat(R('Witch of the Black Rose', 2), R('Twilight Rose Knight', 2), R('Red Rose Dragon', 1), R('Lonefire Blossom', 3), R('Botanical Girl', 2),
-      R('Evil Thorn', 2), R('Rose Lover', 1), R('White Rose Dragon', 2), R('Rose Paladin', 1), R('Witch of the Black Forest', 1), R('Mystic Tomato', 2),
-      R('Magic Planter', 2), R('Seed of Deception', 1), R('Monster Reborn', 1).map(() => 'monster_reborn'), R('Dark Hole', 1), R('Trap Hole', 2), R('Waboku', 1), R('Magic Cylinder', 1)),
+    main: [].concat(R('Witch of the Black Rose', 2), R('Twilight Rose Knight', 2), R('Red Rose Dragon', 1), R('Lonefire Blossom', 3), R('Botanical Girl', 3),
+      R('Evil Thorn', 2), R('Rose Lover', 2), R('White Rose Dragon', 2), R('Rose Paladin', 1), R('Witch of the Black Forest', 1), R('Mystic Tomato', 2),
+      R('Magic Planter', 1), R('Seed of Deception', 1), R('Monster Reborn', 1).map(() => 'monster_reborn'), R('Trap Hole', 2), R('Waboku', 1), R('Magic Cylinder', 1)),
     extra: [].concat(R('Splendid Rose', 1), R('Black Rose Dragon', 1), R('Ancient Fairy Dragon', 1), R('Power Tool Dragon', 1), R('Gungnir, Dragon of the Ice Barrier', 1), R('Ruddy Rose Dragon', 1)),
   }));
   add('trudge', () => ({

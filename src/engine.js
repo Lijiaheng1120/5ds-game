@@ -831,6 +831,7 @@
         const ms = this.faceUpMonsters(p);
         const v = await this.ask1(p, '猛进：选择自己的怪兽', ms.map((x) => ({ label: `${x.def.name}（${this.atk(x)}）`, value: x.uid, card: x })));
         const t = ms.find((x) => x.uid === v) || ms[0];
+        if (!t) return;
         t.tempAtk += 700; this.log(`${t.def.name} 攻击力 +700 → ${this.atk(t)}`);
         await this.fx({ type: 'buff', card: t, n: 700 });
       }

@@ -449,7 +449,7 @@ test('永火野兽：手牌为 0 攻击时对方不能发动陷阱', async () =>
 
 test('虚无之抽卡：抽 1 张，结束阶段丢光手牌', async () => {
   const d = await kStarted(55, 1);
-  const v = give(d, 1, 'into_the_void');
+  const v = inject(d, 1, 'into_the_void', 'hand');
   while (d.P(1).hand.length < 4) d.P(1).hand.push(d.P(1).deck.pop());
   const before = d.P(1).hand.length;
   assert.ok((await d.activateSpell(1, v.uid)).ok);
