@@ -152,7 +152,7 @@ def cond_from(pre):
         if re.fullmatch(r"(Once per turn|During your Main Phase|During the Main Phase|During either player's turn|During either player's Main Phase|During your opponent's turn|During your opponent's Main Phase|During your opponent's Main Phase or Battle Phase|During the Battle Phase|During your turn|Once per Chain|during either player's turn|during your opponent's turn)", x): continue
         m = re.fullmatch(r'If this card is in your (hand|GY|Graveyard)( or (GY|Graveyard))?', x)
         if m: where = 'both' if m.group(2) else ('hand' if m.group(1) == 'hand' else 'gy'); continue
-        if re.fullmatch(r'(If )?you control no monsters', x): conds.append({'c': 'empty'}); continue
+        if re.fullmatch(r'(If )?you control no monsters( in your Main Monster Zone)?', x): conds.append({'c': 'empty'}); continue
         if re.fullmatch(r'(If )?you control no cards', x): conds.append({'c': 'noCards'}); continue
         if re.fullmatch(r'If (your opponent|only your opponent) controls a monster', x): conds.append({'c': 'oppHas'}); continue
         if re.fullmatch(r'If your opponent controls more monsters than you( do)?', x): conds.append({'c': 'oppMore'}); continue
@@ -325,8 +325,9 @@ NEG_CN = {'spell': '魔法', 'trap': '陷阱', 'monster': '怪兽效果'}
 
 def parse_monster(d, desc):
     fx = []; notes = []
-    if re.search(r'inflict piercing (battle )?damage', desc, re.I): fx.append({'t': 'pierce'}); notes.append('贯通')
-    if re.search(r'can attack (your opponent )?directly', desc, re.I): fx.append({'t': 'direct'}); notes.append('可直接攻击')
+    m = re.search(r'[^.]*inflict piercing (battle )?damage[^.]*', desc, re.I)
+    if m and not re.search(r'this way|by this effect|equipped|while|if you control|gains? ', m.group(0), re.I): fx.append({'t': 'pierce'}); notes.append('贯通')
+    if re.search(r'(^|\. |\n)This card can attack (your opponent )?directly\.', desc): fx.append({'t': 'direct'}); notes.append('可直接攻击')
     if re.search(r'Cannot be destroyed by battle|cannot be destroyed by battle', desc) and 'once per turn' not in desc.lower():
         fx.append({'t': 'noBattleDestroy'}); notes.append('不会被战斗破坏')
     if re.search(r'Cannot be destroyed by (battle or card effects|card effects)', desc): fx.append({'t': 'effImmune'}); notes.append('不会被效果破坏')
@@ -342,7 +343,7 @@ def parse_monster(d, desc):
     if re.search(r'If this card attacks, it is changed to Defense Position at the end of the (Battle Phase|Damage Step)', desc): fx.append({'t': 'defAfter'}); notes.append('攻击后变守备')
     if re.search(r'Your opponent cannot target this card for attacks|cannot be targeted for attacks', desc): fx.append({'t': 'noTarget'}); notes.append('不能被选为攻击对象')
     if re.search(r'Neither player can target this card with card effects|cannot target this card with card effects', desc): fx.append({'t': 'untarget'}); notes.append('不能被效果对象')
-    if re.search(r'can make a second attack|can attack twice', desc, re.I): fx.append({'t': 'twice'}); notes.append('可攻击 2 次')
+    if re.search(r'(^|\. |\n)This card can (make a second attack during each Battle Phase|attack twice during each Battle Phase)\.', desc): fx.append({'t': 'twice'}); notes.append('可攻击 2 次')
     m = re.search(r'If (you control no monsters|your opponent controls a monster and you control no monsters|only your opponent controls a monster)[^.]*?, you can Special Summon this card \(from your hand\)', desc)
     if m: fx.append({'t': 'handSS', 'cond': 'empty' if m.group(1).startswith('you control') else 'oppOnly'}); notes.append('条件满足时手牌特召')
     m = re.search(r'If you control an? "([^"]+)" monster(?: other than "[^"]+")?, you can Special Summon this card \(from your hand\)', desc)
@@ -397,6 +398,8 @@ def parse_monster(d, desc):
             if c is None: continue
             trig, where, conds = 'ignite', c['where'], c['conds']
         if not trig: continue
+        if ':' not in s and re.search(r'by (sending|Tributing|banishing|returning|shuffling|discarding)', s): continue
+        if re.search(r'[Tt]arget', body) and not parse_target(body) and not re.search(r'target(s)? (1|one|up to \d) (monster|card)s? (you control|your opponent controls|on the field|in (your|either) (GY|Graveyard))', body): continue
         acts = parse_actions(body if trig != 'flip' else s)
         if trig == 'battleKill' and re.search(r"inflict damage (to your opponent )?equal to (the|its|that monster's|the destroyed monster's) (original )?ATK", s, re.I):
             acts.append({'a': 'burnKilled'})
@@ -483,6 +486,9 @@ def parse_spelltrap(d, desc):
         notes.append(f"{f.get('attr', f.get('race'))}{'属性' if 'attr' in f else '族'}怪兽攻击力 {'+' if n > 0 else ''}{n}")
     if fx: return fx, notes
     first = desc.split('\n')[0]
+    first_sent = first.split('. ')[0]
+    if re.search(r'^(If|While|Activate only|You can only activate|This card can only be activated|You must|Activate this card only)', first_sent) and not re.search(r'^If (you|your opponent) (control|controls) no', first_sent):
+        if not (':' in first_sent and cond_from(first_sent.split(':')[0]) is not None): return [], []
     # 陷阱触发
     if is_trap:
         ng = None
@@ -494,6 +500,7 @@ def parse_spelltrap(d, desc):
             ng['hand'] = False
             fx.append(ng); notes.append('无效' + '/'.join(NEG_CN[k] for k in ng['kinds']) + '的发动' + ('并破坏' if ng['destroy'] else ''))
             return fx, notes
+        if re.search(r'while (they|your opponent) controls?|and (you|your opponent) controls?|or more Attack Position', first_sent): return [], []
         if re.search(r'(When|when) (an opponent\'s|your opponent\'s|a|an) monster declares an attack|when your opponent declares an attack|when an opponent\'s monster declares a direct attack', desc):
             acts = []
             if re.search(r'destroy all (your opponent\'s )?(Attack Position monsters|monsters your opponent controls|face-up Attack Position monsters)', desc, re.I):
@@ -505,12 +512,13 @@ def parse_spelltrap(d, desc):
             if re.search(r'inflict damage to your opponent equal to (its|the attacking monster\'s) ATK', desc, re.I): acts.append({'a': 'burnAttacker'})
             m = re.search(r'(you take no battle damage|battle damage you take .*?becomes 0)', desc, re.I)
             if m: acts.append({'a': 'noDamage'})
-            extra = [a for a in parse_actions(desc) if a['a'] in ('draw', 'heal', 'burn')]
+            extra = [a for a in parse_actions(first) if a['a'] in ('draw', 'heal', 'burn')]
             acts += extra
             if acts:
                 fx.append({'t': 'onAttack', 'acts': acts}); notes.append('对方攻击宣言时：' + trap_cn(acts))
                 return fx, notes
         m = re.search(r'[Ww]hen your opponent (Normal|Normal or Flip|Normal or Special|Special|Flip|Normal, Flip, or Special|Normal or Special|)\s?Summons? (a|1|a face-up|an Effect) monsters?(\(s\))?( with (\d+) or more ATK)?', desc)
+        if m and ';' in first_sent and parse_cost(first_sent.split(':', 1)[-1]) is not None: m = None
         if m and re.search(r'destroy|banish|return', desc, re.I):
             fx.append({'t': 'onSummon', 'how': m.group(1) or 'Normal Special', 'atkMin': int(m.group(5)) if m.group(5) else 0,
                        'bounce': bool(re.search(r'return (it|that monster|that target) to the hand', desc))})
@@ -519,6 +527,7 @@ def parse_spelltrap(d, desc):
     if is_trap and re.search(r'You take no battle damage .*this turn', desc) and re.search(r'cannot be destroyed by battle', desc):
         fx.append({'t': 'onAttack', 'acts': [{'a': 'noDamage'}, {'a': 'protect'}]}); notes.append('对方攻击宣言时：本回合不受战斗伤害、怪兽不被战斗破坏')
         return fx, notes
+    if re.search(r'[Tt]arget', first_sent) and not parse_target(first_sent): return [], []
     # 一般发动型（魔法 / 无触发条件的陷阱）
     acts = parse_actions(first if not is_trap else desc)
     if acts:
