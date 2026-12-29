@@ -599,9 +599,10 @@ test('任务与剧情：胜利计入任务，剧情首通发奖励并解锁下�
 
 test('全部角色卡组 AI 互打都能正常结束', async () => {
   const keys = Object.keys(DECKS);
-  for (let s = 1; s <= 30; s++) {
-    const a = keys[s % keys.length], b = keys[(s * 5 + 1) % keys.length];
+  let s = 0;
+  for (const a of keys) for (const b of keys) {
     if (a === b) continue;
+    s++;
     const d = new Duel({ decks: [DECKS[a], DECKS[b]], seed: s * 17, first: s % 2, controllers: [AI, AI] });
     await d.start(); let g = 0;
     while (!d.over() && g++ < 150) await AI.takeTurn(d, d.current, s % 2 ? 'hard' : 'greedy');

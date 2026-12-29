@@ -68,6 +68,14 @@
     };
   }
 
+  function timedGoal(turn, test) {
+    return { expired: (d) => d.turn > turn, check: (d) => d.turn === turn && test(d) };
+  }
+
+  function missedResponse(d) {
+    return d.turn > 2 && !this.check(d);
+  }
+
   const TUTORIALS = [
     {
       id: 'basic-summon', kind: '教程', icon: '①', title: '召唤第一只怪兽', lesson: '通常召唤与表示形式', reward: 80,
@@ -130,6 +138,7 @@
       hint: () => '你后发动的卡会先结算，所以能先把「强欲之壶」无效掉。',
       mine: deck('yusei', ['p77414722', 'speed_warrior']), opp: deck('jack', ['p55144522']), first: 1,
       setup: setup({ label: '连锁逆序结算', first: 1, turnBefore: 1, players: [{ hand: ['speed_warrior'], st: ['p77414722'] }, { hand: ['p55144522'] }] }),
+      expired: missedResponse,
       check: (d) => d.logs.some((x) => /魔法干扰/.test(x) && /无效|发动/.test(x)) && d.P(1).gy.some((c) => c.id === 'p55144522'),
     },
     {
@@ -139,6 +148,7 @@
       hint: () => '雷击会破坏你的怪兽。发动星尘龙，把破坏效果无效。',
       mine: deck('yusei', [], ['stardust']), opp: deck('jack', ['p12580477']), first: 1,
       setup: setup({ label: '星尘龙无效', first: 1, turnBefore: 1, players: [{ monsters: [{ id: 'stardust', extra: true }] }, { hand: ['p12580477'] }] }),
+      expired: missedResponse,
       check: (d) => d.pendingReturn.some((r) => r.card.id === 'stardust') || d.logs.some((x) => x.includes('胜利之光')),
     },
     {
@@ -148,16 +158,16 @@
       hint: () => '先清除挡在面前的怪兽，再用更高攻击力的怪兽直接攻击。',
       mine: deck('yusei', [], ['junk_warrior', 'stardust']), opp: deck('trudge', ['speed_warrior']), first: 0,
       setup: setup({ label: '本回合斩杀', first: 0, turnBefore: 1, players: [{ monsters: [{ id: 'junk_warrior', extra: true }, { id: 'stardust', extra: true }] }, { lp: 2400, monsters: [{ id: 'speed_warrior', pos: 'def' }] }] }),
-      check: (d) => d.winner === 0,
+      ...timedGoal(2, (d) => d.winner === 0),
     },
     {
       id: 'puzzle-stardust', kind: '残局', icon: '⑩', title: '残局：召唤星尘龙', lesson: '从三只素材中找出正确等级组合', reward: 250,
-      desc: '使用场上的 4 星调整、3 星和 1 星非调整怪兽，同调召唤星尘龙。',
+      desc: '本回合使用场上的 4 星调整、3 星和 1 星非调整怪兽，同调召唤星尘龙。',
       steps: ['观察三只怪兽的等级与调整标记', '点击同调召唤并选择星尘龙', '选择 ★4 + ★3 + ★1，合计 ★8'],
       hint: () => '碎片龙是 ★4 调整。加上 ★3 盾牌战士和 ★1 音速雏鸡，正好是 ★8。',
       mine: deck('yusei', ['debris_dragon', 'shield_warrior', 'sonic_chick'], ['stardust']), opp: deck('trudge', []), first: 0,
       setup: setup({ label: '指定素材召唤星尘龙', first: 0, players: [{ monsters: ['debris_dragon', 'shield_warrior', 'sonic_chick'] }, {}] }),
-      check: (d) => d.P(0).monsters.some((c) => c && c.id === 'stardust' && c.summonKind === 'synchro'),
+      ...timedGoal(1, (d) => d.P(0).monsters.some((c) => c && c.id === 'stardust' && c.summonKind === 'synchro')),
     },
   ];
 

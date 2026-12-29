@@ -3,6 +3,46 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { CARDS, DECKS } = require('../src/cards.js');
 const Lab = require('../src/decklab.js');
+const { Duel } = require('../src/engine.js');
+
+function checkBuild(d) {
+  assert.equal(d.main.length, 20);
+  assert.ok(d.extra.length <= 6);
+  assert.ok([...d.main, ...d.extra].every((id) => Lab.implemented(CARDS[id])));
+  const duel = new Duel({ decks: [d, DECKS.jack], seed: 5 });
+  for (const r of Lab.synchroRoutes(d)) {
+    assert.ok(r.reachable, r.target.name);
+    for (const route of r.routes) {
+      const p = duel.P(0);
+      const drawn = p.deck.slice();
+      p.monsters.fill(null);
+      for (const mat of [route.tuner, ...route.nonTuners]) {
+        const i = drawn.findIndex((c) => c.id === mat.id);
+        assert.ok(i >= 0);
+        duel.place(0, drawn.splice(i, 1)[0], 'atk', 'normal');
+      }
+      const sc = p.extra.find((c) => c.id === r.target.id);
+      assert.ok(duel.validMaterials(0, sc, duel.allMonsters(0).map((x) => x.uid)), sc.def.name);
+    }
+  }
+}
+
+test('所有可选同调王牌都能生成合规卡组，实验室中的路线通过引擎校验', () => {
+  for (const sc of Object.values(CARDS).filter((c) => c.mtype === 'synchro' && Lab.implemented(c))) {
+    const d = Lab.autoBuild(sc.id);
+    assert.equal(d.extra[0], sc.id);
+    checkBuild(d);
+  }
+});
+
+test('补强时保留新王牌及其素材，额外卡组不超过六张，空草稿也可补齐', () => {
+  for (const ace of ['red_dragon', 'p2322421', 'p17548456', 'p2772236', 'p13574687']) {
+    const d = Lab.stabilize({ ...DECKS.yusei, ace });
+    assert.equal(d.extra[0], ace);
+    checkBuild(d);
+  }
+  checkBuild(Lab.stabilize({ main: [], extra: [] }));
+});
 
 test('卡组实验室：全部角色卡组评分在0～100且能输出明确风险', () => {
   for (const [key, deck] of Object.entries(DECKS)) {

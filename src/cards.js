@@ -234,6 +234,83 @@
     }
   }
 
+  // 预设用卡逐张覆写。保留原文和 pool 标识，项目效果沿用通用连锁与选择器。
+  // 特有的起动和诱发动作由 presets.js 结算，持续效果直接挂在对应规则窗口。
+  function preset(pid, text, fx, extra) {
+    const card = C['p' + pid];
+    if (!card) return;
+    Object.assign(card, { impl: 'custom', text, short: text, notes: [text], fx: fx || [] }, extra);
+  }
+  const trig = (on, acts, extra) => Object.assign({ t: 'trig', on, opt: true, acts }, extra);
+  const special = (on, code, label, extra) => trig(on, [{ a: 'preset', code, label }], extra);
+  const ignite = (code, label) => special('ignite', code, label);
+  const summonFrom = (locs, f, def) => ({ a: 'ssFrom', locs, f: Object.assign({ kind: 'monster' }, f), def: !!def });
+  const handBW = { t: 'handSS', cond: 'arch', arch: 'Blackwing' };
+  const oppOnly = { t: 'handSS', cond: 'oppOnly' };
+  const destroy = { a: 'destroy', what: 'card', n: 1, side: 'any' };
+  // 对已有模板补充适用区域和代价条件，保留生成卡池的原始定义。
+  function amendTrigger(pid, on, changes) {
+    const card = C['p' + pid];
+    if (card) card.fx = card.fx.map((f) => f.t === 'trig' && f.on === on ? { ...f, ...changes } : f);
+  }
+  amendTrigger(48686504, 'ignite', { // 孤燃花可解放自身，每张卡各限一次。
+    perCopy: true, cost: { tribute1: true, allowSelf: true, faceUp: true, f: { race: '植物' } },
+  });
+  amendTrigger(89252157, 'ignite', { where: 'gy' }); // 蔷薇恋人
+  for (const pid of [26202165, 78010363]) { // 三眼怪、黑森林女巫
+    amendTrigger(pid, 'died', { alsoOn: 'synMat', opt: false, oncePerName: true });
+  }
+  amendTrigger(84824601, 'died', { alsoOn: 'synMat' }); // 植物少女
+  preset(22835145, '不能特殊召唤。通常召唤时，可从墓地守备表示特殊召唤 1 只 4 星以下的黑羽。', [
+    trig('summon', [summonFrom(['gy'], { lvMax: 4, arch: 'Blackwing' }, true)]),
+  ], { cannotSpecial: true });
+  preset(4178474, '丢弃 1 张手牌，破坏场上 1 张卡。', [{ t: 'act', cost: { discard: 1 }, acts: [destroy] }]);
+  preset(91351370, '永续魔法。通常召唤黑羽时，可检索 1 只攻击力更低的黑羽。', [{ t: 'act', acts: [{ a: 'preset', code: 'wind', label: '黑羽召唤时检索' }] }]);
+  preset(1073952, '把自己场上 1 张表侧永续陷阱送去墓地，抽 2 张。', [{ t: 'act', cost: { continuousTrap: true }, acts: [{ a: 'draw', n: 2 }] }]);
+  preset(26533075, '对方攻击时改变攻击怪兽的表示形式。盖放时被对方魔陷破坏送墓，破坏场上 1 只怪兽。', [{ t: 'onAttack', acts: [{ a: 'posAttacker' }] }], { trigger: 'attack' });
+  preset(40619825, '装备怪兽攻击力 +1000。从场上送墓后可在主要阶段解放 1 只怪兽，回到卡组最上方。', [{ t: 'equip', atk: 1000 }, special('ignite', 'axe', '解放 1 只怪兽回收装备', { where: 'gy', cost: { tribute1: true } })]);
+
+  preset(2009101, '有其他黑羽时手牌特召。每回合 1 次，使对方 1 只表侧怪兽的攻守减半。', [handBW, ignite('gale', '对方 1 只表侧怪兽攻守减半')]);
+  preset(73652465, '有其他黑羽时手牌特召。作为同调素材时，可改变场上 1 只怪兽的表示形式。', [handBW, special('synMat', 'oroshi', '改变 1 只怪兽的表示形式')]);
+  preset(71187462, '有其他黑羽时手牌特召。每回合 1 次，与卡组的黑羽非调整合计 8 星送墓，从额外特召黑翼龙。本回合额外仅限暗属性。', [handBW, ignite('vata', '与卡组黑羽送墓，特召黑翼龙')]);
+  preset(81105204, '有其他黑羽时手牌特召。每回合 1 次免受魔法、陷阱效果破坏。', [handBW]);
+  preset(75498415, '只有对方有怪兽时免解放召唤。每回合 1 次，将其余黑羽的攻击力合计加给己方 1 只黑羽，本回合只能由它攻击。', [{ t: 'noTrib', cond: 'oppOnly' }, ignite('sirocco', '集中场上黑羽的攻击力')]);
+  preset(28190303, '自己只有 1 只其他表侧黑羽时可从手牌特召。每回合首次战斗破坏无效。', [{ t: 'handSS', cond: 'gladius' }, { t: 'battleShield1' }]);
+  preset(76913983, '攻击守备怪兽时，伤害步骤内攻击力 +500，造成贯通伤害。', [{ t: 'pierce' }], { pierce: true });
+  preset(95040215, '特召时给予对方 800 伤害，对方 1 只表侧怪兽攻守下降 800。在场时可额外通常召唤 1 只黑羽。', [special('ss', 'nothung', '给予 800 伤害，攻守下降 800', { opt: false })]);
+  preset(69031175, '不会被战斗破坏，自身战斗伤害为零。攻击后可放置楔指示物，主要阶段可取除全部楔，使相应怪兽本回合攻守归零。', [{ t: 'noDmg' }, { t: 'noBattleDestroy' }, ignite('wedge', '移除楔指示物，攻守归零')]);
+  preset(81983656, '每回合各 1 次，可复活墓地 1 只 5 星以上鸟兽族怪兽，或把针对自身的攻击转移给己方其他黑羽。', [ignite('hawk', '复活 5 星以上鸟兽族')], { nonTunerArch: 'Blackwing' });
+  preset(33236860, '同调召唤时，可放弃本回合战斗，破坏最多 2 只守备力低于自身攻击力的表侧怪兽。对方回合保护己方黑羽 1 次免于战斗破坏。', [special('synchro', 'silver', '放弃战斗，破坏最多 2 只怪兽')]);
+  preset(9012916, '效果伤害改为放置黑羽指示物，每个使攻击力下降 700。每回合 1 次，取除全部指示物，使对方 1 只表侧怪兽攻击力相应下降并造成等量伤害。', [ignite('blackDragon', '移除黑羽指示物，削弱对手并造成伤害')]);
+
+  preset(17720747, '不能特殊召唤。通常召唤且己方场上没有其他卡时，抽 1 张并公开，若非怪兽则丢弃该卡并破坏自身。', [special('summon', 'witch', '抽 1 张并公开', { opt: false })], { cannotSpecial: true });
+  preset(2986553, '通常召唤时，可从手牌特召 1 只 4 星以下植物族。对方不能选择己方植物族作为攻击对象。', [trig('summon', [summonFrom(['hand'], { race: '植物', lvMax: 4 })])]);
+  preset(12213463, '己方有龙族或植物族调整时手牌特召。通常召唤时，可从手牌或墓地特召其他蔷薇龙。作为同调素材时，可从卡组送墓 1 只 4 星以上植物族。', [{ t: 'handSS', cond: 'roseTuner' }, special('summon', 'whiteRose', '特召其他蔷薇龙'), trig('synMat', [{ a: 'mill', f: { lvMin: 4, race: '植物' } }], { opt1: true })]);
+  preset(96385345, '战斗破坏对方怪兽后可解放自身，从手牌或卡组守备特召 1 只植物族。手牌丢弃自身可检索 7 星以上植物族。', [trig('battleKill', [summonFrom(['hand', 'deck'], { race: '植物' }, true)], { cost: { tributeSelf: true } }), trig('ignite', [{ a: 'search', f: { race: '植物', lvMin: 7 } }], { where: 'hand', cost: { discardSelf: true } })]);
+  preset(25862681, '每回合各 1 次，可放弃战斗从手牌特召 4 星以下怪兽，或破坏全部场地魔法并回复 1000 LP，再检索不同名场地魔法。', [ignite('fairy', '放弃战斗，手牌特召'), ignite('field', '破坏场地魔法并回复 1000 LP')]);
+  preset(2403771, '每回合 1 次，可公开卡组的 3 张装备魔法，随机 1 张加入手牌。被破坏时可送墓自身的装备魔法代替。', [ignite('tool', '从 3 张装备魔法中随机获得 1 张')]);
+  preset(65749035, '每回合 1 次，丢弃 1 至 2 张手牌，破坏相同数量的对方场上卡。', [ignite('gungnir', '丢弃手牌，破坏对方的卡')], { nonTunerAttr: '水' });
+  preset(40139997, '同调召唤时可除外双方全部墓地。以黑蔷薇龙或植物族同调为素材时还可破坏场上其他卡。可解放自身无效对方破坏效果，再特召黑蔷薇龙。', [special('synchro', 'ruddy', '除外双方墓地的全部卡')]);
+  preset(68124775, '同调召唤时，除外对方场上 1 只表侧同调怪兽。', [special('synchro', 'orient', '除外对方 1 只同调怪兽', { opt: false })]);
+  preset(59797187, '伤害步骤结束时，与这张卡战斗的对方怪兽变为里侧守备表示。');
+  preset(10375182, '己方战士族攻击力 +400。自己有其他怪兽时，不能被选为攻击对象。');
+  preset(2460565, '通常召唤时，可从手牌特召 1 只 4 星以下怪兽。保护己方其他战士族不被选择为攻击对象。', [trig('summon', [summonFrom(['hand'], { lvMax: 4 })])]);
+  preset(63364266, '场上每有 1 只其他地属性战士族同调，攻击力 +300。可特召战斗破坏的对方怪兽，其攻击力减半。');
+  preset(98637386, '每回合 1 次，可特召战斗破坏的对方怪兽。该怪兽造成的战斗伤害减半。');
+  preset(97204936, '调整＋调整以外的怪兽 1 只以上。无效果同调怪兽。');
+  preset(76774528, '每回合 1 次，破坏双方场上各 1 张卡。被对方破坏送墓时可复活墓地 1 只非同调废铁怪兽。', [ignite('scrap', '各破坏双方场上 1 张卡')]);
+
+  const tgEnd = '被破坏送墓的回合结束时，可检索 1 只不同名科技属怪兽。';
+  preset(1315120, '只有对方有怪兽时手牌特召。' + tgEnd, [oppOnly]);
+  preset(293542, '4 星以下怪兽特殊召唤时可从手牌特召。' + tgEnd);
+  preset(36687247, '攻击时伤害步骤内攻击力 +400。' + tgEnd, [], { directBonus: 400 });
+  preset(24943456, '造成贯通伤害。在场上被破坏时抽 1 张。', [{ t: 'pierce' }], { pierce: true, nonTunerArch: 'T.G.' });
+  preset(84815190, '每回合 1 次，破坏场上 1 张卡。表侧在场期间可无效并破坏对方 1 次发动。准备阶段可返回额外并复活墓地 1 只 9 星以下怪兽。', [trig('ignite', [destroy]), { t: 'negate', kinds: ['spell', 'trap', 'monster'], destroy: true, quick: true }]);
+  preset(42280216, '只有对方有怪兽时手牌特召。在场上被破坏送墓时可检索赤蚁或苏帕伊。', [oppOnly]);
+  preset(66818682, '被选为攻击对象时，回复攻击怪兽攻击力一半的 LP。被破坏时可复活墓地的太阳龙。');
+  preset(39823987, '被战斗破坏送墓时，破坏战斗对手并造成其攻击力一半的伤害。被破坏的下个准备阶段可复活月影龙。');
+  preset(39648965, '场上每有 1 只其他机皇，攻击力 +100。每回合 1 次，让己方其他机皇的攻击造成贯通伤害。', [], { pierce: false });
+
   // ---------- 用扩展卡池组成的角色卡组 ----------
   const EN = {};
   for (const d of Object.values(C)) if (d.en && !EN[d.en]) EN[d.en] = d.id;
@@ -253,8 +330,8 @@
     name: '十六夜秋', ace: EN['Black Rose Dragon'], skill: 'rose_bloom',
     main: [].concat(R('Witch of the Black Rose', 2), R('Twilight Rose Knight', 2), R('Red Rose Dragon', 1), R('Lonefire Blossom', 3), R('Botanical Girl', 3),
       R('Evil Thorn', 2), R('Rose Lover', 2), R('White Rose Dragon', 2), R('Rose Paladin', 1), R('Witch of the Black Forest', 1), R('Mystic Tomato', 2),
-      R('Magic Planter', 1), R('Seed of Deception', 1), R('Monster Reborn', 1).map(() => 'monster_reborn'), R('Trap Hole', 2), R('Waboku', 1), R('Magic Cylinder', 1)),
-    extra: [].concat(R('Splendid Rose', 1), R('Black Rose Dragon', 1), R('Ancient Fairy Dragon', 1), R('Power Tool Dragon', 1), R('Gungnir, Dragon of the Ice Barrier', 1), R('Ruddy Rose Dragon', 1)),
+      R('Seed of Deception', 2), R('Monster Reborn', 1).map(() => 'monster_reborn'), R('Trap Hole', 2), R('Waboku', 1), R('Magic Cylinder', 1)),
+    extra: [].concat(R('Splendid Rose', 1), R('Black Rose Dragon', 1), R('Ancient Fairy Dragon', 1), R('Power Tool Dragon', 1), R('Orient Dragon', 1), R('Ruddy Rose Dragon', 1)),
   }));
   add('trudge', () => ({
     name: '牛尾哲', ace: 'goyo', skill: 'security',
@@ -286,7 +363,9 @@
   add('aporia', () => ({
     name: '阿波利亚', ace: EN['Meklord Army of Wisel'], skill: 'meklord_despair', lp: 12000, elite: true,
     note: '终极对手 · 机皇控制 · LP 12000',
-    main: [].concat(R('Meklord Army of Wisel', 3), R('Meklord Army of Granel', 3), R('Meklord Army of Skiel', 3), rep('red_resonator', 3), power8()),
+    // 机皇兵均为 4 星，配齐 1～4 星调整才能覆盖 5～9 星同调目标。
+    main: [].concat(R('Meklord Army of Wisel', 3), R('Meklord Army of Granel', 3), R('Meklord Army of Skiel', 3),
+      ['chain_resonator', 'red_resonator', 'dark_resonator', 'debris_dragon'], power8().slice(1)),
     extra: ['catastor', 'goyo', 'exploder', 'thought_ruler', 'red_dragon', 'mist_wurm'],
   }));
   Object.assign(SKILLS, {
@@ -301,6 +380,8 @@
     security: { name: '治安维持局', text: '每局 1 次（主要阶段）：从卡组把 1 张陷阱卡加入手牌。' },
   });
 
-  const api = { CARDS: C, DECKS, SKILLS };
+  const Materials = (typeof module !== 'undefined' && module.exports) ? require('./materials.js') : root.YGOMaterials;
+  Materials.configure(C);
+  const api = { CARDS: C, DECKS, SKILLS, Materials };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.YGOCards = api;
 })(this);

@@ -53,19 +53,21 @@
     const turns = groupTurns(events), out = [];
     const mine = opts.me == null ? 0 : opts.me, win = !!opts.win;
     const damageEvents = events.filter((e) => e.type === 'damage' && damageOf(e) > 0);
-    const mineDamage = damageEvents.filter((e) => e.players[mine] && e.message.includes(`${e.players[mine].name} 受到`));
+    const mineDamage = damageEvents.filter((e) => e.players?.[mine] && e.message.includes(`${e.players[mine].name} 受到`));
     const biggest = mineDamage.sort((a, b) => damageOf(b) - damageOf(a))[0];
     const missed = turns.filter((t) => t.actor === mine && t.events.some((e) => e.canSynchro && e.canSynchro.length)
       && !t.events.some((e) => /同调召唤/.test(e.message)));
-    const final = events[events.length - 1], fp = final && final.players[mine];
+    // 抽空失败等情况可能在胜负日志之后继续记录一条没有快照的效果文字。
+    const final = events.slice().reverse().find((e) => e.type === 'result' && e.players?.[mine]);
+    const fp = final?.players[mine];
     if (!win) {
       if (biggest && damageOf(biggest) >= 1500) out.push({ level: 'high', title: `第 ${biggest.turn} 回合承受 ${damageOf(biggest)} 伤害`, text: '这是本局最大的单次失血。回看该事件前的场面，检查是否应提前盖陷阱或改为守备表示。', turn: biggest.turn });
       if (missed.length) out.push({ level: 'mid', title: `有 ${missed.length} 个回合可同调但未同调`, text: `第 ${missed.map((t) => t.turn).join('、')} 回合曾满足同调素材。复盘当时是否有更好的同调目标，或确实需要保留素材。`, turn: missed[0].turn });
       if (fp && fp.hand >= 4) out.push({ level: 'mid', title: `败北时仍有 ${fp.hand} 张手牌`, text: '回看这些手牌中是否有能立刻展开、解场或盖放的卡；如果都是高星或条件卡，则应调整卡组结构。' });
-      if (fp && !fp.monsters.some(Boolean)) out.push({ level: 'mid', title: '终局场上没有怪兽', text: '终局缺少怪兽。复盘是否应更早铺设防线；若致死来自效果伤害或可直接攻击怪兽，则应优先检查对应的无效与防护手段。' });
+      if (Array.isArray(fp?.monsters) && !fp.monsters.some(Boolean)) out.push({ level: 'mid', title: '终局场上没有怪兽', text: '终局缺少怪兽。复盘是否应更早铺设防线；若致死来自效果伤害或可直接攻击怪兽，则应优先检查对应的无效与防护手段。' });
     } else {
-      const syn = events.filter((e) => e.type === 'synchro').length;
-      out.push({ level: 'good', title: `胜利复盘：完成 ${syn} 次同调关键事件`, text: '可以展开下方回合卡片，查看形成胜势的召唤与攻击顺序。' });
+      const syn = events.filter((e) => e.actor === mine && e.type === 'synchro' && e.message.includes('同调召唤！')).length;
+      out.push({ level: 'good', title: `我方完成 ${syn} 次同调召唤`, text: '可以展开下方回合卡片，查看形成胜势的召唤与攻击顺序。' });
     }
     if (opts.deck) {
       const a = Lab.analyze(opts.deck), bad = a.diagnostics.filter((d) => d.severity === 'error' || d.severity === 'warn').slice(0, 2);
@@ -74,13 +76,42 @@
     if (!out.length) out.push({ level: 'info', title: '没有发现明显的单一失误', text: '这局更可能由资源交换和抽牌差异决定。重点比较双方每回合结束时的场面。' });
     return out;
   }
+  // 只复制开局时的原始牌表，不保存洗牌结果、实例属性或未公开的手牌。
+  function snapshotDeck(deck) {
+    if (!deck) return null;
+    return { name: deck.name, skill: deck.skill, ace: deck.ace, lp: deck.lp, main: deck.main.slice(), extra: deck.extra.slice() };
+  }
+  function playableDeck(d) {
+    if (!d || !Object.hasOwn(Cards.SKILLS, d.skill)
+      || !Array.isArray(d.main) || d.main.length < 20 || d.main.length > 30
+      || !Array.isArray(d.extra) || d.extra.length > 6) return false;
+    const counts = new Map();
+    for (const id of d.main.concat(d.extra)) {
+      if (!Object.hasOwn(CARDS, id)) return false;
+      const n = (counts.get(id) || 0) + 1;
+      if (n > 3) return false;
+      counts.set(id, n);
+    }
+    return true;
+  }
+  function retryDecks(report, lookup = (id) => Cards.DECKS[id]) {
+    const decks = report.decks || [lookup(report.myDeckKey), lookup(report.oppKey)];
+    if (!Array.isArray(decks) || decks.length !== 2 || !decks.every(playableDeck)) return null;
+    return decks.map(snapshotDeck);
+  }
   function finalize(events, opts) {
     opts = opts || {};
     const id = opts.id || `r${Date.now()}`;
-    const clean = (events || []).filter(Boolean).slice(-160);
-    return { id, time: opts.time || Date.now(), win: !!opts.win, reason: opts.reason || '', turns: opts.turns || 0,
+    const all = (events || []).filter(Boolean);
+    const analysis = insights(all, opts);
+    const clean = all.slice(-160);
+    const report = { id, time: opts.time || Date.now(), win: !!opts.win, reason: opts.reason || '', turns: opts.turns || 0,
       mine: opts.mine || '', opp: opts.opp || '', myDeckKey: opts.myDeckKey || '', oppKey: opts.oppKey || '', custom: !!opts.custom,
-      hard: !!opts.hard, seed: opts.seed, first: opts.first, oppLP: opts.oppLP, events: clean, turnGroups: groupTurns(clean), insights: insights(clean, opts) };
+      storyId: opts.storyId, decks: opts.deck && opts.oppDeck ? [snapshotDeck(opts.deck), snapshotDeck(opts.oppDeck)] : undefined,
+      hard: !!opts.hard, seed: opts.seed, first: opts.first, oppLP: opts.oppLP, events: clean, totalEvents: all.length, insights: analysis };
+    // 回合分组由事件推导，不在 localStorage 中重复存储同一组快照。
+    Object.defineProperty(report, 'turnGroups', { value: groupTurns(clean) });
+    return report;
   }
   function demo() {
     const p = (name, lp, monsters) => ({ name, lp, hand: 3, deck: 17, gy: 2, extra: 5, monsters: (monsters || []).concat(Array(5).fill(null)).slice(0, 5), st: Array(5).fill(null) });
@@ -93,6 +124,6 @@
     ];
     return finalize(events, { id: 'demo', win: false, reason: 'LP 归零', turns: 5, mine: '不动游星', opp: '杰克·阿特拉斯', me: 0, deck: Cards.DECKS.yusei, myDeckKey: 'yusei', oppKey: 'jack', hard: true, seed: 42 });
   }
-  const API = { capture, classify, groupTurns, insights, finalize, demo };
+  const API = { capture, classify, groupTurns, insights, snapshotDeck, playableDeck, retryDecks, finalize, demo };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.YGOReport = API;
 })(this);

@@ -225,14 +225,23 @@ def parse_actions(s):
         m = re.search(r'up to (\d)', S)
         acts.append({'a': 'destroy', 'what': 'mon', 'n': int(m.group(1)) if m else 1, 'side': 'opp' if 'opponent controls' in S else 'any',
                      'faceUp': bool(re.search(r'face-up', S)), 'pos': 'def' if re.search(r'Defense Position monster', S) else 'atk' if re.search(r'Attack Position monster', S) else None})
+    # 优先识别可从多个区域中选一只的句式。记录起点，让下面的单区域模板只作兜底。
+    # 同一句中若有两个独立的 Special Summon 指令，仍各自解析。
+    summons = {}
+    for m in re.finditer(r"Special Summon (?:1|one|up to \d) (?!copy)(.{1,110}?) from your (hand, Deck, (?:and/)?or (?:GY|Graveyard)|hand or Deck|Deck or hand|hand or (?:GY|Graveyard)|Deck or (?:GY|Graveyard)|hand and/or Deck|Deck|hand|GY|Graveyard)", S):
+        d, loc = m.group(1), m.group(2)
+        if 'this card' in d or re.search(r'Extra Deck|banish', d): continue
+        locs = [k for k, w in (('hand', 'hand'), ('deck', 'Deck'), ('gy', 'GY'), ('gy', 'Graveyard')) if w in loc]
+        f = filt_from(d + (' monster' if 'monster' not in d else '')); f['kind'] = 'monster'
+        summons[m.start()] = {'a': 'ssFrom', 'locs': sorted(set(locs)), 'f': f, 'def': 'Defense Position' in S[m.end():m.end() + 40]}
     m = re.search(r'Special Summon (1|one) (.{0,80}?)monster (from|in) (your|either player\'s|either) (GY|Graveyard)', S, re.I) \
         or re.search(r'target (1|one) (.{0,80}?)monster in (your|either) (GY|Graveyard|player\'s Graveyard)(;| and) Special Summon', S, re.I)
-    if m and 'this card' not in S[:S.find('Special Summon')]:
+    if m and m.start() not in summons and 'this card' not in S[:S.find('Special Summon')]:
         acts.append({'a': 'revive', 'f': filt_from(m.group(2)), 'any': 'either' in m.group(0)})
     m = re.search(r'Special Summon (1|one) (.{0,90}?)monsters?( with [^;.]{0,40}?)? from your Deck', S, re.I)
-    if m: acts.append({'a': 'deckSS', 'f': filt_from(m.group(2) + ' monster' + (m.group(3) or '')), 'def': 'Defense Position' in S})
+    if m and m.start() not in summons: acts.append({'a': 'deckSS', 'f': filt_from(m.group(2) + ' monster' + (m.group(3) or '')), 'def': 'Defense Position' in S})
     m = re.search(r'Special Summon (1|one) (.{0,80}?)monsters? from your hand', S, re.I)
-    if m and 'this card' not in m.group(2): acts.append({'a': 'handSS', 'f': filt_from(m.group(2) + ' monster')})
+    if m and m.start() not in summons and 'this card' not in m.group(2): acts.append({'a': 'handSS', 'f': filt_from(m.group(2) + ' monster')})
     m = re.search(r'send (1|one) (.{0,80}?) from your Deck to the (GY|Graveyard)', S, re.I)
     if m: acts.append({'a': 'mill', 'f': filt_from(m.group(2))})
     m = re.search(r'this card gains (\d+) ATK', S, re.I)
@@ -241,7 +250,6 @@ def parse_actions(s):
     if m: acts.append({'a': 'weakenAll', 'n': int(m.group(1))})
     m = re.search(r'all monsters you control gain (\d+) ATK', S, re.I)
     if m: acts.append({'a': 'pumpAll', 'n': int(m.group(1))})
-    if re.search(r'Special Summon this card from your (GY|Graveyard)', S) and not acts: acts.append({'a': 'selfRevive'})
     if re.search(r'your opponent discards (1|one) card', S, re.I): acts.append({'a': 'oppDiscard'})
     m = re.search(r'[Aa]dd (1|one) (.{0,90}?) from your Deck to your hand', S)
     if m and 'Graveyard' not in m.group(2): acts.append({'a': 'search', 'f': filt_from(m.group(2))})
@@ -260,13 +268,7 @@ def parse_actions(s):
     if m and 'opponent' in S and not acts:
         acts.append({'a': 'flipPos', 'all': m.group(1).lower() == 'all'})
     acts = parse_target(S) + acts
-    # 通用特召：Special Summon 1 "X" / 1 Level 4 or lower ... from your hand / Deck / GY
-    for m in re.finditer(r"Special Summon (?:1|one|up to \d) (?!copy)(.{1,110}?) from your (hand, Deck, (?:and/)?or (?:GY|Graveyard)|hand or Deck|Deck or hand|hand or (?:GY|Graveyard)|Deck or (?:GY|Graveyard)|hand and/or Deck|Deck|hand|GY|Graveyard)", S):
-        d, loc = m.group(1), m.group(2)
-        if 'this card' in d or re.search(r'Extra Deck|banish', d): continue
-        locs = [k for k, w in (('hand', 'hand'), ('deck', 'Deck'), ('gy', 'GY'), ('gy', 'Graveyard')) if w in loc]
-        f = filt_from(d + (' monster' if 'monster' not in d else '')); f['kind'] = 'monster'
-        acts.append({'a': 'ssFrom', 'locs': sorted(set(locs)), 'f': f, 'def': 'Defense Position' in S[m.end():m.end() + 40]})
+    acts.extend(summons.values())
     m = re.search(r"[Aa]dd (?:1|one) (.{1,100}?) from your (Deck or (?:GY|Graveyard)|(?:GY|Graveyard) or Deck) to your hand", S)
     if m: acts.append({'a': 'search', 'f': filt_from(m.group(1)), 'gy': True})
     m = re.search(r'Special Summon this card(?! to your opponent)( from (your )?(hand|GY|Graveyard|hand or (GY|Graveyard)))?( in (face-up )?Defense Position)?', S)
@@ -438,6 +440,11 @@ def parse_monster(d, desc):
         quick = trig == 'ignite' and bool(re.search(r"Quick Effect|During either player's|During your opponent's|during either player's|during your opponent's|During the Battle Phase", pre))
         fx.append({'t': 'trig', 'on': trig, 'acts': acts, 'cost': cost, 'opt': 'you can' in body.lower(), 'opt1': once_all or trig == 'ignite',
                    'where': where, 'conds': conds, 'quick': quick})
+        if trig == 'died':
+            if re.search(r"by (?:a |an opponent's )?card effect|by the effect of", pre):
+                fx[-1]['cause'] = 'effect'
+            elif 'this card is destroyed' in pre:
+                fx[-1]['cause'] = 'destroy'
         notes.append({'flip': '反转', 'summon': '召唤时', 'summonAny': '召唤 / 特召时', 'synchro': '同调召唤时', 'synMat': '作为同调素材时',
                       'battleKill': '战斗破坏怪兽时', 'battleDied': '被战斗破坏时', 'hit': '造成战斗伤害时',
                       'ignite': ('快速·' if quick else '') + {'hand': '手牌起动', 'gy': '墓地起动', 'both': '手牌/墓地起动'}.get(where, '起动'),

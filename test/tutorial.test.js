@@ -71,10 +71,15 @@ test('教程7～8：魔法干扰连锁与星尘龙无效破坏目标可达成', 
   await d.activateSpell(1, hand(d, 1, 'p55144522').uid);
   assert.ok(x.t.check(d));
 
+  await d.endTurn();
+  assert.equal(x.t.expired(d), false);
+
   x = await open(7, [respond, pass]); d = x.d;
   await d.activateSpell(1, hand(d, 1, 'p12580477').uid);
   assert.ok(x.t.check(d));
   assert.equal(mon(d, 0, 'stardust'), undefined, '星尘龙先解放自身');
+  await d.endTurn();
+  assert.equal(x.t.expired(d), false);
 });
 
 test('残局9～10：攻击顺序斩杀与指定素材召唤星尘龙目标可达成', async () => {
@@ -88,4 +93,32 @@ test('残局9～10：攻击顺序斩杀与指定素材召唤星尘龙目标可�
   const ids = ['debris_dragon', 'shield_warrior', 'sonic_chick'].map((id) => mon(d, 0, id).uid);
   await d.synchroSummon(0, extra(d, 0, 'stardust').uid, ids);
   assert.ok(x.t.check(d));
+});
+
+test('残局9～10：超过指定回合即失败，晚到的胜利或同调不能补算，重试恢复目标', async () => {
+  for (const i of [8, 9]) {
+    const { d, t } = await open(i);
+    assert.equal(t.expired(d), false);
+    await d.endTurn();
+    assert.equal(t.expired(d), true);
+    d.winner = 0;
+    d.P(0).monsters[0] = { id: 'stardust', summonKind: 'synchro' };
+    assert.equal(t.check(d), false);
+    const retry = await open(i);
+    assert.equal(t.expired(retry.d), false);
+    assert.equal(t.check(retry.d), false);
+    assert.equal(retry.d.current, 0);
+  }
+});
+
+test('教程7～8放弃唯一响应窗口后能及时重试', async () => {
+  const decline = { choose: (_d, _p, req) => req.kind === 'yesno' ? [false] : [] };
+  for (const [i, id] of [[6, 'p55144522'], [7, 'p12580477']]) {
+    const { d, t } = await open(i, [decline, pass]);
+    assert.equal(t.expired(d), false);
+    await d.activateSpell(1, hand(d, 1, id).uid);
+    await d.endTurn();
+    assert.equal(t.check(d), false);
+    assert.equal(t.expired(d), true);
+  }
 });

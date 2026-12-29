@@ -11,6 +11,7 @@
     red_resonator: '🔴', flare_resonator: '🔥', battle_fader: '🔕', red_sprinter: '🏃', threatening_roar: '🦁', mist_wurm: '🐍', thought_ruler: '🧠', rush_recklessly: '💪', catastor: '🦿', goyo: '👮', exploder: '💥', red_dragon: '🐲',
   };
   const ARTDIR = (typeof window !== 'undefined' && window.YGO_ARTDIR) || 'art/';
+  const localArt = !root.YGO_ARTDIR && root.YGO_ART_IDS ? new Set(root.YGO_ART_IDS) : null;
   const SUB = { Continuous: ' ∞', Field: ' 场地', Equip: ' 装备', 'Quick-Play': ' 速攻', Counter: ' 反击' };
   const RACE_G = { 龙: '🐉', 战士: '⚔️', 魔法师: '🧙', 天使: '👼', 恶魔: '😈', 不死: '💀', 机械: '⚙️', 水: '🌊', 炎: '🔥', 岩石: '🪨', 鸟兽: '🦅',
     植物: '🌿', 昆虫: '🐞', 雷: '⚡', 兽: '🐺', 兽战士: '🐯', 恐龙: '🦖', 鱼: '🐟', 海龙: '🐍', 爬虫类: '🦎', 念动力: '🔮', 幻龙: '🐲', 幻神兽: '🌟' };
@@ -48,7 +49,7 @@
     let lv;
     if (d.kind === 'monster') lv = `<div class="c-lv">${'<i></i>'.repeat(Math.min(12, d.level || 0))}</div>`;
     else lv = `<div class="c-lv st">【${d.kind === 'spell' ? '魔法卡' : '陷阱卡'}${SUB[d.sub] || (d.continuous ? ' ∞' : '')}】</div>`;
-    const artBg = d.pid ? `<img class="c-img" src="${ARTDIR}${d.pid}.jpg" loading="lazy" alt="" onerror="this.remove()">` : '';
+    const artBg = d.pid && (!localArt || localArt.has(Number(d.pid))) ? `<img class="c-img" src="${ARTDIR}${d.pid}.jpg" loading="lazy" alt="" onerror="this.remove()">` : '';
     const art = `<div class="c-art ${ART[c.id || d.id] || 'art-' + attr}"><span class="glyph">${GLYPH[d.id] || GLYPH_K(d)}</span>${artBg}</div>`;
     const text = `<div class="c-text"><span class="ty">【${typeLine(d)}】</span>${big ? esc(d.text).replace(/\n/g, '<br>') : esc(d.short || d.text)}</div>`;
     let stat = '';

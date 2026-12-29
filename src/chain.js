@@ -31,17 +31,23 @@
       }
     } finally { this.chainBuild = null; }
     if (stack.length > 1) this.log(`⛓ 组连锁结束，从连锁 ${stack.length} 开始结算`);
-    while (stack.length) {
-      const lk = stack.pop();
-      if (!this.over()) {
-        if (lk.negated) {
-          this.log(`🚫「${lk.name}」的发动被无效`);
-          if (lk.card && lk.negDestroy && this.zoneOf(lk.card)) await this.kill(lk.card, '被无效并破坏');
-        } else await lk.resolve();
+    const previous = this.resolvingChain;
+    this.resolvingChain = true;
+    try {
+      while (stack.length) {
+        const lk = stack.pop();
+        if (!this.over()) {
+          if (lk.negated) {
+            this.log(`🚫「${lk.name}」的发动被无效`);
+            if (lk.card && lk.negDestroy && this.zoneOf(lk.card)) await this.kill(lk.card, '被无效并破坏');
+          } else await lk.resolve();
+        }
+        if (lk.after) await lk.after();
       }
-      if (lk.after) await lk.after();
+    } finally {
+      this.resolvingChain = previous;
+      this.chain = [];
     }
-    this.chain = [];
   };
 
   // ---------- 可以响应的选项 ----------
@@ -86,7 +92,7 @@
         for (const c of pl.hand) {
           if (c.def.kind !== 'spell' || c.def.sub !== 'Quick-Play' || !c.def.pool || this.freeZone(q, 'st') < 0) continue;
           const f = fxOf(c).find((x) => x.t === 'act');
-          if (!f || f.cond === 'unknown' || f.when || !this.gCostOk(q, f.cost, c) || !this.gCanActs(q, f.acts, c, ctx)) continue;
+          if (!f || f.cond === 'unknown' || f.when || !this.gConds(q, f.conds, c) || !this.gCostOk(q, f.cost, c) || !this.gCanActs(q, f.acts, c, ctx)) continue;
           out.push({ type: 'st', card: c, f, fromHand: true, label: `从手牌发动「${c.def.name}」`, desc: this.gActsText(f.acts) });
         }
       }
@@ -113,7 +119,7 @@
       for (const c of pl.hand) {
         if (!c.def.pool) continue;
         const f = fxOf(c).find((x) => x.t === 'handAttack');
-        if (!f || (f.direct && ctx.target)) continue;
+        if (!f || (f.direct && ctx.target) || !this.gCostOk(q, f.cost, c)) continue;
         if (f.acts.some((a) => a.a === 'selfSS') && this.freeZone(q) < 0) continue;
         out.push({ type: 'handAtk', card: c, f, label: `从手牌发动「${c.def.name}」`, desc: f.acts.map((a) => ({ selfSS: '特殊召唤这张卡', negateAtk: '无效那次攻击', endBattle: '结束战斗阶段', noDamage: '这次战斗不受伤害', killAttacker: '破坏攻击怪兽', draw: '抽卡' }[a.a] || a.a)).join('，') });
       }
@@ -134,18 +140,17 @@
     const v = await this.ask1(q, what, opts.map((o, i) => ({ label: `${o.label}：${o.desc}`, value: i, card: o.card, meta: o })), true, { kind: 'chainResp', ctx, opts });
     const o = opts[v];
     if (!o) return false;
-    await this.gRespond(q, o, ctx);
-    return true;
+    return (await this.gRespond(q, o, ctx)) !== false;
   };
 
   D.gRespond = async function (q, o, ctx) {
     const pl = this.P(q), c = o.card;
+    if (!(await this.gPayCost(q, o.f.cost, c))) return false;
     if (o.type === 'negate') {
       const f = o.f;
       if (o.zone === 'set') { c.faceUp = true; this.log(`📕 ${pl.name} 发动反击陷阱「${c.def.name}」`); this.changed(); await this.fx({ type: 'activate', card: c, p: q }); }
       else this.log(`✦ ${pl.name} 发动「${c.def.name}」的效果`);
       if (o.zone === 'field') c.used['n' + o.i] = true;
-      await this.gPayCost(q, f.cost, c);
       await this.chainRun({ p: q, card: c, kind: o.zone === 'set' ? 'trap' : 'monster', name: c.def.name, acts: [{ a: 'negateLink' }],
         resolve: async () => { ctx.link.negated = true; ctx.link.negDestroy = f.destroy; await this.effectFx(c, `无效「${ctx.link.name}」的发动${f.destroy ? '并破坏' : ''}！`); },
         after: () => { if (o.zone === 'set' && this.zoneOf(c)) this.toGY(c); } });
@@ -162,7 +167,6 @@
       this.log(`${isTrap ? '📕' : '📗'} ${pl.name} 发动${isTrap ? '陷阱' : '魔法'}「${c.def.name}」`);
       this.changed();
       await this.fx({ type: 'activate', card: c, p: q });
-      await this.gPayCost(q, f.cost, c);
       await this.chainRun({ p: q, card: c, kind: isTrap ? 'trap' : 'spell', name: c.def.name, acts: f.acts, resolve: () => this.gDoActs(q, f.acts, c, ctx),
         after: () => { if (this.zoneOf(c) && !c.def.continuous) this.toGY(c); } });
       this.changed();
@@ -173,7 +177,6 @@
       c.used['g' + o.i] = true;
       this.gOnce = this.gOnce || {}; this.gOnce[q + ':' + c.def.id + ':' + o.i] = this.turn;
       this.log(`✦ ${pl.name} 发动「${c.def.name}」的快速效果`);
-      await this.gPayCost(q, f.cost, c);
       await this.chainRun({ p: q, card: c, kind: 'monster', name: c.def.name, acts: f.acts,
         resolve: async () => { await this.effectFx(c, this.gActsText(f.acts)); await this.gDoActs(q, f.acts, c, ctx); } });
       this.changed();
@@ -182,7 +185,6 @@
     if (o.type === 'handAtk') {
       const f = o.f;
       this.log(`✦ ${pl.name} 从手牌发动「${c.def.name}」`);
-      if (f.cost && f.cost.discardSelf) { this.removeFrom(pl.hand, c); pl.gy.push(c); }
       await this.chainRun({ p: q, card: c, kind: 'monster', name: c.def.name, resolve: async () => {
         await this.effectFx(c, o.desc);
         for (const a of f.acts) {

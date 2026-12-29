@@ -1,68 +1,151 @@
-// v5：主菜单 / 剧情对话 / 任务 / 卡包 / 图鉴分页 / 用克罗卡组完整打一局
+'use strict';
+const assert = require('node:assert/strict');
+const { once } = require('node:events');
 const { chromium } = require('playwright');
-const out = __dirname + '/shots';
-(async () => {
-  require('fs').mkdirSync(out, { recursive: true });
-  const b = await chromium.launch(); const page = await b.newPage({ viewport: { width: 1440, height: 900 } });
-  const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error' && !/404|Failed to load resource/.test(m.text())) errors.push(m.text()); });
-  await page.goto('http://127.0.0.1:8765/?fast');
-  await page.evaluate(() => localStorage.clear()); await page.reload();
-  await page.screenshot({ path: out + '/v5-menu.png' });
-  // 图鉴
-  await page.click('#mDex'); await page.waitForTimeout(800);
-  await page.selectOption('#fImpl', 'full'); await page.waitForTimeout(300);
-  await page.hover('#pool .pc >> nth=3'); await page.waitForTimeout(500);
-  await page.screenshot({ path: out + '/v5-dex.png' });
-  await page.fill('#dQ', '黑羽'); await page.waitForTimeout(600);
-  await page.hover('#pool .pc >> nth=0'); await page.waitForTimeout(400);
-  await page.screenshot({ path: out + '/v5-dex-bw.png' });
-  const pages = await page.$eval('#pageBar', (e) => e.innerText);
-  await page.click('#dBack');
-  // 剧情
-  await page.click('#mStory'); await page.waitForTimeout(300);
-  await page.screenshot({ path: out + '/v5-story.png' });
-  await page.click('.chap >> nth=0'); await page.waitForTimeout(700);
-  await page.screenshot({ path: out + '/v5-dialog.png' });
-  await page.click('.dlg-skip');
-  const playOut = async () => {
-    const t0 = Date.now();
-    while (Date.now() - t0 < 150000) {
-      if (await page.$('.dlg')) { await page.click('.dlg-skip').catch(() => {}); continue; }
-      if (await page.$('#goBack')) return true;
-      const m = await page.$('.modal .opts button'); if (m) { await m.click().catch(() => {}); continue; }
-      const no = await page.$('.modal #mNo'); if (no) { await no.click().catch(() => {}); continue; }
-      const end = await page.$('#bEnd:not([disabled])');
-      if (end) {
-        const c = await page.$('#p0 .hand .card.can'); if (c) { await c.click(); const it = await page.$('#menu button'); if (it) { await it.click(); await page.waitForTimeout(80); continue; } }
-        const syn = await page.$('#bSyn:not([disabled])'); if (syn) { await syn.click(); await page.waitForSelector('.modal'); await page.click('.modal .opts button'); const ok = await page.$('#bSynOk:not([disabled])'); if (ok) await ok.click(); else await page.click('#bCancel'); continue; }
-        const bat = await page.$('#bBattle:not([disabled])'); if (bat) { await bat.click(); await page.waitForTimeout(150); continue; }
-        const a = await page.$('#p0 .card.can');
-        if (a && await page.evaluate(() => window.__ygo.duel.phase === 'battle')) { await a.click(); const atk = await page.$('#menu button:has-text("攻击")'); if (atk) { await atk.click(); const dir = await page.$('#bDirect'); if (dir) await dir.click(); else { const tg = await page.$('#p1 .card.target'); if (tg) await tg.click(); else await page.click('#bCancel'); } continue; } }
-        await end.click();
-      }
-      await page.waitForTimeout(80);
+const { createServer } = require('../../tools/serve');
+const recovery = require('./recovery.cjs');
+
+const errors = [];
+async function openPage(browser, width, height) {
+  const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 960, reducedMotion: 'reduce' });
+  page.setDefaultTimeout(6000);
+  page.on('pageerror', (err) => errors.push(err.message));
+  page.on('console', (msg) => { if (msg.type() === 'error') errors.push(msg.text()); });
+  page.on('response', (res) => { if (!res.ok() && res.status() !== 304) errors.push(res.status() + ' ' + res.url()); });
+  return page;
+}
+async function fits(page, label) {
+  const bad = await page.evaluate(() => {
+    const selectors = 'button, select, .menu-grid, .side, .board, .zone, .hand, .lesson, .lab-panel, #tutorialGuide, .report-row';
+    const offenders = [...document.querySelectorAll(selectors)].filter((e) => {
+      const r = e.getBoundingClientRect();
+      return r.width && (r.x < -1 || r.right > innerWidth + 1);
+    }).map((e) => e.id || e.className);
+    if (document.body.scrollWidth > innerWidth + 1) offenders.push('页面宽度 ' + document.body.scrollWidth);
+    return [...new Set(offenders)];
+  });
+  assert.deepEqual(bad, [], label + ' ' + page.viewportSize().width + 'px 页面横向溢出 ' + bad.join('、'));
+}
+async function mobile(browser, baseURL, width, height) {
+  const page = await openPage(browser, width, height);
+  try {
+    await page.goto(baseURL + '/?fast');
+    await fits(page, '菜单');
+    for (const id of ['mMission', 'mShop', 'mStory', 'mFree', 'mTutorial', 'mLab']) {
+      await page.tap('#' + id);
+      await fits(page, id);
+      await page.tap('#tbHome');
     }
-    return false;
-  };
-  const fin = await playOut();
-  await page.screenshot({ path: out + '/v5-result.png' });
-  const res = await page.evaluate(() => { const d = window.__ygo.duel; return { winner: d.winner, turn: d.turn, opp: d.P(1).name, myLog: d.logs.slice(-4) }; });
-  await page.click('#goBack').catch(() => {});
-  // 任务 & 商店
-  await page.click('#tbHome').catch(() => {});
-  await page.click('#mMission'); await page.waitForTimeout(200);
-  await page.screenshot({ path: out + '/v5-missions.png' });
-  const claim = await page.$('#bClaimAll:not([disabled])'); if (claim) await claim.click();
-  await page.click('#tbHome'); await page.click('#mShop'); await page.waitForTimeout(200);
-  await page.click('#bOpen'); await page.waitForTimeout(1500);
-  await page.screenshot({ path: out + '/v5-pack.png' });
-  // 自由对战：克罗 vs 十六夜秋，截对局画面
-  await page.click('#tbHome'); await page.click('#mFree');
-  await page.click('.hero[data-k="crow"][data-side="mine"]'); await page.click('.hero[data-k="aki"][data-side="opp"]');
-  await page.click('#bStart'); await page.waitForTimeout(1500);
-  for (let i = 0; i < 60; i++) { if (await page.$('#bEnd:not([disabled])')) break; const m = await page.$('.modal .opts button'); if (m) await m.click().catch(() => {}); await page.waitForTimeout(100); }
-  await page.hover('#p0 .hand .card >> nth=0').catch(() => {}); await page.waitForTimeout(400);
-  await page.screenshot({ path: out + '/v5-board.png' });
-  console.log(JSON.stringify({ errors: errors.slice(0, 10), pages, fin, res }, null, 1));
-  await b.close();
-})();
+    await page.tap('#mDex');
+    await fits(page, '图鉴');
+    await page.locator('#pool .pc').first().tap();
+    await page.tap('#mClose');
+    await page.tap('#dBack');
+    await page.tap('#mBuild');
+    await page.selectOption('#dTpl', 'yusei');
+    await fits(page, '组卡');
+    await page.goto(baseURL + '/?fast&tutorial=1');
+    await page.waitForSelector('#bEnd:enabled');
+    await fits(page, '教程');
+    assert.equal(await page.locator('.zone').count(), 20);
+    await page.tap('#p0 .hand .card.can');
+    await fits(page, '操作菜单');
+    await page.tap('#menu button:has-text("通常召唤")');
+    await page.tap('#tNext');
+    await page.waitForSelector('#bEnd:enabled');
+    await fits(page, '上级召唤');
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.tap('#bQuit');
+    await page.waitForSelector('.lesson.done');
+    await page.goto(baseURL + '/?fast&report=demo');
+    await fits(page, '战报');
+    console.log('触屏布局与教程通过', width, height);
+  } finally { await page.close(); }
+}
+async function desktop(browser, baseURL) {
+  const page = await openPage(browser, 1440, 900);
+  try {
+    // 固定先后攻和牌序，实际点击过牌至正常结算，不篡改 LP 或胜负。
+    await page.addInitScript(() => { Math.random = () => 0.2; Date.now = () => 1700000000017; });
+    await page.goto(baseURL + '/?fast');
+    await page.click('#mDex');
+    const counts = [];
+    for (const mode of ['ready', 'experimental', 'sandbox']) {
+      await page.selectOption('#fMode', mode);
+      counts.push(+(/筛出 (\d+)/.exec(await page.innerText('#pageBar'))[1]));
+    }
+    assert.ok(counts[0] > 1600 && counts[1] > counts[0] && counts[2] > counts[1]);
+    await page.selectOption('#fMode', 'ready');
+    await page.fill('#dQ', '黑羽');
+    await page.waitForSelector('#pool .pc[data-id="p2009101"]');
+    await page.click('#dBack');
+    await page.click('#mLab');
+    await page.selectOption('#labAce', 'p2322421');
+    await page.click('#labAuto');
+    await page.click('#labCopy');
+    assert.match(await page.innerText('#dStat'), /卡组合规/);
+    await page.click('#dSave');
+    await page.click('#mShop');
+    await page.click('#bOpen');
+    assert.equal(await page.locator('#packOut .flip').count(), 8);
+    await page.click('#tbHome');
+    await page.click('#mStory');
+    await page.selectOption('#stDeck', 'yusei');
+    await page.click('.chap[data-i="0"]');
+    await page.click('.dlg-skip');
+    await page.selectOption('#chainAsk', 'off');
+    for (let i = 0; i < 80; i++) {
+      const which = await page.waitForFunction(() => {
+        if (document.querySelector('#viewReport')) return 'over';
+        if (document.querySelector('.modal #mNo')) return 'skip';
+        if (document.querySelector('.modal #mOk')) return 'multi';
+        if (document.querySelector('.modal .opts button')) return 'one';
+        if (document.querySelector('#bEnd:enabled')) return 'end';
+      });
+      const action = await which.jsonValue();
+      if (action === 'over') break;
+      if (action === 'skip') await page.click('#mNo');
+      if (action === 'end') await page.click('#bEnd');
+      if (action === 'one') await page.locator('.modal .opts button').first().click();
+      if (action === 'multi') {
+        const n = Number((await page.innerText('#mOk')).match(/\d+/)[0]);
+        for (let k = 0; k < n; k++) await page.locator('.modal .opts button').nth(k).click();
+        await page.click('#mOk');
+      }
+    }
+    await page.click('#viewReport');
+    await page.click('[data-filter="key"]');
+    assert.ok(await page.locator('.report-event.key:visible').count());
+    assert.equal(await page.locator('.report-event:not(.key):visible').count(), 0);
+    await page.click('#reportList');
+    await page.click('.report-row');
+    await page.click('#tbHome');
+    await page.click('#mFree');
+    await page.click('.hero[data-k="crow"][data-side="mine"]');
+    await page.click('.hero[data-k="aki"][data-side="opp"]');
+    await page.click('#bStart');
+    await page.waitForSelector('#bEnd:enabled');
+    assert.equal(await page.locator('#p0 .hand .card').count(), 5);
+    await fits(page, '自由对战');
+    console.log('桌面图鉴、自动组卡、开包、剧情整局、战报、自由对战通过', counts);
+  } finally { await page.close(); }
+}
+
+async function main() {
+  const server = createServer();
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const baseURL = 'http://127.0.0.1:' + server.address().port;
+  let browser;
+  try {
+    browser = await chromium.launch();
+    await Promise.all([desktop(browser, baseURL), ...[[320, 640], [390, 844], [768, 1024]].map(([w, h]) => mobile(browser, baseURL, w, h))]);
+    await recovery(browser, baseURL);
+    assert.deepEqual(errors, []);
+    console.log('异常恢复、存档降级及原始牌序再战通过');
+  } finally {
+    if (browser) await browser.close();
+    server.close();
+  }
+}
+main().catch((err) => { console.error(err, errors); process.exitCode = 1; });

@@ -8,12 +8,13 @@
   const { TUTORIALS } = Tutorial;
   const Lab = YGODeckLab;
   const Report = YGOReport;
+  const storage = YGOProgress.storage;
   const $ = (s, el) => (el || document).querySelector(s);
   const root = $('#root'), menu = $('#menu');
 
   const SPEEDS = { normal: 1, fast: 0.45, off: 0 };
   // 连锁询问：all 每次都问 / key 只问关键时刻 / auto AI 代为决定 / off 从不发动
-  let chainAsk = localStorage.getItem('ygo-chainask') || 'key';
+  let chainAsk = storage.getItem('ygo-chainask') || 'key';
   const RESP_KINDS = { chainResp: 1, attackTrap: 1, summonTrap: 1, fader: 1 };
   function isKeyMoment(d, p, req) {
     if (req.kind === 'attackTrap' || req.kind === 'fader') return true;            // 自己被攻击
@@ -39,11 +40,11 @@
     }
     return askModal(req);
   }
-  const savedSpeed = localStorage.getItem('ygo-speed');
+  const savedSpeed = storage.getItem('ygo-speed');
   const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let speedKey = /[?&]fast/.test(location.search) ? 'off' : (savedSpeed || (reduceMotion ? 'off' : 'normal'));
   let duel = null, me = 0, ai = 1, busy = false, mode = null, logs = [], replayEvents = [];
-  AI.level = localStorage.getItem('ygo-ai') || 'hard';
+  AI.level = storage.getItem('ygo-ai') || 'hard';
 
   const cardHTML = (c, o) => V.cardHTML(c, o, duel);
   const fx = YGOFx.createFx({
@@ -69,12 +70,16 @@
 
   // ---------- 卡组存储 ----------
   const PRESET = { yusei: '🌟', jack: '🔥', kiryu: '💀', crow: '🪶', aki: '🌹', trudge: '🚓', antinomy: '⚙️', sherry: '🌼', godwin: '☀️', aporia: '🤖' };
-  const loadDecks = () => { try { return JSON.parse(localStorage.getItem('ygo-decks') || '[]'); } catch (e) { return []; } };
-  const saveDecks = (ds) => localStorage.setItem('ygo-decks', JSON.stringify(ds));
-  // 8000 LP / 五格场地 600 局困难 AI 验证：542 胜（90.3%）。混用杰克 / 游星与经典强卡，不限定角色。
+  const loadDecks = () => {
+    try {
+      const saved = JSON.parse(storage.getItem('ygo-decks') || '[]');
+      return Array.isArray(saved) ? saved.filter((d) => d && typeof d.id === 'string' && Report.playableDeck(d)) : [];
+    } catch (_) { return []; }
+  };
+  const saveDecks = (ds) => storage.setItem('ygo-decks', JSON.stringify(ds));
   const META_DECK = {
     id: 'builtin-resonance-control-v1', builtin: true, name: '共鸣控制同调', skill: 'kings_presence', ace: 'red_dragon',
-    note: '8000 LP 困难 AI 600 局：90.3%（对原六位角色均 ≥81%）',
+    note: '共鸣者与战士混合构筑，擅长快速同调和解场',
     main: [
       'red_resonator', 'red_resonator', 'red_resonator',
       'mad_archfiend', 'mad_archfiend', 'mad_archfiend',
@@ -91,7 +96,7 @@
   function deckById(id) {
     if (DECKS[id]) return DECKS[id];
     const c = loadDecks().find((x) => x.id === id);
-    return c ? { name: c.name, main: c.main, extra: c.extra, skill: c.skill, ace: c.ace || c.extra.slice(-1)[0] || c.main[0], note: c.note, builtin: c.builtin } : null;
+    return c ? { name: c.name, main: c.main, extra: c.extra, skill: c.skill, ace: c.ace || c.extra.slice(-1)[0] || c.main[0], note: c.builtin ? META_DECK.note : c.note, builtin: c.builtin } : null;
   }
   function validateDeck(dk) {
     const errs = [];
@@ -103,16 +108,21 @@
     if (!dk.main.some((id) => CARDS[id].tuner) && dk.extra.length) errs.push('主卡组没有调整，无法同调召唤（只是提醒）');
     return errs.filter((e) => !e.includes('提醒')).length ? errs : errs.map((e) => '⚠ ' + e);
   }
-  let pick = { mine: localStorage.getItem('ygo-mine') || 'yusei', opp: localStorage.getItem('ygo-opp') || 'jack' };
+  let pick = { mine: storage.getItem('ygo-mine') || 'yusei', opp: storage.getItem('ygo-opp') || 'jack' };
 
   // ---------- 主菜单 ----------
   const Progress = YGOProgress; Progress.load();
   const loadColl = () => Progress.get().coll;
   const PK = () => Object.keys(DECKS);
+  function saveNotice() {
+    if (storage.temporary) return '<p role="alert" class="badge">本机存储不可用或空间不足，部分变更仅保留在本页。请在刷新前检查浏览器存储设置。</p>';
+    if (Progress.trimmed) return '<p role="status" class="badge">本机空间不足，已优先保存进度，部分对局记录未保留。</p>';
+    return '';
+  }
   function topBar(title) {
     const n = Progress.claimable().length;
     return `<div class="topbar"><button id="tbHome">🏠 主菜单</button><b>${title || ''}</b><span class="gems">💎 ${Progress.get().gems}</span>
-      <span class="gems">🃏 收藏 ${Object.keys(Progress.get().coll).length} / ${Object.keys(CARDS).length}</span>${n ? `<span class="badge">${n} 个任务奖励可领取</span>` : ''}</div>`;
+      <span class="gems">🃏 收藏 ${Object.keys(Progress.get().coll).length} / ${Object.keys(CARDS).length}</span>${n ? `<span class="badge">${n} 个任务奖励可领取</span>` : ''}</div>${saveNotice()}`;
   }
   function bindTop() { const b = $('#tbHome'); if (b) b.onclick = startScreen; }
 
@@ -128,9 +138,9 @@
         <div class="mcard" id="mFree"><div class="mi">⚔️</div><h2>自由对战</h2><p>选任意卡组，对战 ${PK().length} 位对手</p></div>
         <div class="mcard" id="mMission"><div class="mi">🎯</div><h2>任务</h2><p>${Progress.MISSIONS.length} 个任务，完成后领取宝石</p>${n ? `<p class="mp" style="color:var(--green)">${n} 个奖励待领取</p>` : ''}</div>
         <div class="mcard" id="mShop"><div class="mi">🎁</div><h2>卡包商店</h2><p>${Progress.PACK_COST} 宝石一包，每包 ${Progress.PACK_SIZE} 张，保底 1 张同调</p></div>
-        <div class="mcard" id="mBuild"><div class="mi">🛠️</div><h2>组卡</h2><p>默认只显示完整实现卡，也可切换实验／沙盒模式（${loadDecks().length} 套已保存）</p></div>
+        <div class="mcard" id="mBuild"><div class="mi">🛠️</div><h2>组卡</h2><p>默认显示可用卡，也可切换实验／沙盒模式（${loadDecks().length} 套已保存）</p></div>
         <div class="mcard lab-entry" id="mLab"><div class="mi">🧪</div><h2>卡组实验室</h2><p>五维评分、同调路线、自动组卡与稳定性补强</p></div>
-        <div class="mcard" id="mDex"><div class="mi">📖</div><h2>卡牌图鉴</h2><p>默认浏览完整实现卡，可切换查看全部卡图和官方效果</p></div>
+        <div class="mcard" id="mDex"><div class="mi">📖</div><h2>卡牌图鉴</h2><p>默认浏览可用卡，可切换查看全部卡图和官方效果</p></div>
         <div class="mcard report-entry" id="mReports"><div class="mi">📊</div><h2>对局战报</h2><p>按回合回看场面、关键操作和失败分析</p><p class="mp">已保存 ${Progress.replays().length} / 8</p></div>
       </div>
       <div class="rules">${rulesHTML()}</div>
@@ -146,6 +156,7 @@
   // ---------- 互动教程 / 残局 ----------
   function tutorialScreen() {
     if (gameOpt && gameOpt.savedChainAsk != null) { chainAsk = gameOpt.savedChainAsk; gameOpt.savedChainAsk = null; }
+    if (gameOpt.savedLevel) { AI.level = gameOpt.savedLevel; gameOpt.savedLevel = null; }
     const s = Progress.get(), cleared = TUTORIALS.filter((t) => s.tutorial[t.id]).length;
     root.innerHTML = `<div class="start tutorial-home">${topBar('互动教程／残局')}
       <div class="tutorial-head"><div><h1>从第一张卡开始，成为同调者</h1><p>每关只学习一个机制。固定手牌、固定场面，没有随机发牌。</p></div>
@@ -166,9 +177,10 @@
   function startTutorial(i) {
     const t = TUTORIALS[i]; if (!t || !Progress.tutorialUnlocked(i, TUTORIALS)) return;
     const savedChainAsk = gameOpt.tutorial && gameOpt.savedChainAsk != null ? gameOpt.savedChainAsk : chainAsk;
+    const savedLevel = gameOpt.savedLevel || AI.level;
     chainAsk = 'all';
     AI.level = 'greedy';
-    newGame(t.mine, t.opp, { myKey: 'tutorial', oppKey: 'tutorial', tutorial: t, tutorialIndex: i, savedChainAsk,
+    newGame(t.mine, t.opp, { myKey: 'tutorial', oppKey: 'tutorial', tutorial: t, tutorialIndex: i, savedChainAsk, savedLevel,
       first: t.first, setup: t.setup, shuffle: false, back: tutorialScreen });
   }
 
@@ -180,7 +192,7 @@
     const m = document.createElement('div'); m.className = 'modal tutorial-result';
     m.innerHTML = `<div class="box"><div class="result-burst">${t.icon}</div><h2>教学目标完成</h2><h3>${V.esc(t.title)}</h3>
       <p>${V.esc(t.lesson)}</p>${got.first ? `<div class="tutorial-reward">首通奖励　💎 +${got.gems}</div>` : '<div class="tutorial-reward replay">再次完成</div>'}
-      <div class="result-actions"><button id="tList">返回关卡</button>${i + 1 < TUTORIALS.length ? '<button class="primary" id="tNext">下一关 ▶</button>' : '<button class="primary" id="tNext">完成教程</button>'}</div></div>`;
+      ${saveNotice()}<div class="result-actions"><button id="tList">返回关卡</button>${i + 1 < TUTORIALS.length ? '<button class="primary" id="tNext">下一关 ▶</button>' : '<button class="primary" id="tNext">完成教程</button>'}</div></div>`;
     document.body.appendChild(m);
     $('#tList', m).onclick = () => { m.remove(); tutorialScreen(); };
     $('#tNext', m).onclick = () => { m.remove(); i + 1 < TUTORIALS.length ? startTutorial(i + 1) : tutorialScreen(); };
@@ -191,7 +203,7 @@
     if (!t || gameOpt.tutorialReported) return;
     gameOpt.tutorialReported = true; reported = duel;
     const m = document.createElement('div'); m.className = 'modal tutorial-result fail';
-    m.innerHTML = `<div class="box"><div class="result-burst">↻</div><h2>再试一次</h2><p>固定局面不会变化，可以按照右侧步骤重新操作。</p>
+    m.innerHTML = `<div class="box"><div class="result-burst">↻</div><h2>再试一次</h2><p>${t.expired?.(duel) ? (t.kind === '残局' ? '本回合已经结束，未达成残局目标。重试会恢复开局场面。' : '已错过发动时机。重新开始后，在对手发动魔法时选择响应。') : '重试会恢复开局场面，可以按照提示重新操作。'}</p>
       <div class="result-actions"><button id="tList">返回关卡</button><button class="primary" id="tRetry">重新开始</button></div></div>`;
     document.body.appendChild(m);
     $('#tList', m).onclick = () => { m.remove(); tutorialScreen(); };
@@ -204,9 +216,9 @@
     const heroCard = (k, mine) => {
       const d = deckById(k); const ace = CARDS[d.ace] || CARDS[d.extra[d.extra.length - 1]] || CARDS[d.main[0]];
       const sel = (mine ? pick.mine : pick.opp) === k;
-      return `<div class="hero ${sel ? 'sel' : ''}" data-k="${k}" data-side="${mine ? 'mine' : 'opp'}">${V.cardHTML({ def: ace, id: ace.id }, { size: 'sm' })}
+      return `<div class="hero ${sel ? 'sel' : ''}" data-k="${V.esc(k)}" data-side="${mine ? 'mine' : 'opp'}">${V.cardHTML({ def: ace, id: ace.id }, { size: 'sm' })}
         <div><h2>${PRESET[k] || '🃏'} ${V.esc(d.name)}</h2><p>王牌：${ace.name}</p><p>主 ${d.main.length} · 额外 ${d.extra.length}</p>
-        <p>技能「${SKILLS[d.skill].name}」</p>${!mine && d.lp ? `<p class="elite-lp">❤ 对手 LP ${d.lp}</p>` : ''}${d.note ? `<p class="meta-note">🏆 ${V.esc(d.note)}</p>` : ''}${DECKS[k] ? '' : `<p><a href="#" data-edit="${k}">✏️ ${d.builtin ? '复制 / 调整' : '编辑'}</a></p>`}</div></div>`;
+        <p>技能「${SKILLS[d.skill].name}」</p>${!mine && d.lp ? `<p class="elite-lp">❤ 对手 LP ${d.lp}</p>` : ''}${d.note ? `<p class="meta-note">🏆 ${V.esc(d.note)}</p>` : ''}${DECKS[k] ? '' : `<p><a href="#" data-edit="${V.esc(k)}">✏️ ${d.builtin ? '复制 / 调整' : '编辑'}</a></p>`}</div></div>`;
     };
     root.innerHTML = `<div class="start">${topBar('自由对战')}
       <h3 class="sect">① 你的卡组</h3>
@@ -224,12 +236,12 @@
     root.querySelectorAll('.hero[data-k]').forEach((el) => el.onclick = (e) => {
       if (e.target.dataset.edit) { e.preventDefault(); return builder(e.target.dataset.edit, { back: freeScreen }); }
       pick[el.dataset.side] = el.dataset.k;
-      localStorage.setItem('ygo-' + el.dataset.side, el.dataset.k);
+      storage.setItem('ygo-' + el.dataset.side, el.dataset.k);
       freeScreen();
     });
     $('#bNewDeck').onclick = () => builder(null, { back: freeScreen });
     $('#bStart').onclick = () => {
-      const lv = root.querySelector('input[name=lv]:checked'); AI.level = lv ? lv.value : 'hard'; localStorage.setItem('ygo-ai', AI.level);
+      const lv = root.querySelector('input[name=lv]:checked'); AI.level = lv ? lv.value : 'hard'; storage.setItem('ygo-ai', AI.level);
       const oppKey = pick.opp === 'random' ? PK()[Math.floor(Math.random() * PK().length)] : pick.opp;
       const mine = deckById(pick.mine);
       const errs = validateDeck(mine).filter((e) => !e.startsWith('⚠'));
@@ -245,22 +257,22 @@
     root.innerHTML = `<div class="start">${topBar('剧情模式')}
       <div class="story-list">${Progress.STORY.map((c, i) => {
         const open = Progress.storyUnlocked(i), clear = s.story[c.id];
-        const od = DECKS[c.opp];
+        const od = c.deck || DECKS[c.opp];
         return `<div class="chap ${open ? '' : 'lock'} ${clear ? 'clear' : ''}" data-i="${i}" style="--bg:${c.bg}">
-          <div class="ct">${c.title}</div><div class="cs">对手：${od.name}${c.oppLP !== RULES.LP ? ` · LP ${c.oppLP}` : ''}</div>
+          <div class="ct">${c.title}</div><div class="cs">对手：${od.name}${c.deck ? ' · 剧情卡组' : ''}${c.oppLP !== RULES.LP ? ` · LP ${c.oppLP}` : ''}</div>
           <div class="cr">${clear ? '✔ 已通关' : open ? `首通奖励：💎${c.reward.gems}${c.reward.pack ? ` + 卡包 ×${c.reward.pack}` : ''}${c.reward.cards ? ' + 卡牌' : ''}` : '🔒 通关上一章解锁'}</div></div>`;
       }).join('')}</div>
-      <p style="color:var(--dim)">使用卡组：<select id="stDeck">${PK().map((k) => `<option value="${k}" ${pick.mine === k ? 'selected' : ''}>${DECKS[k].name}</option>`).join('')}${loadDecks().map((d) => `<option value="${d.id}" ${pick.mine === d.id ? 'selected' : ''}>${V.esc(d.name)}</option>`).join('')}</select>
+      <p style="color:var(--dim)">使用卡组：<select id="stDeck">${PK().map((k) => `<option value="${k}" ${pick.mine === k ? 'selected' : ''}>${DECKS[k].name}</option>`).join('')}${loadDecks().map((d) => `<option value="${V.esc(d.id)}" ${pick.mine === d.id ? 'selected' : ''}>${V.esc(d.name)}</option>`).join('')}</select>
         （剧情里游星默认用自己的卡组，你也可以换成任意卡组）</p>
     </div>`;
     bindTop();
-    $('#stDeck').onchange = (e) => { pick.mine = e.target.value; localStorage.setItem('ygo-mine', pick.mine); };
+    $('#stDeck').onchange = (e) => { pick.mine = e.target.value; storage.setItem('ygo-mine', pick.mine); };
     root.querySelectorAll('.chap').forEach((el) => el.onclick = () => {
       const i = +el.dataset.i; if (!Progress.storyUnlocked(i)) return;
       const ch = Progress.STORY[i];
       dialogue(ch, ch.intro, () => {
-        AI.level = i >= 3 ? 'hard' : (localStorage.getItem('ygo-ai') || 'hard');
-        newGame(deckById(pick.mine), DECKS[ch.opp], { myKey: pick.mine, oppKey: ch.opp, custom: !DECKS[pick.mine], storyId: ch.id, oppLP: ch.oppLP, back: storyScreen });
+        AI.level = i >= 3 ? 'hard' : (storage.getItem('ygo-ai') || 'hard');
+        newGame(deckById(pick.mine), ch.deck || DECKS[ch.opp], { myKey: pick.mine, oppKey: ch.opp, custom: !DECKS[pick.mine], storyId: ch.id, oppLP: ch.oppLP, back: storyScreen });
       });
     });
   }
@@ -303,28 +315,30 @@
   function shopScreen() {
     root.innerHTML = `<div class="start">${topBar('卡包商店')}
       <div class="pack-wrap"><div class="pack" id="pack"><div class="pk-t">5D's</div><div class="pk-s">SYNCHRO PACK</div><div class="pk-c">💎 ${Progress.PACK_COST}</div></div>
-        <div><p>每包 ${Progress.PACK_SIZE} 张：5 张随机 + 2 张保底「效果已实现」的卡 + 1 张保底同调怪兽。卡池为全部 ${Object.values(CARDS).filter((c) => c.pool).length} 张扩展卡。</p>
-        <p>抽到的卡会加入收藏（同名最多计 3 张），组卡时可以勾选「仅已收集」只看自己的卡。</p>
+        <div><p>每包 ${Progress.PACK_SIZE} 张，含 5 张随机卡、2 张保底效果卡和 1 张保底同调怪兽。3 张保底卡均可在默认卡池使用。</p>
+        <p>同名卡最多收藏 3 张，每张多余的卡返还 ${Progress.EXTRA_CARD_GEMS} 宝石。组卡时可以勾选「仅已收集」。</p>
         <p><button class="primary" id="bOpen" ${Progress.get().gems >= Progress.PACK_COST ? '' : 'disabled'}>打开 1 包</button>
            <button id="bOpen10" ${Progress.get().gems >= Progress.PACK_COST * 10 ? '' : 'disabled'}>连开 10 包</button></p>
-        <p style="color:var(--dim)">宝石不够？去做任务和剧情。</p></div></div>
+        <p style="color:var(--dim)">每局完成对战均有宝石奖励。普通胜利 +${Progress.DUEL_GEMS.win}，困难胜利 +${Progress.DUEL_GEMS.hardWin}，败北 +${Progress.DUEL_GEMS.loss}。退出对局不计。</p></div></div>
       <div id="packOut" class="pack-out"></div>
     </div>`;
     bindTop();
     const open = (n) => {
+      const before = Progress.get().gems;
       let all = [];
       for (let k = 0; k < n; k++) { const r = Progress.openPack(); if (!r) break; all = all.concat(r); }
       if (!all.length) return;
-      Progress.save();
+      const refund = Progress.get().gems + all.length / Progress.PACK_SIZE * Progress.PACK_COST - before;
       shopScreen();
       revealCards(all);
+      if (refund) toastBig(`重复卡返还 💎 +${refund}`);
     };
     $('#bOpen').onclick = () => open(1); $('#bOpen10').onclick = () => open(10);
   }
   function revealCards(ids, el) {
     const out = el || $('#packOut');
     out.innerHTML = ids.map((id, i) => `<div class="flip" style="animation-delay:${Math.min(i, 40) * 90}ms" data-id="${id}"><div class="fi">${V.defHTML(CARDS[id], 'md')}</div></div>`).join('');
-    out.querySelectorAll('.flip').forEach((f) => { f.onmouseenter = () => {}; f.onclick = () => infoModal(CARDS[f.dataset.id].name, `<div style="display:flex;gap:14px">${V.defHTML(CARDS[f.dataset.id], 'lg')}<div style="white-space:pre-line">${V.esc(CARDS[f.dataset.id].text)}${implHTML(CARDS[f.dataset.id])}</div></div>`); });
+    out.querySelectorAll('.flip').forEach((f) => { f.onmouseenter = () => {}; f.onclick = () => infoModal(CARDS[f.dataset.id].name, `<div class="lab-card-modal">${V.defHTML(CARDS[f.dataset.id], 'lg')}<div style="white-space:pre-line">${V.esc(CARDS[f.dataset.id].text)}${implHTML(CARDS[f.dataset.id])}</div></div>`); });
   }
 
   function rulesHTML() {
@@ -344,9 +358,9 @@
     let labDeck = typeof source === 'string' ? JSON.parse(JSON.stringify(DECKS[source] || deckById(source) || DECKS.yusei)) : JSON.parse(JSON.stringify(source));
     let draftDeck = hasDraft ? JSON.parse(JSON.stringify(labDeck)) : null;
     let sourceKey = typeof source === 'string' ? (DECKS[source] ? `p:${source}` : `c:${source}`) : 'draft';
-    const scoreName = { consistency: '稳定性', combo: '展开', offense: '进攻', defense: '防守', removal: '解场', coverage: '完整实现度' };
+    const scoreName = { consistency: '稳定性', combo: '展开', offense: '进攻', defense: '防守', removal: '解场', coverage: '可用卡占比' };
     const grade = (n) => n >= 90 ? 'S' : n >= 80 ? 'A' : n >= 68 ? 'B' : n >= 55 ? 'C' : n >= 40 ? 'D' : 'E';
-    const selectedAce = () => labDeck.ace || (labDeck.extra || []).find((id) => CARDS[id] && CARDS[id].mtype === 'synchro') || 'stardust';
+    const selectedAce = () => [labDeck.ace, ...(labDeck.extra || [])].find((id) => Lab.implemented(CARDS[id]) && CARDS[id].mtype === 'synchro') || 'stardust';
     const synchros = Object.values(CARDS).filter((c) => c.mtype === 'synchro' && Lab.implemented(c)).sort((a, b) => a.level - b.level || b.atk - a.atk);
     const deckRows = (ids) => [...new Set(ids)].map((id) => ({ c: CARDS[id], n: ids.filter((x) => x === id).length })).filter((x) => x.c)
       .sort((a, b) => (a.c.level || 20) - (b.c.level || 20) || a.c.name.localeCompare(b.c.name, 'zh'));
@@ -358,21 +372,21 @@
         const target = r.target;
         if (!target) return '';
         const body = r.reachable ? r.routes.slice(0, 3).map((x) => `<div class="route-line"><span class="route-tag ${x.quality === '展开路线' ? 'engine' : ''}">${x.quality}</span>
-          <span class="mat tuner">★${x.tuner.level} ${V.esc(x.tuner.name)}</span><i>＋</i>${x.nonTuners.map((c) => `<span class="mat">★${c.level} ${V.esc(c.name)}</span>`).join('<i>＋</i>')}<i>→</i><b>★${target.level}</b></div>`).join('')
+          <span class="mat tuner">★${x.tunerLevel} ${V.esc(x.tuner.name)}</span><i>＋</i>${x.nonTuners.map((c) => `<span class="mat">★${c.level} ${V.esc(c.name)}</span>`).join('<i>＋</i>')}<i>→</i><b>★${target.level}</b></div>`).join('')
           : '<div class="route-missing">当前主卡组没有满足素材限制的等级组合</div>';
         return `<section class="route-card ${r.reachable ? '' : 'missing'}"><div class="route-target lab-card" data-id="${target.id}">${V.defHTML(target, 'sm')}<div><b>${V.esc(target.name)}</b><small>★${target.level} · ATK ${target.atk}</small></div></div><div class="route-lines">${body}</div></section>`;
       }).join('') || '<div class="lab-empty">额外卡组没有同调怪兽。选择王牌后可以自动生成。</div>';
       const rows = deckRows(labDeck.main || []);
       const compact = rows.map((x) => `<span class="deck-chip ${x.c.tuner ? 'tuner' : x.c.kind}">${x.c.kind === 'monster' ? '★' + x.c.level : x.c.kind === 'spell' ? '魔' : '陷'} ${V.esc(x.c.name)} ×${x.n}</span>`).join('');
       root.innerHTML = `<div class="lab-page">${topBar('卡组实验室')}
-        <header class="lab-hero"><div><span class="lab-kicker">SYNCHRO DECK LAB</span><h1>分析、构筑、验证同调路线</h1><p>评分用于发现结构问题，不代表真实胜率。自动构筑只使用手工实现或完整实现卡。</p></div>
+        <header class="lab-hero"><div><span class="lab-kicker">SYNCHRO DECK LAB</span><h1>分析、构筑、验证同调路线</h1><p>评分用于发现结构问题，不代表真实胜率。自动构筑只使用默认卡池。</p></div>
           <div class="lab-actions"><label>分析卡组<select id="labSource">${hasDraft ? `<option value="draft" ${sourceKey === 'draft' ? 'selected' : ''}>当前实验室草稿</option>` : ''}${sourceOptions().map(([k, n]) => `<option value="${k}" ${sourceKey === k ? 'selected' : ''}>${V.esc(n)}</option>`).join('')}</select></label>
           <button id="labBack">← 返回</button></div></header>
         <section class="lab-build"><div class="ace-pick"><label>选择同调王牌<select id="labAce">${synchros.map((c) => `<option value="${c.id}" ${ace === c.id ? 'selected' : ''}>★${c.level} ${V.esc(c.name)}</option>`).join('')}</select></label>
           <button class="primary" id="labAuto">⚗️ 围绕王牌自动组卡</button><button id="labStable">🧰 一键补强稳定性</button><button id="labCopy">✏️ 复制到组卡器</button></div>
-          <div class="lab-meta"><b>${V.esc(labDeck.name || '未命名卡组')}</b><span>主卡组 ${a.counts.main}</span><span>额外 ${a.counts.extra}</span><span>调整 ${a.counts.tuners}</span><span>完整实现度 ${a.scores.coverage}%</span></div>
+          <div class="lab-meta"><b>${V.esc(labDeck.name || '未命名卡组')}</b><span>主卡组 ${a.counts.main}</span><span>额外 ${a.counts.extra}</span><span>调整 ${a.counts.tuners}</span><span>可用卡占比 ${a.scores.coverage}%</span></div>
           <div class="lab-build-note">一键补强会精简到 20 张以提高核心卡抽取率；规则仍允许 20–30 张。</div></section>
-        <div class="lab-score-note"><b>结构评分 · 非胜率</b><span>五维分数用于比较卡组结构；完整实现度是实际百分比。</span></div>
+        <div class="lab-score-note"><b>结构评分 · 非胜率</b><span>可用卡占比按专门实现和模板标记统计，部分效果有简化。</span></div>
         <section class="lab-scores">${scoreCards}</section>
         <div class="lab-grid"><main><section class="lab-panel"><div class="panel-title"><h2>同调路线</h2><span>${a.routes.filter((r) => r.reachable).length} / ${a.routes.length} 个目标可召唤</span></div>
           <div class="route-legend"><span class="mat tuner">调整</span><i>＋</i><span class="mat">非调整素材</span><b>星级相加＝同调怪兽星级</b><small>展开＝含可特殊召唤组件　稳定＝素材各有至少 2 张　理论＝可行但可能抽不齐</small></div>
@@ -409,7 +423,7 @@
     for (const k of Object.keys(DECKS)) for (const id of DECKS[k].main.concat(DECKS[k].extra)) (owner[id] = owner[id] || new Set()).add(k);
     const coll = loadColl();
     const pool = Object.values(CARDS).filter((c) => !c.id.startsWith('unknown'));
-    const savedPoolMode = localStorage.getItem('ygo-pool-mode');
+    const savedPoolMode = storage.getItem('ygo-pool-mode');
     const flt = { kind: 'all', who: 'all', q: '', lv: '', attr: '', race: '', mode: ['ready', 'experimental', 'sandbox'].includes(savedPoolMode) ? savedPoolMode : 'ready', dl: false, own: false, page: 0, sort: 'type' };
     const PER = 60;
     const count = (id) => dk.main.concat(dk.extra).filter((x) => x === id).length;
@@ -440,7 +454,7 @@
           <select id="fLv"><option value="">等级</option>${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">★${i + 1}</option>`).join('')}</select>
           <select id="fAttr"><option value="">属性</option>${attrs.map((a) => `<option>${a}</option>`).join('')}</select>
           <select id="fRace"><option value="">种族</option>${races.map((r) => `<option>${r}</option>`).join('')}</select>
-          <select id="fMode"><option value="ready">完整规则（默认）</option><option value="experimental">实验模式（含部分实现）</option><option value="sandbox">沙盒模式（全部卡）</option></select>
+          <select id="fMode"><option value="ready">默认可用（含模板）</option><option value="experimental">实验模式（含部分实现）</option><option value="sandbox">沙盒模式（全部卡）</option></select>
           <select id="fSort"><option value="type">按类型</option><option value="atk">按攻击力</option><option value="name">按名称</option></select>
           <label><input type="checkbox" id="fDl"> 仅 Duel Links 收录</label>
           <label><input type="checkbox" id="fOwn"> 仅已收集</label>
@@ -473,7 +487,7 @@
       const pages = Math.max(1, Math.ceil(list.length / PER));
       flt.page = Math.min(flt.page, pages - 1);
       const view = list.slice(flt.page * PER, flt.page * PER + PER);
-      const modeName = { ready: '完整规则', experimental: '实验模式', sandbox: '沙盒模式' }[flt.mode];
+      const modeName = { ready: '默认可用', experimental: '实验模式', sandbox: '沙盒模式' }[flt.mode];
       $('#pageBar').innerHTML = `<button id="pPrev" ${flt.page ? '' : 'disabled'}>‹ 上一页</button> 第 ${flt.page + 1} / ${pages} 页 · <b class="pool-mode mode-${flt.mode}">${modeName}</b> · 筛出 ${list.length} 张 <button id="pNext" ${flt.page < pages - 1 ? '' : 'disabled'}>下一页 ›</button>`;
       $('#pPrev').onclick = () => { flt.page--; renderPool(); $('#pool').scrollTop = 0; };
       $('#pNext').onclick = () => { flt.page++; renderPool(); $('#pool').scrollTop = 0; };
@@ -482,7 +496,12 @@
       root.querySelectorAll('.bfilter [data-who]').forEach((b) => b.classList.toggle('on', b.dataset.who === flt.who));
       root.querySelectorAll('#pool .pc').forEach((el) => {
         el.onmouseenter = () => showPrev(el.dataset.id);
-        el.onclick = () => { showPrev(el.dataset.id); if (!browse) add(el.dataset.id); };
+        el.onclick = () => {
+          const id = el.dataset.id;
+          if (browse && matchMedia('(max-width: 960px), (hover: none)').matches) return inspectCard({ def: CARDS[id], id });
+          showPrev(id);
+          if (!browse) add(id);
+        };
       });
     }
     function renderList() {
@@ -521,7 +540,7 @@
     $('#fAttr').onchange = (e) => { flt.attr = e.target.value; re(); };
     $('#fRace').onchange = (e) => { flt.race = e.target.value; re(); };
     $('#fMode').value = flt.mode;
-    $('#fMode').onchange = (e) => { flt.mode = e.target.value; localStorage.setItem('ygo-pool-mode', flt.mode); re(); };
+    $('#fMode').onchange = (e) => { flt.mode = e.target.value; storage.setItem('ygo-pool-mode', flt.mode); re(); };
     $('#fSort').onchange = (e) => { flt.sort = e.target.value; re(); };
     $('#fDl').onchange = (e) => { flt.dl = e.target.checked; re(); };
     $('#fOwn').onchange = (e) => { flt.own = e.target.checked; re(); };
@@ -540,7 +559,7 @@
         const errs = validateDeck(dk).filter((x) => !x.startsWith('⚠'));
         if (errs.length) return infoModal('还不能保存', `<p>${errs.join('<br>')}</p>`);
         const ds = loadDecks().filter((x) => x.id !== dk.id); ds.push(dk); saveDecks(ds);
-        pick.mine = dk.id; localStorage.setItem('ygo-mine', dk.id);
+        pick.mine = dk.id; storage.setItem('ygo-mine', dk.id);
         Progress.event('deckSaved');
         startScreen();
       };
@@ -551,30 +570,49 @@
 
   let gameOpt = {};
   function newGame(myDeck, oppDeck, opt) {
-    gameOpt = opt || {};
-    logs = []; replayEvents = []; me = 0; ai = 1;
+    gameOpt = { ...opt, deck: Report.snapshotDeck(myDeck), oppDeck: Report.snapshotDeck(oppDeck) };
+    gameOpt.oppLP = gameOpt.oppLP || oppDeck.lp || RULES.LP;
+    logs = []; replayEvents = []; me = 0; ai = 1; mode = null; busy = false;
     if (gameOpt.seed == null) gameOpt.seed = Date.now();
     if (gameOpt.first == null) gameOpt.first = Math.random() < 0.5 ? 0 : 1;
     const human = { choose: humanChoose };
     AI.delay = speedKey === 'off' ? 10 : 350;
     duel = new Duel({ decks: [myDeck, oppDeck], first: gameOpt.first, seed: gameOpt.seed,
-      shuffle: gameOpt.shuffle, setup: gameOpt.setup, controllers: [human, AI], lp: [null, gameOpt.oppLP || oppDeck.lp || null],
-      onChange: render, onFx: fx, onLog: (m) => { logs.push(m); const e = Report.capture(duel, me, m); if (e) replayEvents.push(e); renderLog(); } });
+      shuffle: gameOpt.shuffle, setup: gameOpt.setup, controllers: [human, AI], lp: [null, gameOpt.oppLP],
+      onChange: render, onFx: fx, onLog: (m) => {
+        logs.push(m);
+        if (!gameOpt.tutorial && replayEvents) {
+          try { const e = Report.capture(duel, me, m); if (e) replayEvents.push(e); }
+          catch (err) { replayEvents = null; console.warn('战报采集失败', err); }
+        }
+        renderLog();
+      } });
     buildLayout();
     run(async () => { await duel.start(); await aiLoop(); });
   }
 
   async function run(fn) {
     if (busy) return;
+    const current = duel;
     busy = true; render();
     try { await fn(); } catch (e) { console.error(e); logs.push('⚠️ ' + e.message); }
+    if (current !== duel || reported === duel) return;
     busy = false;
     if (mode && duel.phase !== 'battle') mode = null;
     render();
-    if (gameOpt.tutorial && !gameOpt.tutorialReported && gameOpt.tutorial.check(duel)) return setTimeout(tutorialSuccess, 260);
-    if (duel.over()) setTimeout(gameOpt.tutorial ? tutorialFailed : gameOver, 300);
+    if (gameOpt.tutorial?.expired?.(duel)) return tutorialFailed();
+    const success = gameOpt.tutorial?.check(duel);
+    if (success || duel.over()) {
+      busy = true;
+      setTimeout(() => {
+        if (current === duel && reported !== duel) (success ? tutorialSuccess : gameOpt.tutorial ? tutorialFailed : gameOver)();
+      }, success ? 260 : 300);
+    }
   }
-  async function aiLoop() { while (!duel.over() && duel.current === ai) await AI.takeTurn(duel, ai); }
+  async function aiLoop() {
+    const current = duel;
+    while (duel === current && !duel.over() && duel.current === ai && !gameOpt.tutorial?.expired?.(duel)) await AI.takeTurn(duel, ai);
+  }
 
   // ---------- 布局 ----------
   function buildLayout() {
@@ -598,9 +636,9 @@
     $('#bQuit').onclick = () => { const msg = gameOpt.tutorial ? '退出教程？已经完成的关卡进度会保留。' : '退出这局决斗？（不计胜负）'; if (confirm(msg)) { duel.winner = -1; reported = duel; location.hash = ''; (gameOpt.back || startScreen)(); } };
     $('#bRules').onclick = () => infoModal('📜 规则说明', `<div class="rules" style="max-width:none">${rulesHTML()}</div>`);
     const sel = $('#speed'); sel.value = speedKey;
-    sel.onchange = () => { speedKey = sel.value; localStorage.setItem('ygo-speed', speedKey); AI.delay = speedKey === 'off' ? 10 : 350; };
+    sel.onchange = () => { speedKey = sel.value; storage.setItem('ygo-speed', speedKey); AI.delay = speedKey === 'off' ? 10 : 350; };
     const ca = $('#chainAsk'); ca.value = chainAsk;
-    ca.onchange = () => { chainAsk = ca.value; localStorage.setItem('ygo-chainask', chainAsk); logs.push('⚙️ 连锁询问：' + ca.options[ca.selectedIndex].text); renderLog(); };
+    ca.onchange = () => { chainAsk = ca.value; storage.setItem('ygo-chainask', chainAsk); logs.push('⚙️ 连锁询问：' + ca.options[ca.selectedIndex].text); renderLog(); };
   }
 
   function findCard(uid) {
@@ -619,8 +657,8 @@
     el.classList.toggle('active', duel.current === p && !duel.over());
     const skill = SKILLS[pl.skill];
     const bar = `<div class="bar"><div class="lp" data-lp="${p}"><span class="lpv">${pl.lp}</span><small> LP</small></div>
-      <div class="lpbar"><i style="width:${(pl.lp / RULES.LP) * 100}%"></i></div>
-      <span class="who">${mine ? '你 · ' : '对手 · '}${pl.name}</span>
+      <div class="lpbar"><i style="width:${Math.min(100, pl.lp * 100 / (mine ? RULES.LP : gameOpt.oppLP))}%"></i></div>
+      <span class="who">${mine ? '你 · ' : '对手 · '}${V.esc(pl.name)}</span>
       <span class="pile" data-pile="deck" data-p="${p}">卡组 ${pl.deck.length}</span>
       <span class="pile ${mine && !busy && duel.current === me && duel.ignitions(me).some((ig) => pl.gy.includes(ig.card)) ? 'can-pile' : ''}" data-pile="gy" data-p="${p}">墓地 ${pl.gy.length}</span>
       <span class="pile" data-pile="extra" data-p="${p}">额外 ${pl.extra.length}</span>
@@ -645,7 +683,7 @@
     if (!duel || !$('#p0')) return;
     renderPlayer(0); renderPlayer(1);
     const ph = { setup: '准备', draw: '抽卡阶段', main: '主要阶段', battle: '战斗阶段', end: '结束阶段', over: '决斗结束' }[duel.phase] || '';
-    $('#phase').innerHTML = `${AI.level === 'hard' ? '困难' : '普通'} · 第 ${duel.turn} 回合 · <b>${duel.P(duel.current).name}</b> · ${ph}${busy && duel.current === ai ? ' · 对手行动中…' : ''}`;
+    $('#phase').innerHTML = `${AI.level === 'hard' ? '困难' : '普通'} · 第 ${duel.turn} 回合 · <b>${V.esc(duel.P(duel.current).name)}</b> · ${ph}${busy && duel.current === ai ? ' · 对手行动中…' : ''}`;
     renderControls();
     renderTutorialGuide();
     bindCards();
@@ -656,7 +694,7 @@
     const myTurn = duel.current === me && !busy && !duel.over();
     const syn = myTurn ? duel.synchroOptions(me) : [];
     if (mode && mode.type === 'synchro') {
-      const sum = [...mode.picked].reduce((s, u) => s + duel.level(findCard(u)), 0);
+      const sum = [...mode.picked].reduce((s, u) => s + duel.materialLevel(findCard(u), mode.sc), 0);
       const ok = !!duel.validMaterials(me, mode.sc, [...mode.picked]);
       c.innerHTML = `<span>同调 <b>${mode.sc.def.name}</b> ★${mode.sc.def.level}：点场上怪兽选素材，已选等级 <b style="color:${ok ? 'var(--green)' : 'var(--gold)'}">${sum}</b> / ${mode.sc.def.level}</span>
         <button class="synchro" id="bSynOk" ${ok ? '' : 'disabled'}>✨ 确认同调</button><button id="bCancel">取消</button>`;
@@ -720,7 +758,9 @@
     el.innerHTML = `<div class="coach-top"><span>${t.icon}</span><div><small>${t.kind || '教程'} · ${t.lesson}</small><b>${V.esc(t.title)}</b></div></div>
       <div class="coach-goal">目标：${V.esc(t.desc)}</div>
       <ol>${t.steps.map((s) => `<li>${V.esc(s)}</li>`).join('')}</ol>
-      <div class="coach-hint"><span>游星提示</span>${V.esc(t.hint(duel))}</div>`;
+      <div class="coach-hint"><span>游星提示</span>${V.esc(t.hint(duel))}</div>
+      <button id="restartLesson" ${busy ? 'disabled' : ''}>重新开始本关</button>`;
+    $('#restartLesson', el).onclick = () => { if (!busy) { hideMenu(); startTutorial(gameOpt.tutorialIndex); } };
     const focus = {
       'basic-summon': ['speed_warrior'], 'tribute-summon': ['vice_dragon'], 'spell-trap': ['monster_reborn', 'sakuretsu'],
       battle: ['stardust'], 'synchro-basic': ['junk_synchron', 'speed_warrior'], 'junk-combo': ['junk_synchron', 'speed_warrior'],
@@ -780,7 +820,17 @@
       }
     } else if (pl.st.includes(c)) {
       if (c.def.kind === 'spell' && duel.canActivateSpell(me, c)) items.push(['发动', c.def.text, () => run(() => duel.activateSpell(me, c.uid))]);
-      if (c.def.kind === 'trap') items.push(['陷阱待命中', '对方攻击宣言时会询问你是否发动', () => {}]);
+      for (const ig of duel.ignitions(me).filter((ig) => ig.card === c)) {
+        items.push([ig.label, ig.desc, () => run(async () => {
+          const r = await duel.ignite(me, c.uid, ig.key);
+          if (!r.ok) toast(r.err);
+        })]);
+      }
+      if (c.def.kind === 'trap' && !items.length) items.push(['陷阱待命中', '满足发动条件后依照连锁设置询问。', () => {}]);
+    }
+    if (visibleToMe(c) && matchMedia('(max-width: 960px), (hover: none)').matches) {
+      if (!items.length) return inspectCard(c);
+      items.push(['查看卡牌', c.def.name, () => inspectCard(c)]);
     }
     showMenu(el, items);
   }
@@ -804,11 +854,16 @@
 
   async function pickSynchro(syn) {
     const v = await askModal({ prompt: '✨ 选择要同调召唤的怪兽（素材已满足条件）', optional: true, min: 0, max: 1,
-      options: syn.map((o) => ({ label: `召唤（素材：${o.combos[0].map((m) => m.def.name + '★' + m.def.level).join(' + ')}）`, value: o.sc.uid, card: o.sc })) });
+      options: syn.map((o) => ({ label: `召唤（素材：${o.combos[0].map((m) => m.def.name + '★' + duel.materialLevel(m, o.sc)).join(' + ')}）`, value: o.sc.uid, card: o.sc })) });
     if (!v.length) return;
     const o = syn.find((x) => x.sc.uid === v[0]);
     mode = { type: 'synchro', sc: o.sc, picked: new Set(o.combos.length === 1 ? o.combos[0].map((m) => m.uid) : []) };
     render();
+  }
+
+  function inspectCard(c) {
+    infoModal(V.esc(c.def.name), `<div class="lab-card-modal">${cardHTML(c, { size: 'lg' })}
+      <div><p>${V.esc(c.def.text)}</p>${implHTML(c.def)}</div></div>`);
   }
 
   function showMenu(el, items) {
@@ -822,7 +877,7 @@
       menu.appendChild(b);
     }
     menu.style.display = 'flex';
-    const mw = 300;
+    const mw = menu.offsetWidth;
     menu.style.left = (r.right + mw + 10 > window.innerWidth ? Math.max(8, r.left - mw - 6) : r.right + 6) + 'px';
     menu.style.top = Math.max(8, Math.min(window.innerHeight - menu.offsetHeight - 8, r.top)) + 'px';
   }
@@ -842,7 +897,7 @@
   function showDex() {
     if (duel && !duel.over() && $('#p0')) {
       const skills = Object.values(SKILLS).map((s) => `<p><b style="color:var(--gold)">🎴 ${s.name}</b>：${s.text}</p>`).join('');
-      return infoModal('📖 对局中图鉴', '<p>对局中只显示技能说明。完整的 5000+ 张卡请回到开始页打开「卡牌图鉴」。鼠标移到任意卡上，右侧也会显示官方效果。</p>' + skills);
+      return infoModal('📖 对局中图鉴', '<p>对局中只显示技能说明。完整的 5000+ 张卡请回到开始页打开「卡牌图鉴」。鼠标移到任意卡上，右侧也会显示效果，手机可点卡片查看。</p>' + skills);
     }
     builder(null, { browse: true });
   }
@@ -865,6 +920,7 @@
           ev.stopPropagation();
           const i = +el.dataset.i, o = req.options[i];
           if (!multi) return done([o.value]);
+          if (!picked.has(i) && picked.size >= req.max) return;
           picked.has(i) ? picked.delete(i) : picked.add(i);
           if (!o.card) el.style.outline = picked.has(i) ? '3px solid var(--gold)' : '';
           m.querySelectorAll('.opt').forEach((x) => { const cd = x.querySelector('.card'); if (cd) cd.classList.toggle('picked', picked.has(+x.dataset.i)); });
@@ -892,7 +948,7 @@
       return;
     }
     if (!list.length) { toast((kind === 'gy' ? '墓地' : '额外卡组') + '是空的'); return; }
-    infoModal(`${pl.name} 的${kind === 'gy' ? '墓地' : '额外卡组'}`, `<div class="opts">${list.map((c) => cardHTML(c, { size: 'md' })).join('')}</div>`);
+    infoModal(`${V.esc(pl.name)} 的${kind === 'gy' ? '墓地' : '额外卡组'}`, `<div class="opts">${list.map((c) => cardHTML(c, { size: 'md' })).join('')}</div>`);
     document.querySelectorAll('.modal .card').forEach((el) => { const c = findCard(el.dataset.uid); if (c) el.onmouseenter = () => showPreview(c); });
   }
 
@@ -909,21 +965,28 @@
     const miniCard = (c) => c ? `<span class="snap-card ${c.pos === 'def' ? 'def' : ''} ${c.tuner ? 'tuner' : ''}" title="${V.esc(c.name)}">${c.level ? `★${c.level} ` : ''}${V.esc(c.name)}</span>` : '<span class="snap-slot"></span>';
     const playerSnap = (p, cls, sideLabel) => `<div class="snap-player ${cls}"><div class="snap-head"><i>${sideLabel}</i><b>${V.esc(p.name)}</b><span>${p.lp} LP</span><small>手牌 ${p.hand} · 卡组 ${p.deck} · 墓地 ${p.gy}</small></div><div class="snap-zones">${(p.monsters || []).map(miniCard).join('')}</div><div class="snap-st">魔陷 ${(p.st || []).filter(Boolean).length} 张</div></div>`;
     const eventHTML = (e) => `<details class="report-event type-${e.type} ${e.important ? 'key' : ''}" ${e.important ? 'open' : ''}><summary><span>${icon[e.type] || '·'}</span><b>${V.esc(e.message)}</b><em>${e.phase}</em></summary>${e.players ? `<div class="event-scene">${playerSnap(e.players[1], 'opp', '对手')}${playerSnap(e.players[0], 'mine', '我方')}</div>` : '<div class="event-text-only">普通事件仅保存文字；关键事件会保存完整场面。</div>'}${e.canSynchro && e.canSynchro.length ? `<div class="event-note">当时可同调：${e.canSynchro.map(V.esc).join('、')}</div>` : ''}</details>`;
-    const turns = (report.turnGroups || Report.groupTurns(report.events)).map((t) => `<section class="turn-report" data-important="${t.events.some((e) => e.important) ? '1' : '0'}"><header><b>第 ${t.turn} 回合</b><span>${V.esc((t.events[0] && (t.events[0].actorName || (t.events[0].players && t.events[0].players[t.actor] && t.events[0].players[t.actor].name))) || '')}</span><em>${t.events.length} 个事件</em></header><div>${t.events.map(eventHTML).join('')}</div></section>`).join('');
-    const canRetry = !!(deckById(report.myDeckKey) && DECKS[report.oppKey]);
-    root.innerHTML = `<div class="report-page">${topBar('对局战报')}<header class="report-detail-head ${report.win ? 'win' : 'lose'}"><div class="report-verdict">${report.win ? 'VICTORY' : 'DEFEAT'}</div><div><h1>${V.esc(report.mine)} <span>vs</span> ${V.esc(report.opp)}</h1><p>${V.esc(report.reason)} · ${report.turns} 回合 · ${report.hard ? '困难 AI' : '普通 AI'}</p></div><div class="report-head-actions"><button id="reportList">全部战报</button><button id="retrySeed" ${canRetry ? '' : 'disabled'}>↻ 相同开局再战</button></div></header>
-      <section class="insight-grid">${report.insights.map((x) => `<article class="insight ${x.level}"><span>${x.level === 'good' ? '✓' : x.level === 'high' ? '!' : 'i'}</span><div><b>${V.esc(x.title)}</b><p>${V.esc(x.text)}</p>${x.turn ? `<button data-turn="${x.turn}">跳到第 ${x.turn} 回合</button>` : ''}</div></article>`).join('')}</section>
-      <div class="report-toolbar"><b>回合卡片流</b><button data-filter="all" class="on">全部事件</button><button data-filter="key">只看关键事件</button><span>点击事件可展开当时场面；对手盖卡身份保持隐藏。</span></div>
+    const groups = report.turnGroups || Report.groupTurns(report.events);
+    const turns = groups.map((t) => `<section class="turn-report" data-turn="${t.turn}" data-important="${t.events.some((e) => e.important) ? '1' : '0'}"><header><b>第 ${t.turn} 回合</b><span>${V.esc((t.events[0] && (t.events[0].actorName || (t.events[0].players && t.events[0].players[t.actor] && t.events[0].players[t.actor].name))) || '')}</span><em>${t.events.length} 个事件</em></header><div>${t.events.map(eventHTML).join('')}</div></section>`).join('');
+    const decks = Report.retryDecks(report, deckById);
+    const truncated = report.totalEvents > report.events.length;
+    root.innerHTML = `<div class="report-page">${topBar('对局战报')}<header class="report-detail-head ${report.win ? 'win' : 'lose'}"><div class="report-verdict">${report.win ? 'VICTORY' : 'DEFEAT'}</div><div><h1>${V.esc(report.mine)} <span>vs</span> ${V.esc(report.opp)}</h1><p>${V.esc(report.reason)} · ${report.turns} 回合 · ${report.hard ? '困难 AI' : '普通 AI'}</p></div><div class="report-head-actions"><button id="reportList">全部战报</button><button id="retrySeed" ${decks ? '' : 'disabled'}>↻ ${report.decks || !report.custom ? '相同开局再战' : '用当前卡组再战'}</button></div></header>
+      <section class="insight-grid">${(report.insights || []).map((x) => `<article class="insight ${x.level}"><span>${x.level === 'good' ? '✓' : x.level === 'high' ? '!' : 'i'}</span><div><b>${V.esc(x.title)}</b><p>${V.esc(x.text)}</p>${x.turn && groups.some((g) => g.turn === x.turn) ? `<button data-turn="${x.turn}">跳到第 ${x.turn} 回合</button>` : ''}</div></article>`).join('')}</section>
+      <div class="report-toolbar"><b>回合卡片流</b><button data-filter="all" class="on">全部事件</button><button data-filter="key">只看关键事件</button><span>${truncated ? `分析覆盖全部 ${report.totalEvents} 个事件，列表保留最近 ${report.events.length} 个。` : '点击关键事件可展开当时场面，对手盖卡身份保持隐藏。'}</span></div>
       <main class="turn-stream">${turns}</main></div>`;
     bindTop();
     $('#reportList').onclick = () => reportScreen();
     $('#retrySeed').onclick = () => {
-      const my = deckById(report.myDeckKey), opp = DECKS[report.oppKey]; if (!my || !opp) return;
+      if (!decks) return;
+      const [my, opp] = decks;
+      const chapter = Progress.STORY.find((c) => c.id === report.storyId && c.opp === report.oppKey);
       AI.level = report.hard ? 'hard' : 'greedy';
       newGame(my, opp, { myKey: report.myDeckKey, oppKey: report.oppKey, custom: report.custom, seed: report.seed, first: report.first,
-        oppLP: report.oppLP, back: () => reportScreen(report) });
+        storyId: chapter?.id, oppLP: report.oppLP, back: () => reportScreen(report) });
     };
-    root.querySelectorAll('.insight button[data-turn]').forEach((b) => b.onclick = () => root.querySelector(`.turn-report:nth-of-type(${Math.max(1, (report.turnGroups || []).findIndex((t) => t.turn === +b.dataset.turn) + 1)})`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    root.querySelectorAll('.insight button[data-turn]').forEach((b) => b.onclick = () => {
+      root.querySelector('.report-toolbar [data-filter="all"]').click();
+      root.querySelector(`.turn-report[data-turn="${b.dataset.turn}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
     root.querySelectorAll('.report-toolbar button[data-filter]').forEach((b) => b.onclick = () => {
       root.querySelectorAll('.report-toolbar button').forEach((x) => x.classList.toggle('on', x === b));
       root.querySelectorAll('.report-event').forEach((e) => e.style.display = b.dataset.filter === 'key' && !e.classList.contains('key') ? 'none' : 'block');
@@ -937,9 +1000,12 @@
     reported = duel;
     const win = duel.winner === me;
     const st = duel.stats[me];
-    const replay = Report.finalize(replayEvents, { win, reason: duel.endReason, turns: duel.turn, mine: duel.P(me).name, opp: duel.P(ai).name, me,
-      deck: deckById(gameOpt.myKey), myDeckKey: gameOpt.myKey, oppKey: gameOpt.oppKey, custom: gameOpt.custom, hard: AI.level === 'hard',
-      seed: gameOpt.seed, first: gameOpt.first, oppLP: gameOpt.oppLP });
+    let replay = null;
+    try {
+      if (replayEvents) replay = Report.finalize(replayEvents, { win, reason: duel.endReason, turns: duel.turn, mine: duel.P(me).name, opp: duel.P(ai).name, me,
+        deck: gameOpt.deck, oppDeck: gameOpt.oppDeck, myDeckKey: gameOpt.myKey, oppKey: gameOpt.oppKey, custom: gameOpt.custom, hard: AI.level === 'hard',
+        storyId: gameOpt.storyId, seed: gameOpt.seed, first: gameOpt.first, oppLP: gameOpt.oppLP });
+    } catch (err) { console.warn('战报生成失败，继续结算对局', err); }
     const res = Progress.recordDuel({ win, hard: AI.level === 'hard', myDeckKey: gameOpt.myKey, oppKey: gameOpt.oppKey, custom: gameOpt.custom,
       turns: duel.turn, lpLost: (RULES.LP - duel.P(me).lp), synchros: st.synchros, summoned: st.summoned, kills: st.kills, traps: st.traps, spells: st.spells,
       bestTurnDamage: st.best, storyId: gameOpt.storyId, report: replay });
@@ -949,15 +1015,20 @@
       const m = document.createElement('div'); m.className = 'modal';
       const story = res.story;
       m.innerHTML = `<div class="box" style="text-align:center;max-width:760px"><h2 style="font-size:30px">${win ? '🏆 胜利！' : '💀 败北'}</h2>
-        <p>${duel.endReason} · 共 ${duel.turn} 回合 · 同调 ${st.synchros.length} 次 · 破坏 ${st.kills} 只 · 单回合最高伤害 ${st.best}</p>
+        <p>${V.esc(duel.endReason)} · 共 ${duel.turn} 回合 · 同调 ${st.synchros.length} 次 · 破坏 ${st.kills} 只 · 单回合最高伤害 ${st.best}</p>
+        <p>对局奖励 💎 +${res.gems}${story?.got.bonus ? ` · 重复卡返还 💎 +${story.got.bonus}` : ''}</p>
+        ${saveNotice()}
         ${story && story.first ? `<p style="color:var(--gold)">剧情首通奖励：💎 ${story.got.gems}${story.got.cards.length ? ' · 卡牌 ' + story.got.cards.map((id) => CARDS[id].name).join('、') : ''}${story.got.packs.length ? ` · 卡包 ×${story.got.packs.length}` : ''}</p><div id="rwOut" class="pack-out"></div>` : ''}
         ${res.newly.length ? `<p style="color:var(--green)">🎯 完成任务：${res.newly.map((x) => x.name).join('、')}（去任务页领取奖励）</p>` : ''}
-        <p><button class="primary" id="viewReport">📊 查看战报与分析</button> <button id="goBack">返回</button> ${win || !ch ? '' : '<button id="retry">再挑战一次</button>'}</p></div>`;
+        <p>${replay ? '<button class="primary" id="viewReport">📊 查看战报与分析</button>' : '战报生成失败，本局已结算。'} <button id="goBack">返回</button> ${win || !ch ? '' : '<button id="retry">再挑战一次</button>'}</p></div>`;
       document.body.appendChild(m);
       if (story && story.first) revealCards([].concat(story.got.cards, ...story.got.packs), $('#rwOut', m));
-      $('#viewReport', m).onclick = () => { m.remove(); reportScreen(replay); };
+      if (replay) $('#viewReport', m).onclick = () => { m.remove(); reportScreen(replay); };
       $('#goBack', m).onclick = () => { m.remove(); back(); };
-      const r = $('#retry', m); if (r) r.onclick = () => { m.remove(); const i = Progress.STORY.indexOf(ch); dialogue(ch, ch.intro.slice(-1), () => newGame(deckById(gameOpt.myKey) || DECKS.yusei, DECKS[ch.opp], gameOpt)); void i; };
+      const r = $('#retry', m); if (r) r.onclick = () => {
+        m.remove();
+        dialogue(ch, ch.intro.slice(-1), () => newGame(gameOpt.deck, gameOpt.oppDeck, { ...gameOpt, seed: null, first: null }));
+      };
     };
     if (win && ch) dialogue(ch, ch.outro, showResult); else showResult();
   }

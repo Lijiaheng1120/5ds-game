@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
   const Cards = (typeof module !== 'undefined' && module.exports) ? require('./cards.js') : root.YGOCards;
-  const { CARDS, DECKS } = Cards;
+  const { CARDS, DECKS, Materials } = Cards;
   const clamp = (n, a, b) => Math.max(a, Math.min(b, Math.round(n)));
   const implemented = (c) => !!c && (!c.pool || c.impl === 'custom' || c.impl === 'full');
   const counts = (ids) => ids.reduce((m, id) => (m[id] = (m[id] || 0) + 1, m), {});
@@ -13,14 +13,7 @@
   const isEngine = (c) => !!c && (textHas(c, /抽 [123一二三] 张|加入手牌|检索|特殊召唤|从卡组/) || /draw|search|ssFrom|selfSS|revive/.test(acts(c)));
   const canSpecial = (c) => !!c && (textHas(c, /特殊召唤/) || /ssFrom|selfSS|revive/.test(acts(c)));
 
-  function tunerFits(t, sc) {
-    if (!t || !t.tuner) return false;
-    if (sc.needTuner && t.id !== sc.needTuner) return false;
-    if (sc.tunerName && t.en !== sc.tunerName) return false;
-    if (sc.tunerArch && !(t.arch === sc.tunerArch || t.archetype === sc.tunerArch || (t.en || '').includes(sc.tunerArch))) return false;
-    if (sc.tunerAttr && t.attr !== sc.tunerAttr) return false;
-    return true;
-  }
+  const tunerFits = (t, sc) => !!t && t.tuner && Materials.tunerFits(t, sc);
 
   function nonTunerCombos(cards, maxN, target, minN) {
     const out = [], list = cards.filter((x) => x.card.level > 0);
@@ -46,14 +39,17 @@
     return (deck.extra || []).map((id) => {
       const sc = CARDS[id]; const routes = [];
       if (!sc || sc.mtype !== 'synchro') return { target: sc, routes, reachable: false };
+      const legal = non.filter((x) => Materials.nonTunerFits(x.card, sc));
       for (const tu of tuners.filter((x) => tunerFits(x.card, sc))) {
-        const left = (sc.level || 0) - (tu.card.level || 0);
+        const tunerLevel = Materials.level(tu.card, sc);
+        const left = sc.level - tunerLevel;
         if (left <= 0) continue;
-        const combos = nonTunerCombos(non, 3, left, sc.minNonTuners || 1);
+        const combos = nonTunerCombos(legal, sc.maxNonTuners || 4, left, sc.minNonTuners || 1);
         for (const ns of combos) {
-          const copyFloor = Math.min(tu.n, ...ns.map((c) => cnt[c.id] || 0));
+          const need = counts(ns.map((c) => c.id));
+          const copyFloor = Math.min(tu.n, ...Object.keys(need).map((id) => Math.floor(cnt[id] / need[id])));
           const special = canSpecial(tu.card) || ns.some(canSpecial);
-          routes.push({ tuner: tu.card, nonTuners: ns, sum: sc.level, copies: copyFloor,
+          routes.push({ tuner: tu.card, tunerLevel, nonTuners: ns, sum: sc.level, copies: copyFloor,
             quality: special ? '展开路线' : copyFloor >= 2 ? '稳定路线' : '理论路线' });
           if (routes.length >= 5) break;
         }
@@ -85,6 +81,8 @@
     const diag = (text, severity) => diagnostics.push({ text, severity: severity || 'info' });
     if (main.length < 20 || main.length > 30) diag(`主卡组应为 20–30 张，目前 ${main.length} 张。`, 'error');
     else if (main.length > 24) diag(`主卡组 ${main.length} 张符合规则；精简到 20–22 张可提高核心卡抽取率。`, 'info');
+    if (extra.length > 6) diag('额外卡组最多 6 张。', 'error');
+    if (Object.values(counts((deck.main || []).concat(deck.extra || []))).some((n) => n > 3)) diag('同名卡最多 3 张。', 'error');
     if (!tuners.length && extra.length) diag('没有调整怪兽，额外卡组的同调怪兽无法召唤。', 'error');
     else if (tunerRatio < .15) diag(`调整只有 ${tuners.length} 张，起手较难凑齐同调素材。`, 'warn');
     else if (tunerRatio > .45) diag(`调整占怪兽 ${Math.round(tunerRatio * 100)}%，容易缺少非调整素材。`, 'warn');
@@ -110,63 +108,79 @@
   function addCopies(out, id, n) { if (!CARDS[id]) return; while (n-- > 0 && out.length < 20 && out.filter((x) => x === id).length < 3) out.push(id); }
   function candidateScore(c) { return (!c.pool ? 80 : 0) + poolFrequency(c.id) * 8 + (canSpecial(c) ? 18 : 0) + (isEngine(c) ? 12 : 0) + (c.atk || 0) / 200; }
 
-  function autoBuild(aceId) {
-    const ace = CARDS[aceId];
-    if (!ace || ace.mtype !== 'synchro') throw new Error('请选择同调怪兽作为王牌');
-    const all = Object.values(CARDS).filter((c) => implemented(c));
-    const themeDecks = Object.values(DECKS).filter((d) => d.ace === aceId || (d.extra || []).includes(aceId));
-    const themeMain = new Set(themeDecks.flatMap((d) => d.main || []));
-    const themeExtra = new Set(themeDecks.flatMap((d) => d.extra || []));
-    const scoreCard = (c) => candidateScore(c) + (themeMain.has(c.id) ? 55 : 0);
-    const tuners = all.filter((c) => c.kind === 'monster' && c.mtype !== 'synchro' && tunerFits(c, ace) && c.level > 0 && c.level < ace.level)
-      .sort((a, b) => scoreCard(b) - scoreCard(a));
-    const pairs = [];
-    for (const t of tuners) {
-      const ns = all.filter((c) => c.kind === 'monster' && c.mtype !== 'synchro' && !c.tuner && c.level === ace.level - t.level);
-      for (const n of ns) {
-        const brickPenalty = n.level >= 5 && !canSpecial(n) ? 120 : 0;
-        pairs.push({ pair: [t, n], score: scoreCard(t) + scoreCard(n) - brickPenalty + (canSpecial(t) || canSpecial(n) ? 20 : 0) });
+  // 先按系列、属性等筛选，再按等级搜索。相同等级最多会占四个格子。
+  function coreFor(ace, monsters, score) {
+    const eligible = monsters.filter((c) => !c.tuner && Materials.nonTunerFits(c, ace));
+    const byLevel = new Map();
+    for (const c of eligible) {
+      const list = byLevel.get(c.level) || [];
+      if (list.length < 2) list.push({ card: c, n: 3 });
+      byLevel.set(c.level, list);
+    }
+    const candidates = [...byLevel.values()].flat();
+    let best = null, bestScore = -Infinity;
+    for (const t of monsters.filter((c) => tunerFits(c, ace))) {
+      const left = ace.level - Materials.level(t, ace);
+      const combos = nonTunerCombos(candidates, ace.maxNonTuners || 4, left, ace.minNonTuners || 1);
+      for (const ns of combos) {
+        const value = score(t) + ns.reduce((sum, c) => sum + score(c), 0) / ns.length - (ns.length - 1) * 65;
+        if (value > bestScore) { bestScore = value; best = [t, ...ns]; }
       }
     }
-    pairs.sort((a, b) => b.score - a.score);
-    const pair = pairs.length ? pairs[0].pair : null;
-    if (!pair) throw new Error(`暂时找不到能稳定召唤 ${ace.name} 的完整实现素材`);
+    if (!best) throw new Error('找不到符合「' + ace.name + '」限制的可用素材');
+    return best;
+  }
+
+  function reachableExtra(main, ids) {
+    return synchroRoutes({ main, extra: uniq(ids).filter((id) => implemented(CARDS[id])) })
+      .filter((r) => r.reachable).slice(0, 6).map((r) => r.target.id);
+  }
+
+  function autoBuild(aceId) {
+    const ace = CARDS[aceId];
+    if (!implemented(ace) || ace.mtype !== 'synchro') throw new Error('请选择可用的同调王牌');
+    const themeDecks = Object.values(DECKS).filter((d) => d.ace === aceId || d.extra.includes(aceId));
+    const themeMain = new Set(themeDecks.flatMap((d) => d.main));
+    const themeExtra = new Set(themeDecks.flatMap((d) => d.extra));
+    const all = Object.values(CARDS).filter((c) => implemented(c) && c.kind === 'monster');
+    const monsters = all.filter((c) => c.mtype !== 'synchro' && c.level > 0);
+    const scores = new Map(monsters.map((c) => [c, candidateScore(c) + (themeMain.has(c.id) ? 55 : 0)
+      - (c.level >= 5 && !canSpecial(c) ? 120 : 0)]));
+    const score = (c) => scores.get(c);
+    monsters.sort((a, b) => score(b) - score(a));
+    const core = coreFor(ace, monsters, score);
     const main = [];
-    addCopies(main, pair[0].id, 3); addCopies(main, pair[1].id, 3);
-    const tunerSupport = tuners.filter((c) => c.id !== pair[0].id).sort((a, b) => scoreCard(b) - scoreCard(a));
-    if (tunerSupport[0]) addCopies(main, tunerSupport[0].id, 2);
-    const supportMonsters = all.filter((c) => c.kind === 'monster' && c.mtype !== 'synchro' && !c.tuner && c.id !== pair[1].id && (c.level <= 4 || canSpecial(c)))
-      .sort((a, b) => scoreCard(b) - scoreCard(a));
-    for (const c of supportMonsters.slice(0, 4)) addCopies(main, c.id, 1);
-    for (const id of SAFE) addCopies(main, id, id === 'p55144522' ? 2 : 1);
-    for (const c of supportMonsters) { if (main.length >= 20) break; addCopies(main, c.id, 1); }
-    main.length = Math.min(20, main.length);
-    const syns = all.filter((c) => c.mtype === 'synchro').sort((a, b) => (a.id === aceId ? -1000 : 0) - (b.id === aceId ? -1000 : 0)
-      || (themeExtra.has(b.id) ? 1 : 0) - (themeExtra.has(a.id) ? 1 : 0) || Math.abs(a.level - ace.level) - Math.abs(b.level - ace.level));
-    const extra = [aceId];
-    for (const c of syns) {
-      if (extra.length >= 6) break;
-      if (!extra.includes(c.id)) extra.push(c.id);
-    }
-    let result = { id: 'lab-' + Date.now(), name: `${ace.name}自动构筑`, skill: 'gather_stars', ace: aceId, main, extra };
-    const reachable = synchroRoutes(result).filter((r) => r.reachable).map((r) => r.target.id);
-    result.extra = [aceId].concat(result.extra.filter((id) => id !== aceId && reachable.includes(id))).slice(0, 6);
-    return result;
+    for (const c of new Set(core)) addCopies(main, c.id, 3);
+    const backup = monsters.find((c) => c !== core[0] && tunerFits(c, ace) && Materials.level(c, ace) < ace.level);
+    if (backup) addCopies(main, backup.id, 2);
+    const support = monsters.filter((c) => !c.tuner && !core.includes(c) && (c.level <= 4 || canSpecial(c)));
+    for (const c of support.slice(0, 4)) addCopies(main, c.id, 1);
+    for (const id of SAFE) if (implemented(CARDS[id])) addCopies(main, id, id === 'p55144522' ? 2 : 1);
+    for (const c of support) { if (main.length === 20) break; addCopies(main, c.id, 1); }
+    const syns = all.filter((c) => c.mtype === 'synchro').sort((a, b) => Number(themeExtra.has(b.id)) - Number(themeExtra.has(a.id))
+      || Math.abs(a.level - ace.level) - Math.abs(b.level - ace.level));
+    const extra = reachableExtra(main, [aceId, ...syns.map((c) => c.id)]);
+    if (main.length !== 20 || extra[0] !== aceId) throw new Error('无法生成含有指定王牌的有效卡组');
+    return { id: 'lab-' + Date.now(), name: ace.name + '自动构筑', skill: 'gather_stars', ace: aceId, main, extra };
   }
 
   function stabilize(deck) {
     const src = JSON.parse(JSON.stringify(deck));
-    const ace = CARDS[src.ace] && CARDS[src.ace].mtype === 'synchro' ? src.ace : (src.extra || []).find((id) => CARDS[id] && CARDS[id].mtype === 'synchro');
-    const base = ace ? autoBuild(ace) : null;
-    src.main = (src.main || []).filter((id) => implemented(CARDS[id]));
-    if (src.main.length > 20) {
-      src.main.sort((a, b) => candidateScore(CARDS[b]) - candidateScore(CARDS[a])); src.main.length = 20;
+    const ace = [src.ace, ...(src.extra || [])].find((id) => implemented(CARDS[id]) && CARDS[id].mtype === 'synchro') || 'stardust';
+    const base = autoBuild(ace);
+    const route = synchroRoutes(base)[0].routes[0];
+    // 保留原构筑中已有的材料，避免精简时删光指定调整或少留同名素材。
+    const main = [route.tuner, ...route.nonTuners].map((c) => c.id);
+    const rest = (src.main || []).filter((id) => implemented(CARDS[id]) && CARDS[id].mtype !== 'synchro');
+    for (const id of main) {
+      const i = rest.indexOf(id);
+      if (i !== -1) rest.splice(i, 1);
     }
-    if (base) for (const id of base.main) { if (src.main.length >= 20) break; addCopies(src.main, id, 1); }
-    src.extra = (src.extra || []).filter((id) => implemented(CARDS[id])).slice(0, 6);
-    if (ace && !src.extra.includes(ace)) src.extra.unshift(ace);
-    src.id = 'lab-' + Date.now(); src.name = (src.name || '我的卡组').replace(/（稳定版）$/, '') + '（稳定版）';
-    return src;
+    rest.sort((a, b) => candidateScore(CARDS[b]) - candidateScore(CARDS[a]));
+    for (const id of rest.concat(base.main)) addCopies(main, id, 1);
+    const extra = reachableExtra(main, [ace, ...(src.extra || []), ...base.extra]);
+    return { ...src, ace, main, extra, skill: src.skill || base.skill, id: 'lab-' + Date.now(),
+      name: (src.name || '我的卡组').replace(/（稳定版）$/, '') + '（稳定版）' };
   }
 
   function poolModeAllows(c, mode) {

@@ -3,8 +3,29 @@
   // 进度：宝石、卡牌收藏、任务、剧情。存 localStorage（Node 测试里用内存）。
   const Cards = (typeof module !== 'undefined' && module.exports) ? require('./cards.js') : root.YGOCards;
   const { CARDS, DECKS } = Cards;
-  const store = (typeof localStorage !== 'undefined') ? localStorage : (() => { const m = {}; return { getItem: (k) => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, removeItem: (k) => { delete m[k]; } }; })();
   const KEY = 'ygo-progress-v1';
+  // 浏览器可禁用存储，甚至读取 localStorage 属性本身也会抛出异常。
+  const memory = new Map();
+  let persistent;
+  try { persistent = typeof localStorage !== 'undefined' ? localStorage : null; } catch (_) { persistent = null; }
+  const store = {
+    get temporary() { return !persistent || memory.size > 0; },
+    getItem(k) {
+      if (memory.has(k)) return memory.get(k);
+      try { return persistent ? persistent.getItem(k) : null; } catch (_) { return null; }
+    },
+    setItem(k, v) {
+      if (persistent) {
+        try { persistent.setItem(k, v); memory.delete(k); return true; } catch (_) { /* 写入失败时本页仍可使用 */ }
+      }
+      memory.set(k, v);
+      return false;
+    },
+    removeItem(k) {
+      memory.delete(k);
+      try { if (persistent) persistent.removeItem(k); } catch (_) { memory.set(k, null); }
+    },
+  };
 
   // ---------- 剧情 ----------
   // 台词为本作原创改写，情节顺序参考《游戏王 5D's》动画前两季。
@@ -22,6 +43,15 @@
       ],
       reward: { gems: 200, cards: ['p60410769', 'p50732780'] } },
     { id: 'ch2', title: '第二章 · 黑羽的义贼', opp: 'crow', oppLP: 8000, bg: '#14141f',
+      // 初遇使用检索型技能和较少的手牌特召组件。自由对战仍使用全套黑羽。
+      deck: { ...DECKS.crow, skill: 'gather_stars',
+        main: [
+          'p22835145', 'p22835145', 'p22835145', 'p73652465', 'p73652465',
+          'p58131925', 'p58131925', 'p58820853', 'p58820853', 'p11613567', 'p9109991', 'p9109991',
+          'p84696266', 'p84696266', 'p84696266', 'p30532390', 'p30532390', 'p10202894', 'p10202894',
+          'mst', 'mst', 'p91351370', 'p14087893', 'p14315573', 'p70342110', 'p29401950', 'mirror_force', 'p12607053',
+        ],
+        extra: ['p76913983', 'p69031175', 'p9012916'] },
       intro: [
         { who: '旁白', text: '回到卫星区的游星，遇见了昔日的伙伴克罗。克罗靠偷回治安局没收的卡，分给孩子们。' },
         { who: '克罗·霍根', text: '游星！好久不见。听说你去了新童实野市？让我看看你变强了多少！' },
@@ -111,7 +141,22 @@
     ...STORY.map((c, i) => ({ id: 'story_' + c.id, name: `剧情 ${i + 1}`, desc: `通关「${c.title}」`, stat: 'story_' + c.id, goal: 1, gems: 0, storyReward: true })),
   ];
 
-  const PACK_COST = 100, PACK_SIZE = 8;
+  const PACK_COST = 100, PACK_SIZE = 8, EXTRA_CARD_GEMS = 5;
+  const DUEL_GEMS = { win: 50, hardWin: 75, loss: 20 };
+  const pool = Object.values(CARDS).filter((c) => c.pool);
+  const ready = pool.filter((c) => c.impl === 'full' || c.impl === 'custom');
+  const guaranteed = ready.filter((c) => c.mtype !== 'synchro' && c.fx?.length);
+  const synchros = ready.filter((c) => c.mtype === 'synchro');
+
+  function collect(s, cards) {
+    let bonus = 0;
+    for (const id of cards) {
+      if ((s.coll[id] || 0) >= 3) bonus += EXTRA_CARD_GEMS;
+      else s.coll[id] = (s.coll[id] || 0) + 1;
+    }
+    s.gems += bonus;
+    return bonus;
+  }
 
   function initial() {
     const coll = {};
@@ -120,18 +165,42 @@
   }
 
   const Progress = {
-    STORY, MISSIONS, PACK_COST, PACK_SIZE,
+    STORY, MISSIONS, PACK_COST, PACK_SIZE, EXTRA_CARD_GEMS, DUEL_GEMS, storage: store,
     s: null,
-    load() { try { this.s = JSON.parse(store.getItem(KEY)) || initial(); } catch (e) { this.s = initial(); } if (!this.s.coll) this.s = initial(); if (!this.s.tutorial) this.s.tutorial = {}; if (!this.s.replays) this.s.replays = []; return this.s; },
-    save() {
-      const write = () => store.setItem(KEY, JSON.stringify(this.s));
-      try { write(); return true; } catch (e) {
-        const rs = this.s && this.s.replays;
-        if (Array.isArray(rs)) {
-          while (rs.length) { rs.pop(); try { write(); return true; } catch (e2) { /* 继续删除最旧战报 */ } }
-        }
-        try { if (this.s) this.s.replays = []; write(); return true; } catch (e3) { return false; }
+    load() {
+      this.trimmed = false;
+      this.s = initial();
+      let old;
+      try { old = JSON.parse(store.getItem(KEY)); } catch (_) { return this.s; }
+      if (!old || typeof old !== 'object') return this.s;
+      if (Number.isFinite(old.gems) && old.gems >= 0) this.s.gems = old.gems;
+      for (const field of ['coll', 'stats', 'claimed', 'story', 'tutorial']) {
+        const value = old[field];
+        if (value && typeof value === 'object' && !Array.isArray(value)) this.s[field] = value;
       }
+      if (Array.isArray(old.history)) this.s.history = old.history.slice(0, 30);
+      if (Array.isArray(old.replays)) {
+        this.s.replays = old.replays.filter((r) => r && typeof r.id === 'string' && Array.isArray(r.events)).slice(0, 8);
+        for (const r of this.s.replays) delete r.turnGroups; // 旧版冗余的分组由战报页重新生成
+      }
+      return this.s;
+    },
+    save() {
+      const s = this.get();
+      const write = (candidate) => {
+        try { return store.setItem(KEY, JSON.stringify(candidate)); } catch (_) { return false; }
+      };
+      if (write(s)) return true;
+      if (!persistent) return false;
+      // 仅在写入成功后裁剪内存数据。存储完全不可用时仍能在本页查看全部战报。
+      for (let n = s.replays.length - 1; n >= -1; n--) {
+        const replays = s.replays.slice(0, Math.max(n, 0)), history = n < 0 ? [] : s.history;
+        if (!write({ ...s, replays, history })) continue;
+        s.replays = replays; s.history = history; this.trimmed = true;
+        return true;
+      }
+      write(s);
+      return false;
     },
     reset() { store.removeItem(KEY); this.load(); },
     get() { if (!this.s) this.load(); return this.s; },
@@ -159,20 +228,17 @@
       if (s.gems < PACK_COST) return null;
       s.gems -= PACK_COST;
       const cards = this.rollPack(rand || Math.random);
-      for (const id of cards) s.coll[id] = Math.min(3, (s.coll[id] || 0) + 1);
+      collect(s, cards);
       this.bump('packs');
       this.save();
       return cards;
     },
-    rollPack(rand) {
-      const all = Object.values(CARDS).filter((c) => c.pool);
-      const syn = all.filter((c) => c.mtype === 'synchro');
-      const good = all.filter((c) => c.impl !== 'none' && c.mtype !== 'synchro');
+    rollPack(rand = Math.random) {
       const out = [];
       for (let i = 0; i < PACK_SIZE; i++) {
-        let src = all;
-        if (i === PACK_SIZE - 1) src = syn;            // 最后一张保底同调怪兽
-        else if (i >= PACK_SIZE - 3) src = good;       // 两张保底「效果已实现」的卡
+        let src = pool;
+        if (i === PACK_SIZE - 1) src = synchros;
+        else if (i >= PACK_SIZE - 3) src = guaranteed;
         out.push(src[Math.floor(rand() * src.length)].id);
       }
       return out;
@@ -182,6 +248,8 @@
       // r: { win, hard, myDeckKey, oppKey, custom, turns, lpLost, synchros:[ids], kills, traps, spells, bestTurnDamage, storyId }
       const s = this.get();
       const before = new Set(this.missions().filter((m) => m.done).map((m) => m.id));
+      const gems = r.win ? (r.hard ? DUEL_GEMS.hardWin : DUEL_GEMS.win) : DUEL_GEMS.loss;
+      s.gems += gems;
       this.bump('duels');
       if (r.win) {
         this.bump('wins');
@@ -193,8 +261,7 @@
         if (r.turns <= 5) this.bump('quickWins');
       }
       this.bump('synchros', (r.synchros || []).length);
-      for (const id of r.synchros || []) if (SIG[id]) this.bump('sig_' + id);
-      for (const id of r.summoned || []) if (SIG[id]) this.bump('sig_' + id);
+      for (const id of new Set([...(r.synchros || []), ...(r.summoned || [])])) if (SIG[id]) this.bump('sig_' + id);
       this.bump('kills', r.kills || 0);
       this.bump('traps', r.traps || 0);
       this.bump('spells', r.spells || 0);
@@ -204,9 +271,9 @@
       s.history.unshift({ t: Date.now(), win: !!r.win, opp: r.oppKey, mine: r.myDeckKey, turns: r.turns });
       s.history = s.history.slice(0, 30);
       if (r.report) { s.replays.unshift(r.report); s.replays = s.replays.slice(0, 8); }
-      this.save();
+      const saved = this.save();
       const newly = this.missions().filter((m) => m.done && !before.has(m.id));
-      return { newly, story };
+      return { newly, story, gems, saved };
     },
     replays() { return this.get().replays || []; },
     replay(id) { return this.replays().find((r) => r.id === id) || null; },
@@ -225,13 +292,15 @@
       const first = !s.story[id];
       s.story[id] = (s.story[id] || 0) + 1;
       this.bump('story_' + id);
-      const got = { gems: 0, cards: [], packs: [] };
+      const got = { gems: 0, cards: [], packs: [], bonus: 0 };
       if (first && ch) {
         got.gems = ch.reward.gems || 0; s.gems += got.gems;
-        for (const id2 of ch.reward.cards || []) { if (CARDS[id2]) { s.coll[id2] = Math.min(3, (s.coll[id2] || 0) + 1); got.cards.push(id2); } }
+        got.cards = (ch.reward.cards || []).filter((id) => CARDS[id]);
+        got.bonus += collect(s, got.cards);
         for (let k = 0; k < (ch.reward.pack || 0); k++) {
           const cards = this.rollPack(Math.random);
-          for (const c of cards) s.coll[c] = Math.min(3, (s.coll[c] || 0) + 1);
+          got.bonus += collect(s, cards);
+          this.bump('packs');
           got.packs.push(cards);
         }
       }
