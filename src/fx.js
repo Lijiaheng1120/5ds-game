@@ -20,7 +20,7 @@
     }
     const center = (r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
     function cardClone(c, size, cx, cy, hidden) {
-      const wrap = add('abs', env.cardHTML(c, { size: size || 'sm', hidden }));
+      const wrap = add('abs fx-card-3d', env.cardHTML(c, { size: size || 'sm', hidden }));
       const w = wrap.offsetWidth, h = wrap.offsetHeight;
       wrap.style.left = (cx - w / 2) + 'px'; wrap.style.top = (cy - h / 2) + 'px';
       return wrap;
@@ -100,7 +100,9 @@
           { normal: '通常召唤', tribute: '上级召唤', special: '特殊召唤', synchro: '同调召唤' }[ev.how] || '召唤'}！</div>`, { left: p.x + 'px', top: (r.top - 8) + 'px' });
         A(label, [{ transform: 'translate(-50%,0)', opacity: 0 }, { transform: 'translate(-50%,-14px)', opacity: 1, offset: 0.3 }, { transform: 'translate(-50%,-30px)', opacity: 0 }], 1000).then(() => label.remove());
         burst(p.x, p.y, 220, color); sparks(p.x, p.y, 10, color, 100);
-        await A(el, [{ transform: `${base} translateY(-70px) scale(1.8)`, opacity: 0, filter: 'brightness(3)' }, { transform: base, opacity: 1, filter: 'brightness(1)' }], 520, { fill: 'none', easing: 'cubic-bezier(.3,1.4,.5,1)' });
+        await A(el, [{ transform: `${base} perspective(700px) translateY(-90px) translateZ(130px) rotateX(-22deg) rotateY(16deg) scale(1.9)`, opacity: 0, filter: 'brightness(3)' },
+          { transform: `${base} perspective(700px) translateY(-8px) translateZ(26px) rotateX(-4deg) rotateY(-3deg) scale(1.08)`, opacity: 1, filter: 'brightness(1.35)', offset: .72 },
+          { transform: base, opacity: 1, filter: 'brightness(1)' }], 620, { fill: 'none', easing: 'cubic-bezier(.2,1.35,.35,1)' });
         await wait(220);
       },
 
@@ -144,6 +146,24 @@
         const d = ev.d, mats = ev.materials, sc = ev.card;
         const red = sc.id === 'red_dragon' || sc.id === 'exploder';
         const dim = add('dim'); A(dim, [{ opacity: 0 }, { opacity: 1 }], 350);
+        const board = env.boardEl();
+        if (board) A(board, [{ transform: 'perspective(1200px) translateZ(0) scale(1)', filter: 'brightness(1)' },
+          { transform: 'perspective(1200px) translateZ(90px) scale(1.035)', filter: 'brightness(.55) blur(1px)', offset: .45 },
+          { transform: 'perspective(1200px) translateZ(0) scale(1)', filter: 'brightness(1)' }], 2800, { fill: 'none', easing: 'ease-in-out' });
+        const speedLines = [];
+        for (let i = 0; i < 18; i++) {
+          const sl = add('fx-speedline'); sl.style.transform = `rotate(${i * 20}deg) translateY(35px) scaleY(.2)`; speedLines.push(sl);
+          A(sl, [{ transform: `rotate(${i * 20}deg) translateY(35px) scaleY(.1)`, opacity: 0 },
+            { transform: `rotate(${i * 20}deg) translateY(10px) scaleY(1.35)`, opacity: .9, offset: .55 },
+            { transform: `rotate(${i * 20}deg) translateY(-40px) scaleY(2)`, opacity: 0 }], 1800, { delay: i * 22 * S() });
+        }
+        const orbits = [0, 1, 2].map((i) => {
+          const o = add('fx-orbit');
+          A(o, [{ transform: `translate(-50%,-50%) perspective(700px) rotateX(${66 + i * 8}deg) rotateZ(${i * 38}deg) scale(.25)`, opacity: 0 },
+            { transform: `translate(-50%,-50%) perspective(700px) rotateX(${66 + i * 8}deg) rotateZ(${220 + i * 110}deg) scale(${1 + i * .18})`, opacity: .85, offset: .45 },
+            { transform: `translate(-50%,-50%) perspective(700px) rotateX(${66 + i * 8}deg) rotateZ(${520 + i * 160}deg) scale(${1.35 + i * .2})`, opacity: 0 }], 2100, { delay: i * 90 * S(), easing: 'ease-in-out' });
+          return o;
+        });
         const cx = W() / 2, cy = H() * 0.42;
         // 1) 素材飞到中央
         const clones = mats.map((m) => {
@@ -153,7 +173,8 @@
           return { m, c: cardClone(m, 'md', p.x, p.y), p };
         });
         const gap = 130, x0 = cx - ((clones.length - 1) * gap) / 2;
-        await Promise.all(clones.map((o, i) => A(o.c, [{ transform: 'translate(0,0)' }, { transform: `translate(${x0 + i * gap - o.p.x}px,${cy - o.p.y}px)` }], 560, { easing: 'cubic-bezier(.3,.9,.3,1)' })));
+        await Promise.all(clones.map((o, i) => A(o.c, [{ transform: `perspective(900px) translateZ(${-80 - i * 35}px) rotateY(${i % 2 ? 18 : -18}deg)` },
+          { transform: `perspective(900px) translate(${x0 + i * gap - o.p.x}px,${cy - o.p.y}px) translateZ(${20 + i * 8}px) rotateY(0deg)` }], 660, { easing: 'cubic-bezier(.2,1,.3,1)' })));
         await wait(250);
         // 2) 调整化为绿色光环，非调整化为星星
         const tuner = clones.find((o) => o.m.def.tuner), others = clones.filter((o) => o !== tuner);
@@ -196,13 +217,16 @@
         const big = cardClone(sc, 'lg', cx, cy);
         big.style.filter = `drop-shadow(0 0 30px ${red ? '#ff5a2a' : '#9fe8ff'})`;
         sparks(cx, cy, 18, red ? '#ff7a3a' : '#9fe8ff', 260); burst(cx, cy, 600, red ? '#ff7a3a' : '#cfefff');
-        A(big, [{ transform: 'scale(.2) rotate(-8deg)', opacity: 0 }, { transform: 'scale(1.08) rotate(0)', opacity: 1, offset: 0.7 }, { transform: 'scale(1)', opacity: 1 }], 650, { easing: 'cubic-bezier(.2,1.2,.4,1)' });
+        A(big, [{ transform: 'perspective(1000px) translateZ(-480px) rotateX(28deg) rotateY(-38deg) scale(.15)', opacity: 0 },
+          { transform: 'perspective(1000px) translateZ(90px) rotateX(-5deg) rotateY(4deg) scale(1.16)', opacity: 1, offset: 0.68 },
+          { transform: 'perspective(1000px) translateZ(0) rotateX(0) rotateY(0) scale(1)', opacity: 1 }], 820, { easing: 'cubic-bezier(.15,1.25,.25,1)' });
         env.showPreview(sc);
         const chant = add('fx-chant ' + (red ? 'red' : ''), '');
         await typeText(chant, sc.def.chant || `同调召唤！${sc.def.name}！`, 1700);
         await wait(900);
         await Promise.all([A(big, [{ opacity: 1 }, { opacity: 0, transform: 'scale(.6)' }], 380), A(dim, [{ opacity: 1 }, { opacity: 0 }], 420), A(pil, [{ opacity: 1 }, { opacity: 0 }], 420), A(chant, [{ opacity: 1 }, { opacity: 0 }], 380)]);
         big.remove(); dim.remove(); pil.remove(); chant.remove();
+        speedLines.forEach((x) => x.remove()); orbits.forEach((x) => x.remove());
         clones.forEach((o) => { const el = env.getEl(o.m.uid); if (el) el.style.visibility = ''; });
       },
 
@@ -240,7 +264,9 @@
         const clone = cardClone(a, 'sm', ap.x, ap.y);
         ael.style.visibility = 'hidden';
         const dx = (tp.x - ap.x) * 0.82, dy = (tp.y - ap.y) * 0.82;
-        await A(clone, [{ transform: 'translate(0,0) scale(1)' }, { transform: `translate(${-dx * 0.08}px,${-dy * 0.08}px) scale(1.1)`, offset: 0.35 }, { transform: `translate(${dx}px,${dy}px) scale(1.15)` }], 380, { easing: 'ease-in' });
+        await A(clone, [{ transform: 'perspective(800px) translate(0,0) translateZ(0) rotateX(0) scale(1)' },
+          { transform: `perspective(800px) translate(${-dx * 0.08}px,${-dy * 0.08}px) translateZ(55px) rotateX(-8deg) scale(1.12)`, offset: 0.35 },
+          { transform: `perspective(800px) translate(${dx}px,${dy}px) translateZ(120px) rotateX(6deg) scale(1.2)` }], 420, { easing: 'ease-in' });
         burst(tp.x, tp.y, 240, '#ffd56a'); sparks(tp.x, tp.y, 16, '#ffb04a', 140); shake(tgt ? 8 : 12);
         if (tgt) {
           const tv = tgt.pos === 'atk' ? d.atk(tgt) : d.defv(tgt);

@@ -13,7 +13,7 @@ button.synchro:not(:disabled) { animation: synGlow 1.6s infinite; }
 #app { display:grid; grid-template-columns: 1fr 330px; gap:14px; padding:8px 12px; max-width:1380px; margin:0 auto; }
 .board { display:flex; flex-direction:column; gap:6px; position:relative; }
 .midbar { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
-.side { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:10px; max-height:calc(100vh - 24px); position:sticky; top:12px; }
+.side { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:10px; max-height:calc(100vh - 24px); overflow:auto; position:sticky; top:12px; }
 #preview { display:flex; flex-direction:column; align-items:center; gap:8px; }
 #preview .hint { color:var(--dim); font-size:12.5px; text-align:center; padding:40px 0; }
 #preview .ptext { font-size:13px; width:100%; background:#0c1324; border:1px solid var(--line); border-radius:8px; padding:8px 10px; }
@@ -294,3 +294,68 @@ button.synchro:not(:disabled) { animation: synGlow 1.6s infinite; }
 
 .hero .elite-lp { color:#ff8c8c; font-weight:800; }
 .hero[data-k="aporia"] { border-color:#7d3243; background:linear-gradient(145deg,#191527,#2b0d15); }
+
+
+/* ======== v1.0 互动教程 + B/A 混合立体演出 ======== */
+.mcard.featured { border-color:#3aa9d8; background:linear-gradient(145deg,#102f50,#15152d 72%); box-shadow:inset 0 0 36px rgba(90,209,255,.08); }
+.mcard.featured::before { content:'NEW'; position:absolute; right:-27px; top:16px; width:100px; text-align:center; transform:rotate(35deg); padding:3px 0; background:var(--hi); color:#05111c; font-weight:900; font-size:11px; }
+.tutorial-home { max-width:1240px; margin:auto; }
+.tutorial-head { display:flex; align-items:center; justify-content:space-between; gap:30px; text-align:left; margin:22px auto; padding:24px 28px; border:1px solid #245a86; border-radius:18px; overflow:hidden; position:relative;
+  background:radial-gradient(circle at 82% 30%,rgba(90,209,255,.18),transparent 32%),linear-gradient(125deg,#101c35,#0b1020); }
+.tutorial-head::after { content:''; position:absolute; width:420px; height:120px; right:-100px; bottom:-70px; border:2px solid rgba(90,209,255,.2); border-radius:50%; transform:rotate(-12deg); box-shadow:0 0 25px rgba(90,209,255,.12); }
+.tutorial-head h1 { font-size:30px; text-align:left; }
+.tutorial-head p { color:var(--dim); margin:8px 0 0; }
+.tutorial-progress { width:150px; height:150px; flex:none; border-radius:50%; display:flex; flex-direction:column; align-items:center; justify-content:center; position:relative; background:#0b1427; border:1px solid #285681; box-shadow:0 0 35px rgba(90,209,255,.16); }
+.tutorial-progress::before { content:''; position:absolute; inset:7px; border-radius:50%; background:conic-gradient(var(--hi) calc(var(--p) * 1turn),#17243d 0); -webkit-mask:radial-gradient(transparent 60%,#000 61%); }
+.tutorial-progress b { font-size:28px; color:#fff; }.tutorial-progress span { font-size:12px; color:var(--dim); }
+.lesson-grid { display:grid; grid-template-columns:repeat(2,minmax(340px,1fr)); gap:14px; text-align:left; }
+.lesson { min-height:150px; position:relative; display:grid; grid-template-columns:52px 1fr; grid-template-rows:auto auto auto 1fr; column-gap:14px; padding:18px 20px; overflow:hidden; background:linear-gradient(145deg,#121d35,#0d1427); border-color:#2a3b61; text-align:left; }
+.lesson:hover:not(:disabled) { transform:translateY(-3px); border-color:var(--hi); box-shadow:0 12px 30px rgba(40,150,220,.18); }
+.lesson::after { content:''; position:absolute; right:-35px; bottom:-55px; width:160px; height:100px; border:1px solid rgba(90,209,255,.15); border-radius:50%; transform:rotate(-25deg); }
+.lesson-no { grid-row:1/5; width:48px; height:48px; border-radius:14px; display:flex; align-items:center; justify-content:center; font-size:23px; font-weight:900; background:linear-gradient(145deg,#2a6bb4,#15315c); color:#dff6ff; box-shadow:0 0 18px rgba(90,209,255,.25); }
+.lesson-kind { justify-self:start; color:var(--hi); font-size:11px; border:1px solid #285681; border-radius:10px; padding:1px 7px; }
+.lesson b { font-size:18px; margin-top:4px; }.lesson small { color:var(--gold); }.lesson p { color:var(--dim); margin:8px 0; }.lesson em { grid-column:2; color:var(--gold); font-style:normal; font-size:12px; }
+.lesson.done { border-color:#287351; background:linear-gradient(145deg,#102d2a,#0d1925); }.lesson.done .lesson-no { background:linear-gradient(145deg,#2b9465,#174f3c); }
+.lesson.locked { filter:saturate(.35); opacity:.55; }.lesson.locked .lesson-no { background:#242d42; }
+.tutorial-legend { display:flex; gap:22px; justify-content:center; flex-wrap:wrap; margin:22px 0; padding:12px; border:1px solid var(--line); border-radius:12px; color:var(--dim); }
+.tutorial-legend b { color:var(--gold); }
+
+#tutorialGuide { border:1px solid #2c6c9c; border-radius:12px; padding:12px; background:linear-gradient(145deg,#0d233b,#10152a); box-shadow:inset 0 0 26px rgba(90,209,255,.07); }
+.coach-top { display:flex; gap:10px; align-items:center; }.coach-top>span { width:38px; height:38px; border-radius:10px; display:flex; align-items:center; justify-content:center; background:#1e5582; font-weight:900; font-size:19px; }
+.coach-top div { display:flex; flex-direction:column; }.coach-top small { color:var(--hi); }.coach-top b { font-size:15px; }
+.coach-goal { margin:10px 0; padding:8px; color:#dcefff; background:rgba(90,209,255,.08); border-left:3px solid var(--hi); font-size:12.5px; }
+#tutorialGuide ol { margin:8px 0 10px; padding-left:25px; color:#aebbd5; font-size:12px; }#tutorialGuide li { padding:2px 0; }
+.coach-hint { color:#eef8ff; font-size:12.5px; border-top:1px solid #26405e; padding-top:8px; }.coach-hint span { display:block; color:var(--gold); font-weight:800; font-size:11px; margin-bottom:3px; }
+.card.tutorial-focus { animation:tutorialCard 1.05s ease-in-out infinite !important; z-index:5; }
+@keyframes tutorialCard { 0%,100% { box-shadow:0 .25em .7em rgba(0,0,0,.6),0 0 0 rgba(90,209,255,0); } 50% { transform:translateY(-9px) scale(1.07); box-shadow:0 16px 28px rgba(0,0,0,.65),0 0 22px 5px rgba(90,209,255,.75); } }
+.card.def.tutorial-focus { animation:tutorialCardDef 1.05s ease-in-out infinite !important; }
+@keyframes tutorialCardDef { 50% { transform:rotate(-90deg) translateX(9px) scale(.92); box-shadow:0 0 22px 5px rgba(90,209,255,.75); } }
+.tutorial-focus-btn { animation:tutorialButton 1s ease-in-out infinite !important; }
+@keyframes tutorialButton { 50% { transform:scale(1.07); box-shadow:0 0 22px 5px rgba(90,209,255,.75); } }
+.tutorial-result .box { max-width:520px; text-align:center; overflow:visible; background:radial-gradient(circle at 50% 0,rgba(90,209,255,.22),transparent 42%),#111a2e; }
+.result-burst { width:84px; height:84px; margin:-58px auto 12px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:38px; background:linear-gradient(145deg,#4ccdf5,#2447a2); border:4px solid #dffaff; box-shadow:0 0 35px #5ad1ff; }
+.tutorial-result h2 { font-size:27px; color:#fff; margin:0; }.tutorial-result h3 { color:var(--gold); margin:6px; }.tutorial-reward { margin:14px auto; padding:10px; border-radius:10px; color:#0d271b; background:linear-gradient(90deg,#59f59a,#baf9d1); font-weight:900; }.tutorial-reward.replay { background:#1e2a43; color:var(--dim); }
+.result-actions { display:flex; justify-content:center; gap:10px; }.tutorial-result.fail .result-burst { background:linear-gradient(145deg,#d18b3d,#8a3e24); box-shadow:0 0 30px #ff9c50; }
+
+/* 赛道透视与全息场地：只增强视觉，不改变五格命中区域 */
+.cinematic-3d .board { perspective:1500px; perspective-origin:50% 48%; }
+.cinematic-3d .player { position:relative; overflow:visible; transform-style:preserve-3d; background:linear-gradient(160deg,rgba(16,28,54,.9),rgba(9,15,31,.82)); }
+.cinematic-3d .player::before { content:''; position:absolute; inset:38px 4% 6px; pointer-events:none; border-radius:50%; border:1px solid rgba(90,209,255,.11); transform:perspective(700px) rotateX(67deg) translateZ(-18px); box-shadow:0 0 28px rgba(90,209,255,.08),inset 0 0 35px rgba(90,209,255,.05); }
+.cinematic-3d .zone { position:relative; transform-style:preserve-3d; background:linear-gradient(145deg,rgba(35,65,120,.12),rgba(8,14,30,.08)); box-shadow:inset 0 0 18px rgba(65,155,230,.04); }
+.cinematic-3d .zone::before { content:''; position:absolute; inset:7px; border:1px solid rgba(90,209,255,.07); transform:translateZ(-10px); }
+.cinematic-3d .card.field-card:not(.def) { transform-origin:50% 90%; transform:perspective(650px) rotateX(2deg) translateZ(5px); backface-visibility:hidden; }
+.cinematic-3d .card.field-card:not(.def)::before { content:''; position:absolute; left:-8%; right:-8%; bottom:-10px; height:18px; border-radius:50%; background:radial-gradient(ellipse,rgba(90,209,255,.5),transparent 68%); filter:blur(5px); transform:rotateX(70deg); pointer-events:none; }
+.cinematic-3d .card.field-card:not(.def):hover { transform:perspective(650px) rotateX(-5deg) translateY(-8px) translateZ(24px) scale(1.05); box-shadow:0 22px 35px rgba(0,0,0,.75),0 0 24px rgba(90,209,255,.48); }
+.fx-card-3d { transform-style:preserve-3d; filter:drop-shadow(0 18px 24px rgba(0,0,0,.7)); }
+.fx-orbit { position:absolute; width:360px; height:110px; left:50%; top:42%; border-radius:50%; border:2px solid rgba(140,230,255,.7); box-shadow:0 0 18px #5ad1ff,inset 0 0 15px rgba(90,209,255,.5); transform-style:preserve-3d; }
+.fx-speedline { position:absolute; left:50%; top:50%; width:3px; height:46vh; transform-origin:50% 0; background:linear-gradient(#fff,rgba(90,209,255,.7),transparent); filter:drop-shadow(0 0 5px #5ad1ff); }
+
+@media (max-width:1100px) {
+  .lesson-grid { grid-template-columns:1fr; }.tutorial-head { padding:18px; }.tutorial-progress { width:110px;height:110px; }
+  .cinematic-3d .player::before,.cinematic-3d .zone::before,.cinematic-3d .card.field-card::before { display:none; }
+  .cinematic-3d .card.field-card:not(.def) { transform:none; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .card.tutorial-focus,.tutorial-focus-btn,.card.synchro::after,.card.sz-lg::after { animation:none !important; }
+  .cinematic-3d .card.field-card:not(.def) { transform:none; }
+}

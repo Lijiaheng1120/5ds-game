@@ -116,13 +116,13 @@
   function initial() {
     const coll = {};
     for (const d of Object.values(DECKS)) for (const id of d.main.concat(d.extra)) coll[id] = Math.max(coll[id] || 0, 3);
-    return { v: 1, gems: 300, coll, stats: {}, claimed: {}, story: {}, history: [] };
+    return { v: 1, gems: 300, coll, stats: {}, claimed: {}, story: {}, tutorial: {}, history: [] };
   }
 
   const Progress = {
     STORY, MISSIONS, PACK_COST, PACK_SIZE,
     s: null,
-    load() { try { this.s = JSON.parse(store.getItem(KEY)) || initial(); } catch (e) { this.s = initial(); } if (!this.s.coll) this.s = initial(); return this.s; },
+    load() { try { this.s = JSON.parse(store.getItem(KEY)) || initial(); } catch (e) { this.s = initial(); } if (!this.s.coll) this.s = initial(); if (!this.s.tutorial) this.s.tutorial = {}; return this.s; },
     save() { store.setItem(KEY, JSON.stringify(this.s)); },
     reset() { store.removeItem(KEY); this.load(); },
     get() { if (!this.s) this.load(); return this.s; },
@@ -197,6 +197,14 @@
       this.save();
       const newly = this.missions().filter((m) => m.done && !before.has(m.id));
       return { newly, story };
+    },
+    tutorialUnlocked(i, list) { return i === 0 || !!this.get().tutorial[(list || [])[i - 1]?.id]; },
+    clearTutorial(id, reward) {
+      const s = this.get(), first = !s.tutorial[id];
+      s.tutorial[id] = (s.tutorial[id] || 0) + 1;
+      if (first) s.gems += reward || 0;
+      this.bump('tutorials'); this.save();
+      return { first, gems: first ? (reward || 0) : 0 };
     },
     storyUnlocked(i) { return i === 0 || !!this.get().story[STORY[i - 1].id]; },
     clearStory(id) {

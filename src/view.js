@@ -37,6 +37,7 @@
     const cls = ['card', 'sz-' + size];
     if (o.hidden) cls.push('back');
     else cls.push(d.kind === 'monster' ? d.mtype : d.kind);
+    if (o.field) cls.push('field-card');
     if (o.field && d.kind === 'monster' && c.pos === 'def') cls.push('def');
     if (o.peek) cls.push('peek');
     if (o.extra) cls.push(...o.extra);

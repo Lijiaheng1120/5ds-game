@@ -32,6 +32,8 @@
       this.onChange = opts.onChange || function () {};
       this.onLog = opts.onLog || function () {};
       this.onFx = opts.onFx || null;
+      this.shuffleDecks = opts.shuffle !== false;
+      this.setup = typeof opts.setup === 'function' ? opts.setup : null;
       this.logs = [];
       this.turn = 0;
       this.current = opts.first == null ? 0 : opts.first;
@@ -217,8 +219,9 @@
 
     // ---------- 回合流程 ----------
     async start() {
-      for (const pl of this.players) this.shuffle(pl.deck);
+      if (this.shuffleDecks) for (const pl of this.players) this.shuffle(pl.deck);
       for (let i = 0; i < 2; i++) this.draw(i, RULES.HAND);
+      if (this.setup) await this.setup(this);
       this.log(`⚔️ 速度决斗开始！${this.P(0).name} vs ${this.P(1).name}，${this.P(this.current).name} 先攻`);
       await this.beginTurn(true);
     }

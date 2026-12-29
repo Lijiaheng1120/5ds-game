@@ -4,6 +4,8 @@
   const { Duel, RULES } = YGOEngine;
   const AI = YGOAI;
   const V = YGOView;
+  const Tutorial = YGOTutorial;
+  const { TUTORIALS } = Tutorial;
   const $ = (s, el) => (el || document).querySelector(s);
   const root = $('#root'), menu = $('#menu');
 
@@ -35,7 +37,9 @@
     }
     return askModal(req);
   }
-  let speedKey = /[?&]fast/.test(location.search) ? 'off' : (localStorage.getItem('ygo-speed') || 'normal');
+  const savedSpeed = localStorage.getItem('ygo-speed');
+  const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let speedKey = /[?&]fast/.test(location.search) ? 'off' : (savedSpeed || (reduceMotion ? 'off' : 'normal'));
   let duel = null, me = 0, ai = 1, busy = false, mode = null, logs = [];
   AI.level = localStorage.getItem('ygo-ai') || 'hard';
 
@@ -111,6 +115,7 @@
       <h1>游戏王 5D's 速度决斗</h1>
       <div style="color:var(--dim)">Duel Links 基础规则 · 自定义五格场地 · 同调召唤 · ${Object.keys(CARDS).length} 种卡 · 人机对战</div>
       <div class="menu-grid">
+        <div class="mcard featured" id="mTutorial"><div class="mi">🎓</div><h2>互动教程／残局</h2><p>10 关实战教学：从通常召唤到星尘龙残局</p><p class="mp">进度 ${TUTORIALS.filter((t) => Progress.get().tutorial[t.id]).length} / ${TUTORIALS.length}</p></div>
         <div class="mcard" id="mStory"><div class="mi">📜</div><h2>剧情模式</h2><p>跟着 5D's 的故事挑战牛尾、克罗、十六夜秋、杰克、鬼柳</p><p class="mp">进度 ${done} / ${Progress.STORY.length}</p></div>
         <div class="mcard" id="mFree"><div class="mi">⚔️</div><h2>自由对战</h2><p>选任意卡组，对战 ${PK().length} 位对手</p></div>
         <div class="mcard" id="mMission"><div class="mi">🎯</div><h2>任务</h2><p>${Progress.MISSIONS.length} 个任务，完成后领取宝石</p>${n ? `<p class="mp" style="color:var(--green)">${n} 个奖励待领取</p>` : ''}</div>
@@ -122,11 +127,66 @@
       <p style="color:var(--dim);font-size:12px">卡名、卡图与效果文字版权归 Konami / 高桥和希所有。本作为非商业同人练习，卡表来自 YGOPRODeck，中文效果来自百鸽（ygocdb），卡图只保存在本机。</p>
     </div>`;
     bindTop();
-    $('#mStory').onclick = storyScreen; $('#mFree').onclick = freeScreen; $('#mMission').onclick = missionScreen;
+    $('#mTutorial').onclick = tutorialScreen; $('#mStory').onclick = storyScreen; $('#mFree').onclick = freeScreen; $('#mMission').onclick = missionScreen;
     $('#mShop').onclick = shopScreen; $('#mBuild').onclick = () => builder(null, { back: startScreen }); $('#mDex').onclick = showDex;
   }
 
   // ---------- 自由对战 ----------
+
+  // ---------- 互动教程 / 残局 ----------
+  function tutorialScreen() {
+    if (gameOpt && gameOpt.savedChainAsk != null) { chainAsk = gameOpt.savedChainAsk; gameOpt.savedChainAsk = null; }
+    const s = Progress.get(), cleared = TUTORIALS.filter((t) => s.tutorial[t.id]).length;
+    root.innerHTML = `<div class="start tutorial-home">${topBar('互动教程／残局')}
+      <div class="tutorial-head"><div><h1>从第一张卡开始，成为同调者</h1><p>每关只学习一个机制。固定手牌、固定场面，没有随机发牌。</p></div>
+      <div class="tutorial-progress" style="--p:${cleared / TUTORIALS.length}"><b>${cleared} / ${TUTORIALS.length}</b><span>已完成</span></div></div>
+      <div class="lesson-grid">${TUTORIALS.map((t, i) => {
+        const open = Progress.tutorialUnlocked(i, TUTORIALS), done = !!s.tutorial[t.id];
+        return `<button class="lesson ${open ? '' : 'locked'} ${done ? 'done' : ''}" data-i="${i}" ${open ? '' : 'disabled'}>
+          <span class="lesson-no">${t.icon}</span><span class="lesson-kind">${t.kind || '教程'}</span>
+          <b>${V.esc(t.title)}</b><small>${V.esc(t.lesson)}</small><p>${V.esc(t.desc)}</p>
+          <em>${done ? '✓ 已完成' : open ? `首通 💎 ${t.reward}` : '🔒 完成上一关后解锁'}</em></button>`;
+      }).join('')}</div>
+      <div class="tutorial-legend"><b>操作方式</b><span>发光卡牌＝当前建议操作</span><span>右侧教练面板＝本关目标与提示</span><span>残局＝给定场面，想办法在本回合达成目标</span><span>可以随时重试，不消耗宝石</span></div>
+    </div>`;
+    bindTop();
+    root.querySelectorAll('.lesson:not(.locked)').forEach((el) => el.onclick = () => startTutorial(+el.dataset.i));
+  }
+
+  function startTutorial(i) {
+    const t = TUTORIALS[i]; if (!t || !Progress.tutorialUnlocked(i, TUTORIALS)) return;
+    const savedChainAsk = gameOpt.tutorial && gameOpt.savedChainAsk != null ? gameOpt.savedChainAsk : chainAsk;
+    chainAsk = 'all';
+    AI.level = 'greedy';
+    newGame(t.mine, t.opp, { myKey: 'tutorial', oppKey: 'tutorial', tutorial: t, tutorialIndex: i, savedChainAsk,
+      first: t.first, setup: t.setup, shuffle: false, back: tutorialScreen });
+  }
+
+  function tutorialSuccess() {
+    const t = gameOpt.tutorial, i = gameOpt.tutorialIndex;
+    if (!t || gameOpt.tutorialReported) return;
+    gameOpt.tutorialReported = true; reported = duel;
+    const got = Progress.clearTutorial(t.id, t.reward);
+    const m = document.createElement('div'); m.className = 'modal tutorial-result';
+    m.innerHTML = `<div class="box"><div class="result-burst">${t.icon}</div><h2>教学目标完成</h2><h3>${V.esc(t.title)}</h3>
+      <p>${V.esc(t.lesson)}</p>${got.first ? `<div class="tutorial-reward">首通奖励　💎 +${got.gems}</div>` : '<div class="tutorial-reward replay">再次完成</div>'}
+      <div class="result-actions"><button id="tList">返回关卡</button>${i + 1 < TUTORIALS.length ? '<button class="primary" id="tNext">下一关 ▶</button>' : '<button class="primary" id="tNext">完成教程</button>'}</div></div>`;
+    document.body.appendChild(m);
+    $('#tList', m).onclick = () => { m.remove(); tutorialScreen(); };
+    $('#tNext', m).onclick = () => { m.remove(); i + 1 < TUTORIALS.length ? startTutorial(i + 1) : tutorialScreen(); };
+  }
+
+  function tutorialFailed() {
+    const t = gameOpt.tutorial, i = gameOpt.tutorialIndex;
+    if (!t || gameOpt.tutorialReported) return;
+    gameOpt.tutorialReported = true; reported = duel;
+    const m = document.createElement('div'); m.className = 'modal tutorial-result fail';
+    m.innerHTML = `<div class="box"><div class="result-burst">↻</div><h2>再试一次</h2><p>固定局面不会变化，可以按照右侧步骤重新操作。</p>
+      <div class="result-actions"><button id="tList">返回关卡</button><button class="primary" id="tRetry">重新开始</button></div></div>`;
+    document.body.appendChild(m);
+    $('#tList', m).onclick = () => { m.remove(); tutorialScreen(); };
+    $('#tRetry', m).onclick = () => { m.remove(); startTutorial(i); };
+  }
   function freeScreen() {
     const customs = loadDecks();
     if (!deckById(pick.mine)) pick.mine = 'yusei';
@@ -417,7 +477,8 @@
     logs = []; me = 0; ai = 1;
     const human = { choose: humanChoose };
     AI.delay = speedKey === 'off' ? 10 : 350;
-    duel = new Duel({ decks: [myDeck, oppDeck], first: Math.random() < 0.5 ? 0 : 1, controllers: [human, AI], lp: [null, gameOpt.oppLP || oppDeck.lp || null],
+    duel = new Duel({ decks: [myDeck, oppDeck], first: gameOpt.first == null ? (Math.random() < 0.5 ? 0 : 1) : gameOpt.first,
+      shuffle: gameOpt.shuffle, setup: gameOpt.setup, controllers: [human, AI], lp: [null, gameOpt.oppLP || oppDeck.lp || null],
       onChange: render, onFx: fx, onLog: (m) => { logs.push(m); renderLog(); } });
     buildLayout();
     run(async () => { await duel.start(); await aiLoop(); });
@@ -430,29 +491,31 @@
     busy = false;
     if (mode && duel.phase !== 'battle') mode = null;
     render();
-    if (duel.over()) setTimeout(gameOver, 300);
+    if (gameOpt.tutorial && !gameOpt.tutorialReported && gameOpt.tutorial.check(duel)) return setTimeout(tutorialSuccess, 260);
+    if (duel.over()) setTimeout(gameOpt.tutorial ? tutorialFailed : gameOver, 300);
   }
   async function aiLoop() { while (!duel.over() && duel.current === ai) await AI.takeTurn(duel, ai); }
 
   // ---------- 布局 ----------
   function buildLayout() {
-    root.innerHTML = `<div id="app">
+    root.innerHTML = `<div id="app" class="${gameOpt.tutorial ? 'tutorial-duel ' : ''}cinematic-3d">
       <div class="board">
         <div class="player" id="p1"></div>
         <div class="midbar"><div class="phase" id="phase"></div><div class="controls" id="controls"></div></div>
         <div class="player" id="p0"></div>
       </div>
       <div class="side">
+        ${gameOpt.tutorial ? '<div id="tutorialGuide"></div>' : ''}
         <div id="preview"><div class="hint">鼠标移到任意卡上<br>这里显示大图和完整效果</div></div>
         <div class="sidebtns"><button id="bDex">📖 图鉴</button><button id="bRules">📜 规则</button>
           <span class="speedsel">动画 <select id="speed"><option value="normal">正常</option><option value="fast">快速</option><option value="off">关闭</option></select></span>
           <span class="speedsel" title="对方回合 / 连锁时要不要弹窗问你">连锁询问 <select id="chainAsk"><option value="all">每次都问</option><option value="key">只问关键时刻</option><option value="auto">AI 帮我决定</option><option value="off">从不询问</option></select></span></div>
         <div id="log"></div>
-        <button id="bQuit">退出对局</button>
+        <button id="bQuit">${gameOpt.tutorial ? '退出教程' : '退出对局'}</button>
       </div>
     </div>`;
     $('#bDex').onclick = showDex;
-    $('#bQuit').onclick = () => { if (confirm('退出这局决斗？（不计胜负）')) { duel.winner = -1; reported = duel; location.hash = ''; (gameOpt.back || startScreen)(); } };
+    $('#bQuit').onclick = () => { const msg = gameOpt.tutorial ? '退出教程？已经完成的关卡进度会保留。' : '退出这局决斗？（不计胜负）'; if (confirm(msg)) { duel.winner = -1; reported = duel; location.hash = ''; (gameOpt.back || startScreen)(); } };
     $('#bRules').onclick = () => infoModal('📜 规则说明', `<div class="rules" style="max-width:none">${rulesHTML()}</div>`);
     const sel = $('#speed'); sel.value = speedKey;
     sel.onchange = () => { speedKey = sel.value; localStorage.setItem('ygo-speed', speedKey); AI.delay = speedKey === 'off' ? 10 : 350; };
@@ -504,6 +567,7 @@
     const ph = { setup: '准备', draw: '抽卡阶段', main: '主要阶段', battle: '战斗阶段', end: '结束阶段', over: '决斗结束' }[duel.phase] || '';
     $('#phase').innerHTML = `${AI.level === 'hard' ? '困难' : '普通'} · 第 ${duel.turn} 回合 · <b>${duel.P(duel.current).name}</b> · ${ph}${busy && duel.current === ai ? ' · 对手行动中…' : ''}`;
     renderControls();
+    renderTutorialGuide();
     bindCards();
   }
 
@@ -568,6 +632,26 @@
     if (im === 'full') return `<div class="impl full">✔ 已按模板实现${n ? '：' + V.esc(n) : ''}（由官方效果文本自动识别，可能有简化）</div>`;
     if (im === 'partial') return `<div class="impl partial">◐ 部分实现：${V.esc(n)}。其余效果仅作说明</div>`;
     return '<div class="impl none">✖ 效果未实现：对局中按无效果怪兽 / 不能发动处理</div>';
+  }
+
+  function renderTutorialGuide() {
+    const el = $('#tutorialGuide'), t = gameOpt.tutorial;
+    if (!el || !t) return;
+    el.innerHTML = `<div class="coach-top"><span>${t.icon}</span><div><small>${t.kind || '教程'} · ${t.lesson}</small><b>${V.esc(t.title)}</b></div></div>
+      <div class="coach-goal">目标：${V.esc(t.desc)}</div>
+      <ol>${t.steps.map((s) => `<li>${V.esc(s)}</li>`).join('')}</ol>
+      <div class="coach-hint"><span>游星提示</span>${V.esc(t.hint(duel))}</div>`;
+    const focus = {
+      'basic-summon': ['speed_warrior'], 'tribute-summon': ['vice_dragon'], 'spell-trap': ['monster_reborn', 'sakuretsu'],
+      battle: ['stardust'], 'synchro-basic': ['junk_synchron', 'speed_warrior'], 'junk-combo': ['junk_synchron', 'speed_warrior'],
+      'chain-order': ['p77414722'], 'stardust-negate': ['stardust'], 'puzzle-otk': ['junk_warrior', 'stardust'],
+      'puzzle-stardust': ['debris_dragon', 'shield_warrior', 'sonic_chick'],
+    }[t.id] || [];
+    root.querySelectorAll('.board .card').forEach((node) => {
+      const c = findCard(node.dataset.uid); node.classList.toggle('tutorial-focus', !!c && focus.includes(c.id));
+    });
+    if (['synchro-basic', 'junk-combo', 'puzzle-stardust'].includes(t.id) && duel.synchroOptions(me).length) $('#bSyn')?.classList.add('tutorial-focus-btn');
+    if (['battle', 'puzzle-otk'].includes(t.id) && duel.phase === 'main') $('#bBattle')?.classList.add('tutorial-focus-btn');
   }
 
   function bindCards() {
@@ -761,5 +845,9 @@
 
   // 测试钩子（E2E 用）
   window.__ygo = { get duel() { return duel; }, render: () => render(), run: (fn) => run(fn), me: () => me };
-  startScreen();
+  const tutorialParam = new URLSearchParams(location.search).get('tutorial');
+  if (tutorialParam != null) {
+    const i = Math.max(0, parseInt(tutorialParam, 10) - 1);
+    Number.isFinite(i) && Progress.tutorialUnlocked(i, TUTORIALS) ? startTutorial(i) : tutorialScreen();
+  } else startScreen();
 })();
