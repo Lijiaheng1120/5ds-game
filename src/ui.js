@@ -6,6 +6,7 @@
   const V = YGOView;
   const Tutorial = YGOTutorial;
   const { TUTORIALS } = Tutorial;
+  const Lab = YGODeckLab;
   const $ = (s, el) => (el || document).querySelector(s);
   const root = $('#root'), menu = $('#menu');
 
@@ -58,6 +59,12 @@
     showPreview: (c) => showPreview(c),
     rerender: () => render(),
   });
+  function uniqueDeckName(name) {
+    const used = new Set(loadDecks().map((d) => d.name));
+    if (!used.has(name)) return name;
+    let i = 2; while (used.has(`${name} ${i}`)) i++;
+    return `${name} ${i}`;
+  }
 
   // ---------- 卡组存储 ----------
   const PRESET = { yusei: '🌟', jack: '🔥', kiryu: '💀', crow: '🪶', aki: '🌹', trudge: '🚓', antinomy: '⚙️', sherry: '🌼', godwin: '☀️', aporia: '🤖' };
@@ -121,6 +128,7 @@
         <div class="mcard" id="mMission"><div class="mi">🎯</div><h2>任务</h2><p>${Progress.MISSIONS.length} 个任务，完成后领取宝石</p>${n ? `<p class="mp" style="color:var(--green)">${n} 个奖励待领取</p>` : ''}</div>
         <div class="mcard" id="mShop"><div class="mi">🎁</div><h2>卡包商店</h2><p>${Progress.PACK_COST} 宝石一包，每包 ${Progress.PACK_SIZE} 张，保底 1 张同调</p></div>
         <div class="mcard" id="mBuild"><div class="mi">🛠️</div><h2>组卡</h2><p>用全部卡自由组卡组（${loadDecks().length} 套已保存）</p></div>
+        <div class="mcard lab-entry" id="mLab"><div class="mi">🧪</div><h2>卡组实验室</h2><p>五维评分、同调路线、自动组卡与稳定性补强</p></div>
         <div class="mcard" id="mDex"><div class="mi">📖</div><h2>卡牌图鉴</h2><p>浏览全部卡的卡图和官方效果</p></div>
       </div>
       <div class="rules">${rulesHTML()}</div>
@@ -128,7 +136,7 @@
     </div>`;
     bindTop();
     $('#mTutorial').onclick = tutorialScreen; $('#mStory').onclick = storyScreen; $('#mFree').onclick = freeScreen; $('#mMission').onclick = missionScreen;
-    $('#mShop').onclick = shopScreen; $('#mBuild').onclick = () => builder(null, { back: startScreen }); $('#mDex').onclick = showDex;
+    $('#mShop').onclick = shopScreen; $('#mBuild').onclick = () => builder(null, { back: startScreen }); $('#mLab').onclick = () => deckLab('yusei', { back: startScreen }); $('#mDex').onclick = showDex;
   }
 
   // ---------- 自由对战 ----------
@@ -324,13 +332,77 @@
       <b>操作</b>：鼠标移到卡上看右侧大图和完整效果；点手牌 / 场上卡弹出操作菜单；「同调召唤」按钮发光时可以同调；攻击时点红框目标。`;
   }
 
+  // ---------- 独立卡组实验室 ----------
+  function deckLab(source, opt) {
+    opt = opt || {};
+    const fromKey = (key) => key.startsWith('p:') ? DECKS[key.slice(2)] : deckById(key.slice(2));
+    const sourceOptions = () => Object.entries(DECKS).map(([k, d]) => [`p:${k}`, d.name]).concat(loadDecks().map((d) => [`c:${d.id}`, d.name]));
+    const hasInitialDraft = typeof source !== 'string';
+    let hasDraft = hasInitialDraft;
+    let labDeck = typeof source === 'string' ? JSON.parse(JSON.stringify(DECKS[source] || deckById(source) || DECKS.yusei)) : JSON.parse(JSON.stringify(source));
+    let draftDeck = hasDraft ? JSON.parse(JSON.stringify(labDeck)) : null;
+    let sourceKey = typeof source === 'string' ? (DECKS[source] ? `p:${source}` : `c:${source}`) : 'draft';
+    const scoreName = { consistency: '稳定性', combo: '展开', offense: '进攻', defense: '防守', removal: '解场', coverage: '完整实现度' };
+    const grade = (n) => n >= 90 ? 'S' : n >= 80 ? 'A' : n >= 68 ? 'B' : n >= 55 ? 'C' : n >= 40 ? 'D' : 'E';
+    const selectedAce = () => labDeck.ace || (labDeck.extra || []).find((id) => CARDS[id] && CARDS[id].mtype === 'synchro') || 'stardust';
+    const synchros = Object.values(CARDS).filter((c) => c.mtype === 'synchro' && Lab.implemented(c)).sort((a, b) => a.level - b.level || b.atk - a.atk);
+    const deckRows = (ids) => [...new Set(ids)].map((id) => ({ c: CARDS[id], n: ids.filter((x) => x === id).length })).filter((x) => x.c)
+      .sort((a, b) => (a.c.level || 20) - (b.c.level || 20) || a.c.name.localeCompare(b.c.name, 'zh'));
+
+    function renderLab() {
+      const a = Lab.analyze(labDeck), ace = selectedAce();
+      const scoreCards = Object.entries(a.scores).map(([k, n]) => `<div class="score-card ${k === 'coverage' ? 'coverage' : ''}"><div class="score-ring" style="--score:${n}"><b>${grade(n)}</b><span>${n}${k === 'coverage' ? '%' : ' 分'}</span></div><strong>${scoreName[k]}</strong></div>`).join('');
+      const routeHTML = a.routes.map((r) => {
+        const target = r.target;
+        if (!target) return '';
+        const body = r.reachable ? r.routes.slice(0, 3).map((x) => `<div class="route-line"><span class="route-tag ${x.quality === '展开路线' ? 'engine' : ''}">${x.quality}</span>
+          <span class="mat tuner">★${x.tuner.level} ${V.esc(x.tuner.name)}</span><i>＋</i>${x.nonTuners.map((c) => `<span class="mat">★${c.level} ${V.esc(c.name)}</span>`).join('<i>＋</i>')}<i>→</i><b>★${target.level}</b></div>`).join('')
+          : '<div class="route-missing">当前主卡组没有满足素材限制的等级组合</div>';
+        return `<section class="route-card ${r.reachable ? '' : 'missing'}"><div class="route-target lab-card" data-id="${target.id}">${V.defHTML(target, 'sm')}<div><b>${V.esc(target.name)}</b><small>★${target.level} · ATK ${target.atk}</small></div></div><div class="route-lines">${body}</div></section>`;
+      }).join('') || '<div class="lab-empty">额外卡组没有同调怪兽。选择王牌后可以自动生成。</div>';
+      const rows = deckRows(labDeck.main || []);
+      const compact = rows.map((x) => `<span class="deck-chip ${x.c.tuner ? 'tuner' : x.c.kind}">${x.c.kind === 'monster' ? '★' + x.c.level : x.c.kind === 'spell' ? '魔' : '陷'} ${V.esc(x.c.name)} ×${x.n}</span>`).join('');
+      root.innerHTML = `<div class="lab-page">${topBar('卡组实验室')}
+        <header class="lab-hero"><div><span class="lab-kicker">SYNCHRO DECK LAB</span><h1>分析、构筑、验证同调路线</h1><p>评分用于发现结构问题，不代表真实胜率。自动构筑只使用手工实现或完整实现卡。</p></div>
+          <div class="lab-actions"><label>分析卡组<select id="labSource">${hasDraft ? `<option value="draft" ${sourceKey === 'draft' ? 'selected' : ''}>当前实验室草稿</option>` : ''}${sourceOptions().map(([k, n]) => `<option value="${k}" ${sourceKey === k ? 'selected' : ''}>${V.esc(n)}</option>`).join('')}</select></label>
+          <button id="labBack">← 返回</button></div></header>
+        <section class="lab-build"><div class="ace-pick"><label>选择同调王牌<select id="labAce">${synchros.map((c) => `<option value="${c.id}" ${ace === c.id ? 'selected' : ''}>★${c.level} ${V.esc(c.name)}</option>`).join('')}</select></label>
+          <button class="primary" id="labAuto">⚗️ 围绕王牌自动组卡</button><button id="labStable">🧰 一键补强稳定性</button><button id="labCopy">✏️ 复制到组卡器</button></div>
+          <div class="lab-meta"><b>${V.esc(labDeck.name || '未命名卡组')}</b><span>主卡组 ${a.counts.main}</span><span>额外 ${a.counts.extra}</span><span>调整 ${a.counts.tuners}</span><span>完整实现度 ${a.scores.coverage}%</span></div>
+          <div class="lab-build-note">一键补强会精简到 20 张以提高核心卡抽取率；规则仍允许 20–30 张。</div></section>
+        <div class="lab-score-note"><b>结构评分 · 非胜率</b><span>五维分数用于比较卡组结构；完整实现度是实际百分比。</span></div>
+        <section class="lab-scores">${scoreCards}</section>
+        <div class="lab-grid"><main><section class="lab-panel"><div class="panel-title"><h2>同调路线</h2><span>${a.routes.filter((r) => r.reachable).length} / ${a.routes.length} 个目标可召唤</span></div>
+          <div class="route-legend"><span class="mat tuner">调整</span><i>＋</i><span class="mat">非调整素材</span><b>星级相加＝同调怪兽星级</b><small>展开＝含可特殊召唤组件　稳定＝素材各有至少 2 张　理论＝可行但可能抽不齐</small></div>
+          <div class="routes">${routeHTML}</div></section></main>
+          <aside><section class="lab-panel diagnosis"><div class="panel-title"><h2>诊断建议</h2></div><ul>${a.diagnostics.map((d) => `<li class="${d.severity}">${V.esc(d.text)}</li>`).join('')}</ul></section>
+          <section class="lab-panel"><div class="panel-title"><h2>构成</h2></div><div class="composition"><span>怪兽 <b>${a.counts.monsters}</b></span><span>调整 <b>${a.counts.tuners}</b></span><span>魔法 <b>${a.counts.spells}</b></span><span>陷阱 <b>${a.counts.traps}</b></span><span>检索/展开 <b>${a.counts.engines}</b></span><span>解场 <b>${a.counts.removals}</b></span></div></section></aside></div>
+        <section class="lab-panel deck-overview"><div class="panel-title"><h2>主卡组速览</h2><span>点击“复制到组卡器”后可逐张修改</span></div><div class="deck-chips">${compact || '空卡组'}</div></section>
+      </div>`;
+      bindTop();
+      $('#labBack').onclick = () => (opt.back || startScreen)();
+      $('#labSource').onchange = (e) => {
+        if (e.target.value === 'draft' && draftDeck) { labDeck = JSON.parse(JSON.stringify(draftDeck)); sourceKey = 'draft'; return renderLab(); }
+        const d = fromKey(e.target.value); if (d) { labDeck = JSON.parse(JSON.stringify(d)); sourceKey = e.target.value; renderLab(); }
+      };
+      $('#labAce').onchange = (e) => { labDeck.ace = e.target.value; };
+      $('#labAuto').onclick = () => { try { labDeck = Lab.autoBuild($('#labAce').value); draftDeck = JSON.parse(JSON.stringify(labDeck)); hasDraft = true; sourceKey = 'draft'; renderLab(); toastBig('已生成 20 张自动构筑'); } catch (e) { infoModal('无法自动构筑', `<p>${V.esc(e.message)}</p>`); } };
+      $('#labStable').onclick = () => { try { labDeck = Lab.stabilize(labDeck); draftDeck = JSON.parse(JSON.stringify(labDeck)); hasDraft = true; sourceKey = 'draft'; renderLab(); toastBig('已精简到 20 张稳定版草稿'); } catch (e) { infoModal('暂时无法补强', `<p>${V.esc(e.message)}</p>`); } };
+      $('#labCopy').onclick = () => { const copy = JSON.parse(JSON.stringify(labDeck)); copy.name = uniqueDeckName(copy.name); builder(null, { draft: copy, back: () => deckLab(copy, opt) }); };
+      root.querySelectorAll('.lab-card').forEach((el) => el.onclick = () => { const c = CARDS[el.dataset.id]; infoModal(c.name, `<div class="lab-card-modal">${V.defHTML(c, 'lg')}<div><p>${V.esc(c.text)}</p>${implHTML(c)}</div></div>`); });
+    }
+    renderLab();
+  }
+
   // ---------- 组卡界面（browse=true 时作为图鉴） ----------
   const DECK_LABEL = () => Object.fromEntries(Object.entries(DECKS).map(([k, d]) => [k, d.name]));
   function builder(editId, opt) {
     opt = opt || {};
     const browse = !!opt.browse;
     const existing = editId ? loadDecks().find((x) => x.id === editId) : null;
-    const dk = existing ? JSON.parse(JSON.stringify(existing)) : { id: 'c' + Date.now(), name: '我的卡组', skill: 'gather_stars', main: [], extra: [] };
+    const draft = opt.draft ? JSON.parse(JSON.stringify(opt.draft)) : null;
+    const dk = draft || (existing ? JSON.parse(JSON.stringify(existing)) : { id: 'c' + Date.now(), name: '我的卡组', skill: 'gather_stars', main: [], extra: [] });
+    if (draft && !opt.preserveDraftId) { dk.id = 'c' + Date.now(); dk.name = uniqueDeckName(dk.name); }
     const owner = {};
     for (const k of Object.keys(DECKS)) for (const id of DECKS[k].main.concat(DECKS[k].extra)) (owner[id] = owner[id] || new Set()).add(k);
     const coll = loadColl();
@@ -352,6 +424,7 @@
           <label>技能 <select id="dSkill">${Object.entries(SKILLS).map(([k, s]) => `<option value="${k}" ${dk.skill === k ? 'selected' : ''}>${s.name}</option>`).join('')}</select></label>
           <label>套用 <select id="dTpl"><option value="">—</option>${Object.entries(DECKS).map(([k, d]) => `<option value="${k}">${d.name}卡组</option>`).join('')}<option value="empty">清空</option></select></label>
           <button class="primary" id="dSave">💾 保存</button>
+          <button id="dLab">🧪 实验室</button>
           ${existing ? '<button id="dDel">🗑 删除</button>' : ''}`}
           <button id="dBack">← 返回</button>
           <span style="color:var(--dim);font-size:12px">共 ${pool.length} 种卡</span>
@@ -451,6 +524,7 @@
     $('#dBack').onclick = () => (opt.back || startScreen)();
     if (!browse) {
       $('#dName').oninput = (e) => { dk.name = e.target.value || '我的卡组'; };
+      $('#dLab').onclick = () => deckLab(dk, { back: () => builder(editId, Object.assign({}, opt, { draft: dk, preserveDraftId: true })) });
       $('#dSkill').onchange = (e) => { dk.skill = e.target.value; };
       $('#dTpl').onchange = (e) => {
         const v = e.target.value; if (!v) return;
@@ -845,8 +919,10 @@
 
   // 测试钩子（E2E 用）
   window.__ygo = { get duel() { return duel; }, render: () => render(), run: (fn) => run(fn), me: () => me };
-  const tutorialParam = new URLSearchParams(location.search).get('tutorial');
-  if (tutorialParam != null) {
+  const query = new URLSearchParams(location.search);
+  const tutorialParam = query.get('tutorial');
+  if (query.has('lab')) deckLab(query.get('lab') || 'yusei', { back: startScreen });
+  else if (tutorialParam != null) {
     const i = Math.max(0, parseInt(tutorialParam, 10) - 1);
     Number.isFinite(i) && Progress.tutorialUnlocked(i, TUTORIALS) ? startTutorial(i) : tutorialScreen();
   } else startScreen();
