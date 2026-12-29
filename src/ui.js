@@ -127,9 +127,9 @@
         <div class="mcard" id="mFree"><div class="mi">⚔️</div><h2>自由对战</h2><p>选任意卡组，对战 ${PK().length} 位对手</p></div>
         <div class="mcard" id="mMission"><div class="mi">🎯</div><h2>任务</h2><p>${Progress.MISSIONS.length} 个任务，完成后领取宝石</p>${n ? `<p class="mp" style="color:var(--green)">${n} 个奖励待领取</p>` : ''}</div>
         <div class="mcard" id="mShop"><div class="mi">🎁</div><h2>卡包商店</h2><p>${Progress.PACK_COST} 宝石一包，每包 ${Progress.PACK_SIZE} 张，保底 1 张同调</p></div>
-        <div class="mcard" id="mBuild"><div class="mi">🛠️</div><h2>组卡</h2><p>用全部卡自由组卡组（${loadDecks().length} 套已保存）</p></div>
+        <div class="mcard" id="mBuild"><div class="mi">🛠️</div><h2>组卡</h2><p>默认只显示完整实现卡，也可切换实验／沙盒模式（${loadDecks().length} 套已保存）</p></div>
         <div class="mcard lab-entry" id="mLab"><div class="mi">🧪</div><h2>卡组实验室</h2><p>五维评分、同调路线、自动组卡与稳定性补强</p></div>
-        <div class="mcard" id="mDex"><div class="mi">📖</div><h2>卡牌图鉴</h2><p>浏览全部卡的卡图和官方效果</p></div>
+        <div class="mcard" id="mDex"><div class="mi">📖</div><h2>卡牌图鉴</h2><p>默认浏览完整实现卡，可切换查看全部卡图和官方效果</p></div>
       </div>
       <div class="rules">${rulesHTML()}</div>
       <p style="color:var(--dim);font-size:12px">卡名、卡图与效果文字版权归 Konami / 高桥和希所有。本作为非商业同人练习，卡表来自 YGOPRODeck，中文效果来自百鸽（ygocdb），卡图只保存在本机。</p>
@@ -407,7 +407,8 @@
     for (const k of Object.keys(DECKS)) for (const id of DECKS[k].main.concat(DECKS[k].extra)) (owner[id] = owner[id] || new Set()).add(k);
     const coll = loadColl();
     const pool = Object.values(CARDS).filter((c) => !c.id.startsWith('unknown'));
-    const flt = { kind: 'all', who: 'all', q: '', lv: '', attr: '', race: '', impl: '', dl: false, own: false, page: 0, sort: 'type' };
+    const savedPoolMode = localStorage.getItem('ygo-pool-mode');
+    const flt = { kind: 'all', who: 'all', q: '', lv: '', attr: '', race: '', mode: ['ready', 'experimental', 'sandbox'].includes(savedPoolMode) ? savedPoolMode : 'ready', dl: false, own: false, page: 0, sort: 'type' };
     const PER = 60;
     const count = (id) => dk.main.concat(dk.extra).filter((x) => x === id).length;
     const kindOf = (c) => c.kind !== 'monster' ? c.kind : c.mtype === 'synchro' ? 'synchro' : c.tuner ? 'tuner' : 'monster';
@@ -415,7 +416,6 @@
     const sortIds = (ids) => ids.slice().sort((a, b) => (order[kindOf(CARDS[a])] - order[kindOf(CARDS[b])]) || ((CARDS[a].level || 0) - (CARDS[b].level || 0)) || CARDS[a].name.localeCompare(CARDS[b].name));
     const races = [...new Set(pool.filter((c) => c.kind === 'monster').map((c) => c.race))].filter(Boolean).sort();
     const attrs = ['光', '暗', '地', '水', '火', '风', '神'];
-    const implOf = (c) => c.impl || 'custom';
 
     root.innerHTML = `<div id="app" class="builder">
       <div>
@@ -438,7 +438,7 @@
           <select id="fLv"><option value="">等级</option>${Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">★${i + 1}</option>`).join('')}</select>
           <select id="fAttr"><option value="">属性</option>${attrs.map((a) => `<option>${a}</option>`).join('')}</select>
           <select id="fRace"><option value="">种族</option>${races.map((r) => `<option>${r}</option>`).join('')}</select>
-          <select id="fImpl"><option value="">效果实现</option><option value="custom">手工实现</option><option value="full">已实现</option><option value="partial">部分实现</option><option value="none">未实现</option></select>
+          <select id="fMode"><option value="ready">完整规则（默认）</option><option value="experimental">实验模式（含部分实现）</option><option value="sandbox">沙盒模式（全部卡）</option></select>
           <select id="fSort"><option value="type">按类型</option><option value="atk">按攻击力</option><option value="name">按名称</option></select>
           <label><input type="checkbox" id="fDl"> 仅 Duel Links 收录</label>
           <label><input type="checkbox" id="fOwn"> 仅已收集</label>
@@ -459,7 +459,7 @@
       const list = pool.filter((c) => (flt.kind === 'all' || kindOf(c) === flt.kind || (flt.kind === 'monster' && kindOf(c) === 'tuner'))
         && (flt.who === 'all' || (owner[c.id] && owner[c.id].has(flt.who)))
         && (!flt.lv || c.level === +flt.lv) && (!flt.attr || c.attr === flt.attr) && (!flt.race || c.race === flt.race)
-        && (!flt.impl || implOf(c) === flt.impl) && (!flt.dl || c.dl || !c.pool) && (!flt.own || coll[c.id] || !c.pool)
+        && (!Lab.poolModeAllows(c, flt.mode) ? false : true) && (!flt.dl || c.dl || !c.pool) && (!flt.own || coll[c.id] || !c.pool)
         && (!q || c.name.includes(q) || (c.text || '').includes(q)));
       if (flt.sort === 'atk') list.sort((a, b) => (b.atk || -1) - (a.atk || -1));
       else if (flt.sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name, 'zh'));
@@ -471,7 +471,8 @@
       const pages = Math.max(1, Math.ceil(list.length / PER));
       flt.page = Math.min(flt.page, pages - 1);
       const view = list.slice(flt.page * PER, flt.page * PER + PER);
-      $('#pageBar').innerHTML = `<button id="pPrev" ${flt.page ? '' : 'disabled'}>‹ 上一页</button> 第 ${flt.page + 1} / ${pages} 页 · 筛出 ${list.length} 张 <button id="pNext" ${flt.page < pages - 1 ? '' : 'disabled'}>下一页 ›</button>`;
+      const modeName = { ready: '完整规则', experimental: '实验模式', sandbox: '沙盒模式' }[flt.mode];
+      $('#pageBar').innerHTML = `<button id="pPrev" ${flt.page ? '' : 'disabled'}>‹ 上一页</button> 第 ${flt.page + 1} / ${pages} 页 · <b class="pool-mode mode-${flt.mode}">${modeName}</b> · 筛出 ${list.length} 张 <button id="pNext" ${flt.page < pages - 1 ? '' : 'disabled'}>下一页 ›</button>`;
       $('#pPrev').onclick = () => { flt.page--; renderPool(); $('#pool').scrollTop = 0; };
       $('#pNext').onclick = () => { flt.page++; renderPool(); $('#pool').scrollTop = 0; };
       $('#pool').innerHTML = view.map((c) => `<div class="pc ${c.pool && !coll[c.id] ? 'unown' : ''}" data-id="${c.id}">${V.defHTML(c, 'sm')}${browse ? '' : `<span class="cnt ${count(c.id) ? 'on' : ''}">${count(c.id)}/3</span>`}</div>`).join('');
@@ -487,10 +488,10 @@
       const errs = validateDeck(dk);
       const nT = dk.main.filter((id) => CARDS[id].tuner).length, nM = dk.main.filter((id) => CARDS[id].kind === 'monster').length;
       const nS = dk.main.filter((id) => CARDS[id].kind === 'spell').length, nTr = dk.main.filter((id) => CARDS[id].kind === 'trap').length;
-      const nNone = dk.main.concat(dk.extra).filter((id) => CARDS[id].impl === 'none').length;
+      const nIncomplete = dk.main.concat(dk.extra).filter((id) => ['partial', 'none'].includes(CARDS[id].impl)).length;
       $('#dStat').innerHTML = `<div class="bstat"><b style="color:${dk.main.length >= 20 && dk.main.length <= 30 ? 'var(--green)' : 'var(--red)'}">主卡组 ${dk.main.length}</b> / 20–30 ·
         <b style="color:${dk.extra.length <= RULES.EXTRA_MAX ? 'var(--green)' : 'var(--red)'}">额外 ${dk.extra.length}</b> / ${RULES.EXTRA_MAX}<br>
-        <span style="color:var(--dim)">怪兽 ${nM}（调整 ${nT}）· 魔法 ${nS} · 陷阱 ${nTr}${nNone ? ` · <span style="color:#ff9a9a">${nNone} 张效果未实现</span>` : ''}</span>
+        <span style="color:var(--dim)">怪兽 ${nM}（调整 ${nT}）· 魔法 ${nS} · 陷阱 ${nTr}${nIncomplete ? ` · <span style="color:#ff9a9a">${nIncomplete} 张不是完整实现</span>` : ''}</span>
         ${errs.length ? `<div style="color:${errs.every((e) => e.startsWith('⚠')) ? 'var(--gold)' : 'var(--red)'};margin-top:4px">${errs.join('<br>')}</div>` : '<div style="color:var(--green);margin-top:4px">✔ 卡组合规，可以使用</div>'}</div>`;
       const group = (ids, area) => sortIds([...new Set(ids)]).map((id) => { const c = CARDS[id], n = ids.filter((x) => x === id).length;
         return `<div class="li k-${kindOf(c)}" data-id="${id}" data-area="${area}"><span>${c.kind === 'monster' ? '★' + c.level : c.kind === 'spell' ? '魔' : '陷'}</span><span class="nm">${c.name}</span><b>×${n}</b><i>−</i></div>`; }).join('');
@@ -517,7 +518,8 @@
     $('#fLv').onchange = (e) => { flt.lv = e.target.value; re(); };
     $('#fAttr').onchange = (e) => { flt.attr = e.target.value; re(); };
     $('#fRace').onchange = (e) => { flt.race = e.target.value; re(); };
-    $('#fImpl').onchange = (e) => { flt.impl = e.target.value; re(); };
+    $('#fMode').value = flt.mode;
+    $('#fMode').onchange = (e) => { flt.mode = e.target.value; localStorage.setItem('ygo-pool-mode', flt.mode); re(); };
     $('#fSort').onchange = (e) => { flt.sort = e.target.value; re(); };
     $('#fDl').onchange = (e) => { flt.dl = e.target.checked; re(); };
     $('#fOwn').onchange = (e) => { flt.own = e.target.checked; re(); };
@@ -922,6 +924,8 @@
   const query = new URLSearchParams(location.search);
   const tutorialParam = query.get('tutorial');
   if (query.has('lab')) deckLab(query.get('lab') || 'yusei', { back: startScreen });
+  else if (query.has('build')) builder(null, { back: startScreen });
+  else if (query.has('dex')) builder(null, { browse: true, back: startScreen });
   else if (tutorialParam != null) {
     const i = Math.max(0, parseInt(tutorialParam, 10) - 1);
     Number.isFinite(i) && Progress.tutorialUnlocked(i, TUTORIALS) ? startTutorial(i) : tutorialScreen();

@@ -169,6 +169,13 @@
     return src;
   }
 
-  const API = { analyze, synchroRoutes, autoBuild, stabilize, implemented, tunerFits };
+  function poolModeAllows(c, mode) {
+    const im = c && (c.impl || 'custom');
+    if (mode === 'sandbox') return true;
+    if (mode === 'experimental') return im !== 'none';
+    return im === 'custom' || im === 'full';
+  }
+
+  const API = { analyze, synchroRoutes, autoBuild, stabilize, implemented, tunerFits, poolModeAllows };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.YGODeckLab = API;
 })(this);

@@ -394,3 +394,9 @@ button.synchro:not(:disabled) { animation: synGlow 1.6s infinite; }
 @media (max-width:1180px) { .lab-scores { grid-template-columns:repeat(3,1fr); }.lab-grid { grid-template-columns:1fr; }.lab-grid aside { display:grid; grid-template-columns:1fr 1fr; }.route-card { grid-template-columns:210px minmax(0,1fr); } }
 @media (max-width:760px) { .lab-page { padding:10px; }.lab-hero { flex-direction:column; align-items:stretch; padding:18px; }.lab-actions { align-items:stretch; flex-direction:column; }.lab-actions select { width:100%; }.lab-scores { grid-template-columns:repeat(2,1fr); }.lab-grid aside { display:flex; }.route-card { grid-template-columns:1fr; }.ace-pick { flex-direction:column; align-items:stretch; }.lab-card-modal { flex-direction:column; } }
 @media (max-width:480px) { .lab-page .topbar { gap:6px; flex-wrap:wrap; }.lab-page .topbar>b { width:100%; order:-1; }.lab-page .topbar .gems { padding:3px 7px; font-size:11px; }.lab-hero h1 { font-size:23px; }.score-card { padding:8px; gap:7px; }.score-ring { width:50px; height:50px; }.route-target>.card { font-size:6px; }.lab-score-note { align-items:flex-start; flex-direction:column; gap:2px; } }
+
+/* ======== v1.2 卡池模式 ======== */
+.pool-mode { border:1px solid var(--line); border-radius:10px; padding:2px 7px; font-size:11px; }
+.pool-mode.mode-ready { color:#9bffbf; border-color:#2f7d55; background:rgba(89,245,154,.08); }
+.pool-mode.mode-experimental { color:#ffe29a; border-color:#8a6c29; background:rgba(242,193,78,.08); }
+.pool-mode.mode-sandbox { color:#ffabab; border-color:#8f4141; background:rgba(255,93,93,.08); }

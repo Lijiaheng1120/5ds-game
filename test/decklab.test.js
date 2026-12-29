@@ -53,3 +53,17 @@ test('稳定化：移除部分/未实现卡、压缩到20张并保留同调王�
   assert.ok(out.extra.includes('stardust'));
   assert.ok(out.name.endsWith('（稳定版）'));
 });
+
+test('卡池模式：完整规则只显示手工/完整实现，实验模式加入部分实现，沙盒显示全部', () => {
+  const custom = Object.values(CARDS).find((c) => !c.pool);
+  const full = Object.values(CARDS).find((c) => c.impl === 'full');
+  const partial = Object.values(CARDS).find((c) => c.impl === 'partial');
+  const none = Object.values(CARDS).find((c) => c.impl === 'none');
+  assert.ok(Lab.poolModeAllows(custom, 'ready'));
+  assert.ok(Lab.poolModeAllows(full, 'ready'));
+  assert.equal(Lab.poolModeAllows(partial, 'ready'), false);
+  assert.equal(Lab.poolModeAllows(none, 'ready'), false);
+  assert.ok(Lab.poolModeAllows(partial, 'experimental'));
+  assert.equal(Lab.poolModeAllows(none, 'experimental'), false);
+  assert.ok(Lab.poolModeAllows(none, 'sandbox'));
+});
