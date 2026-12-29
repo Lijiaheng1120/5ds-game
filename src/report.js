@@ -1,0 +1,98 @@
+(function (root) {
+  'use strict';
+  const Cards = (typeof module !== 'undefined' && module.exports) ? require('./cards.js') : root.YGOCards;
+  const Lab = (typeof module !== 'undefined' && module.exports) ? require('./decklab.js') : root.YGODeckLab;
+  const { CARDS } = Cards;
+
+  function cardState(c, hidden) {
+    if (!c) return null;
+    return { id: hidden ? null : c.id, name: hidden ? '盖卡' : c.def.name, pos: c.pos, faceUp: !!c.faceUp,
+      atk: hidden ? null : c.def.atk, def: hidden ? null : c.def.def, level: hidden ? null : c.def.level, tuner: hidden ? false : !!c.def.tuner };
+  }
+  function playerState(d, p, me) {
+    const pl = d.P(p), mine = p === me;
+    return { name: pl.name, lp: pl.lp, hand: pl.hand.length, deck: pl.deck.length, gy: pl.gy.length, extra: pl.extra.length,
+      monsters: pl.monsters.map((c) => cardState(c, c && !c.faceUp && !mine)),
+      st: pl.st.map((c) => cardState(c, c && !c.faceUp && !mine)) };
+  }
+  function classify(message) {
+    if (/获胜|LP 归零|卡组抽空/.test(message)) return 'result';
+    if (/同调召唤|调和！/.test(message)) return 'synchro';
+    if (/受到 \d+ 点伤害/.test(message)) return 'damage';
+    if (/攻击/.test(message)) return 'attack';
+    if (/发动|技能/.test(message)) return 'activate';
+    if (/召唤|特殊召唤|复活/.test(message)) return 'summon';
+    if (/破坏|除外|送去墓地/.test(message)) return 'remove';
+    if (/抽卡|抽 \d+ 张/.test(message)) return 'draw';
+    if (/第 \d+ 回合|阶段/.test(message)) return 'phase';
+    return 'info';
+  }
+  function important(type, message) {
+    if (['result', 'synchro', 'damage', 'remove'].includes(type)) return true;
+    const m = message.match(/受到 (\d+) 点伤害/); return !!(m && +m[1] >= 1500);
+  }
+  function capture(d, me, message) {
+    if (!d) return null;
+    let canSynchro = [];
+    try { if (d.current === me && d.phase === 'main') canSynchro = d.synchroOptions(me).map((o) => o.sc.def.name); } catch (e) { canSynchro = []; }
+    const type = classify(message), key = important(type, message);
+    return { turn: d.turn, phase: d.phase, actor: d.current, actorName: d.P(d.current).name, type, important: key, message,
+      canSynchro, players: key ? [playerState(d, 0, me), playerState(d, 1, me)] : null };
+  }
+  function groupTurns(events) {
+    const map = new Map();
+    for (const e of events || []) {
+      const k = Math.max(1, e.turn || 1);
+      if (!map.has(k)) map.set(k, { turn: k, actor: e.actor, events: [] });
+      map.get(k).events.push(e);
+    }
+    return [...map.values()].sort((a, b) => a.turn - b.turn);
+  }
+  function damageOf(e) { const m = e.message.match(/受到 (\d+) 点伤害/); return m ? +m[1] : 0; }
+  function insights(events, opts) {
+    const turns = groupTurns(events), out = [];
+    const mine = opts.me == null ? 0 : opts.me, win = !!opts.win;
+    const damageEvents = events.filter((e) => e.type === 'damage' && damageOf(e) > 0);
+    const mineDamage = damageEvents.filter((e) => e.players[mine] && e.message.includes(`${e.players[mine].name} 受到`));
+    const biggest = mineDamage.sort((a, b) => damageOf(b) - damageOf(a))[0];
+    const missed = turns.filter((t) => t.actor === mine && t.events.some((e) => e.canSynchro && e.canSynchro.length)
+      && !t.events.some((e) => /同调召唤/.test(e.message)));
+    const final = events[events.length - 1], fp = final && final.players[mine];
+    if (!win) {
+      if (biggest && damageOf(biggest) >= 1500) out.push({ level: 'high', title: `第 ${biggest.turn} 回合承受 ${damageOf(biggest)} 伤害`, text: '这是本局最大的单次失血。回看该事件前的场面，检查是否应提前盖陷阱或改为守备表示。', turn: biggest.turn });
+      if (missed.length) out.push({ level: 'mid', title: `有 ${missed.length} 个回合可同调但未同调`, text: `第 ${missed.map((t) => t.turn).join('、')} 回合曾满足同调素材。复盘当时是否有更好的同调目标，或确实需要保留素材。`, turn: missed[0].turn });
+      if (fp && fp.hand >= 4) out.push({ level: 'mid', title: `败北时仍有 ${fp.hand} 张手牌`, text: '回看这些手牌中是否有能立刻展开、解场或盖放的卡；如果都是高星或条件卡，则应调整卡组结构。' });
+      if (fp && !fp.monsters.some(Boolean)) out.push({ level: 'mid', title: '终局场上没有怪兽', text: '终局缺少怪兽。复盘是否应更早铺设防线；若致死来自效果伤害或可直接攻击怪兽，则应优先检查对应的无效与防护手段。' });
+    } else {
+      const syn = events.filter((e) => e.type === 'synchro').length;
+      out.push({ level: 'good', title: `胜利复盘：完成 ${syn} 次同调关键事件`, text: '可以展开下方回合卡片，查看形成胜势的召唤与攻击顺序。' });
+    }
+    if (opts.deck) {
+      const a = Lab.analyze(opts.deck), bad = a.diagnostics.filter((d) => d.severity === 'error' || d.severity === 'warn').slice(0, 2);
+      for (const d of bad) out.push({ level: d.severity === 'error' ? 'high' : 'mid', title: '卡组结构提示', text: d.text });
+    }
+    if (!out.length) out.push({ level: 'info', title: '没有发现明显的单一失误', text: '这局更可能由资源交换和抽牌差异决定。重点比较双方每回合结束时的场面。' });
+    return out;
+  }
+  function finalize(events, opts) {
+    opts = opts || {};
+    const id = opts.id || `r${Date.now()}`;
+    const clean = (events || []).filter(Boolean).slice(-160);
+    return { id, time: opts.time || Date.now(), win: !!opts.win, reason: opts.reason || '', turns: opts.turns || 0,
+      mine: opts.mine || '', opp: opts.opp || '', myDeckKey: opts.myDeckKey || '', oppKey: opts.oppKey || '', custom: !!opts.custom,
+      hard: !!opts.hard, seed: opts.seed, first: opts.first, oppLP: opts.oppLP, events: clean, turnGroups: groupTurns(clean), insights: insights(clean, opts) };
+  }
+  function demo() {
+    const p = (name, lp, monsters) => ({ name, lp, hand: 3, deck: 17, gy: 2, extra: 5, monsters: (monsters || []).concat(Array(5).fill(null)).slice(0, 5), st: Array(5).fill(null) });
+    const card = (id) => ({ id, name: CARDS[id].name, pos: 'atk', faceUp: true, atk: CARDS[id].atk, def: CARDS[id].def, level: CARDS[id].level, tuner: !!CARDS[id].tuner });
+    const events = [
+      { turn: 2, phase: 'main', actor: 0, type: 'summon', important: false, message: '🌟 不动游星 通常召唤 废品同调士（1300）', canSynchro: [], players: [p('不动游星', 8000, [card('junk_synchron')]), p('杰克·阿特拉斯', 8000)] },
+      { turn: 2, phase: 'main', actor: 0, type: 'synchro', important: true, message: '✨ 同调召唤！废品战士（★5 ATK 2300）', canSynchro: ['废品战士'], players: [p('不动游星', 8000, [card('junk_warrior')]), p('杰克·阿特拉斯', 8000)] },
+      { turn: 3, phase: 'battle', actor: 1, type: 'damage', important: true, message: '💥 不动游星 受到 3000 点伤害（红莲魔龙 直接攻击），剩余 LP 5000', canSynchro: [], players: [p('不动游星', 5000, [card('junk_warrior')]), p('杰克·阿特拉斯', 8000, [card('red_dragon')])] },
+      { turn: 5, phase: 'over', actor: 1, type: 'result', important: true, message: '🏁 不动游星 LP 归零，杰克·阿特拉斯 获胜！', canSynchro: [], players: [p('不动游星', 0, []), p('杰克·阿特拉斯', 6200, [card('red_dragon')])] },
+    ];
+    return finalize(events, { id: 'demo', win: false, reason: 'LP 归零', turns: 5, mine: '不动游星', opp: '杰克·阿特拉斯', me: 0, deck: Cards.DECKS.yusei, myDeckKey: 'yusei', oppKey: 'jack', hard: true, seed: 42 });
+  }
+  const API = { capture, classify, groupTurns, insights, finalize, demo };
+  if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.YGOReport = API;
+})(this);

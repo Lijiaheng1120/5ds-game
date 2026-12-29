@@ -7,6 +7,7 @@
   const Tutorial = YGOTutorial;
   const { TUTORIALS } = Tutorial;
   const Lab = YGODeckLab;
+  const Report = YGOReport;
   const $ = (s, el) => (el || document).querySelector(s);
   const root = $('#root'), menu = $('#menu');
 
@@ -41,7 +42,7 @@
   const savedSpeed = localStorage.getItem('ygo-speed');
   const reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   let speedKey = /[?&]fast/.test(location.search) ? 'off' : (savedSpeed || (reduceMotion ? 'off' : 'normal'));
-  let duel = null, me = 0, ai = 1, busy = false, mode = null, logs = [];
+  let duel = null, me = 0, ai = 1, busy = false, mode = null, logs = [], replayEvents = [];
   AI.level = localStorage.getItem('ygo-ai') || 'hard';
 
   const cardHTML = (c, o) => V.cardHTML(c, o, duel);
@@ -130,13 +131,14 @@
         <div class="mcard" id="mBuild"><div class="mi">🛠️</div><h2>组卡</h2><p>默认只显示完整实现卡，也可切换实验／沙盒模式（${loadDecks().length} 套已保存）</p></div>
         <div class="mcard lab-entry" id="mLab"><div class="mi">🧪</div><h2>卡组实验室</h2><p>五维评分、同调路线、自动组卡与稳定性补强</p></div>
         <div class="mcard" id="mDex"><div class="mi">📖</div><h2>卡牌图鉴</h2><p>默认浏览完整实现卡，可切换查看全部卡图和官方效果</p></div>
+        <div class="mcard report-entry" id="mReports"><div class="mi">📊</div><h2>对局战报</h2><p>按回合回看场面、关键操作和失败分析</p><p class="mp">已保存 ${Progress.replays().length} / 8</p></div>
       </div>
       <div class="rules">${rulesHTML()}</div>
       <p style="color:var(--dim);font-size:12px">卡名、卡图与效果文字版权归 Konami / 高桥和希所有。本作为非商业同人练习，卡表来自 YGOPRODeck，中文效果来自百鸽（ygocdb），卡图只保存在本机。</p>
     </div>`;
     bindTop();
     $('#mTutorial').onclick = tutorialScreen; $('#mStory').onclick = storyScreen; $('#mFree').onclick = freeScreen; $('#mMission').onclick = missionScreen;
-    $('#mShop').onclick = shopScreen; $('#mBuild').onclick = () => builder(null, { back: startScreen }); $('#mLab').onclick = () => deckLab('yusei', { back: startScreen }); $('#mDex').onclick = showDex;
+    $('#mShop').onclick = shopScreen; $('#mBuild').onclick = () => builder(null, { back: startScreen }); $('#mLab').onclick = () => deckLab('yusei', { back: startScreen }); $('#mDex').onclick = showDex; $('#mReports').onclick = () => reportScreen();
   }
 
   // ---------- 自由对战 ----------
@@ -550,12 +552,14 @@
   let gameOpt = {};
   function newGame(myDeck, oppDeck, opt) {
     gameOpt = opt || {};
-    logs = []; me = 0; ai = 1;
+    logs = []; replayEvents = []; me = 0; ai = 1;
+    if (gameOpt.seed == null) gameOpt.seed = Date.now();
+    if (gameOpt.first == null) gameOpt.first = Math.random() < 0.5 ? 0 : 1;
     const human = { choose: humanChoose };
     AI.delay = speedKey === 'off' ? 10 : 350;
-    duel = new Duel({ decks: [myDeck, oppDeck], first: gameOpt.first == null ? (Math.random() < 0.5 ? 0 : 1) : gameOpt.first,
+    duel = new Duel({ decks: [myDeck, oppDeck], first: gameOpt.first, seed: gameOpt.seed,
       shuffle: gameOpt.shuffle, setup: gameOpt.setup, controllers: [human, AI], lp: [null, gameOpt.oppLP || oppDeck.lp || null],
-      onChange: render, onFx: fx, onLog: (m) => { logs.push(m); renderLog(); } });
+      onChange: render, onFx: fx, onLog: (m) => { logs.push(m); const e = Report.capture(duel, me, m); if (e) replayEvents.push(e); renderLog(); } });
     buildLayout();
     run(async () => { await duel.start(); await aiLoop(); });
   }
@@ -892,15 +896,53 @@
     document.querySelectorAll('.modal .card').forEach((el) => { const c = findCard(el.dataset.uid); if (c) el.onmouseenter = () => showPreview(c); });
   }
 
+  // ---------- 对局战报 / 失败分析 ----------
+  function reportScreen(report) {
+    if (typeof report === 'string') report = Progress.replay(report);
+    const saved = Progress.replays();
+    if (!report) {
+      root.innerHTML = `<div class="report-page">${topBar('对局战报')}<header class="report-title"><div><span>BATTLE REPORTS</span><h1>最近对局与失败分析</h1><p>保存最近 8 局。打开一局后按回合查看操作和当时场面。</p></div></header>
+        <div class="report-list">${saved.length ? saved.map((r) => `<button class="report-row ${r.win ? 'win' : 'lose'}" data-id="${r.id}"><span class="report-result">${r.win ? '胜' : '负'}</span><div><b>${V.esc(r.mine)} vs ${V.esc(r.opp)}</b><small>${new Date(r.time).toLocaleString()} · ${r.turns} 回合 · ${r.hard ? '困难' : '普通'}</small></div><em>${V.esc(r.reason)}</em></button>`).join('') : '<div class="report-empty"><b>还没有战报</b><p>完成一局自由对战或剧情后，战报会自动保存在这里。</p></div>'}</div></div>`;
+      bindTop(); root.querySelectorAll('.report-row').forEach((el) => el.onclick = () => reportScreen(el.dataset.id)); return;
+    }
+    const icon = { result: '🏁', synchro: '✨', damage: '💥', attack: '⚔️', activate: '◆', summon: '🌟', remove: '💨', draw: '🃏', phase: '⏱', info: '·' };
+    const miniCard = (c) => c ? `<span class="snap-card ${c.pos === 'def' ? 'def' : ''} ${c.tuner ? 'tuner' : ''}" title="${V.esc(c.name)}">${c.level ? `★${c.level} ` : ''}${V.esc(c.name)}</span>` : '<span class="snap-slot"></span>';
+    const playerSnap = (p, cls, sideLabel) => `<div class="snap-player ${cls}"><div class="snap-head"><i>${sideLabel}</i><b>${V.esc(p.name)}</b><span>${p.lp} LP</span><small>手牌 ${p.hand} · 卡组 ${p.deck} · 墓地 ${p.gy}</small></div><div class="snap-zones">${(p.monsters || []).map(miniCard).join('')}</div><div class="snap-st">魔陷 ${(p.st || []).filter(Boolean).length} 张</div></div>`;
+    const eventHTML = (e) => `<details class="report-event type-${e.type} ${e.important ? 'key' : ''}" ${e.important ? 'open' : ''}><summary><span>${icon[e.type] || '·'}</span><b>${V.esc(e.message)}</b><em>${e.phase}</em></summary>${e.players ? `<div class="event-scene">${playerSnap(e.players[1], 'opp', '对手')}${playerSnap(e.players[0], 'mine', '我方')}</div>` : '<div class="event-text-only">普通事件仅保存文字；关键事件会保存完整场面。</div>'}${e.canSynchro && e.canSynchro.length ? `<div class="event-note">当时可同调：${e.canSynchro.map(V.esc).join('、')}</div>` : ''}</details>`;
+    const turns = (report.turnGroups || Report.groupTurns(report.events)).map((t) => `<section class="turn-report" data-important="${t.events.some((e) => e.important) ? '1' : '0'}"><header><b>第 ${t.turn} 回合</b><span>${V.esc((t.events[0] && (t.events[0].actorName || (t.events[0].players && t.events[0].players[t.actor] && t.events[0].players[t.actor].name))) || '')}</span><em>${t.events.length} 个事件</em></header><div>${t.events.map(eventHTML).join('')}</div></section>`).join('');
+    const canRetry = !!(deckById(report.myDeckKey) && DECKS[report.oppKey]);
+    root.innerHTML = `<div class="report-page">${topBar('对局战报')}<header class="report-detail-head ${report.win ? 'win' : 'lose'}"><div class="report-verdict">${report.win ? 'VICTORY' : 'DEFEAT'}</div><div><h1>${V.esc(report.mine)} <span>vs</span> ${V.esc(report.opp)}</h1><p>${V.esc(report.reason)} · ${report.turns} 回合 · ${report.hard ? '困难 AI' : '普通 AI'}</p></div><div class="report-head-actions"><button id="reportList">全部战报</button><button id="retrySeed" ${canRetry ? '' : 'disabled'}>↻ 相同开局再战</button></div></header>
+      <section class="insight-grid">${report.insights.map((x) => `<article class="insight ${x.level}"><span>${x.level === 'good' ? '✓' : x.level === 'high' ? '!' : 'i'}</span><div><b>${V.esc(x.title)}</b><p>${V.esc(x.text)}</p>${x.turn ? `<button data-turn="${x.turn}">跳到第 ${x.turn} 回合</button>` : ''}</div></article>`).join('')}</section>
+      <div class="report-toolbar"><b>回合卡片流</b><button data-filter="all" class="on">全部事件</button><button data-filter="key">只看关键事件</button><span>点击事件可展开当时场面；对手盖卡身份保持隐藏。</span></div>
+      <main class="turn-stream">${turns}</main></div>`;
+    bindTop();
+    $('#reportList').onclick = () => reportScreen();
+    $('#retrySeed').onclick = () => {
+      const my = deckById(report.myDeckKey), opp = DECKS[report.oppKey]; if (!my || !opp) return;
+      AI.level = report.hard ? 'hard' : 'greedy';
+      newGame(my, opp, { myKey: report.myDeckKey, oppKey: report.oppKey, custom: report.custom, seed: report.seed, first: report.first,
+        oppLP: report.oppLP, back: () => reportScreen(report) });
+    };
+    root.querySelectorAll('.insight button[data-turn]').forEach((b) => b.onclick = () => root.querySelector(`.turn-report:nth-of-type(${Math.max(1, (report.turnGroups || []).findIndex((t) => t.turn === +b.dataset.turn) + 1)})`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    root.querySelectorAll('.report-toolbar button[data-filter]').forEach((b) => b.onclick = () => {
+      root.querySelectorAll('.report-toolbar button').forEach((x) => x.classList.toggle('on', x === b));
+      root.querySelectorAll('.report-event').forEach((e) => e.style.display = b.dataset.filter === 'key' && !e.classList.contains('key') ? 'none' : 'block');
+      root.querySelectorAll('.turn-report').forEach((t) => t.style.display = b.dataset.filter === 'key' && t.dataset.important !== '1' ? 'none' : 'block');
+    });
+  }
+
   let reported = false;
   function gameOver() {
     if (reported === duel) return;
     reported = duel;
     const win = duel.winner === me;
     const st = duel.stats[me];
+    const replay = Report.finalize(replayEvents, { win, reason: duel.endReason, turns: duel.turn, mine: duel.P(me).name, opp: duel.P(ai).name, me,
+      deck: deckById(gameOpt.myKey), myDeckKey: gameOpt.myKey, oppKey: gameOpt.oppKey, custom: gameOpt.custom, hard: AI.level === 'hard',
+      seed: gameOpt.seed, first: gameOpt.first, oppLP: gameOpt.oppLP });
     const res = Progress.recordDuel({ win, hard: AI.level === 'hard', myDeckKey: gameOpt.myKey, oppKey: gameOpt.oppKey, custom: gameOpt.custom,
       turns: duel.turn, lpLost: (RULES.LP - duel.P(me).lp), synchros: st.synchros, summoned: st.summoned, kills: st.kills, traps: st.traps, spells: st.spells,
-      bestTurnDamage: st.best, storyId: gameOpt.storyId });
+      bestTurnDamage: st.best, storyId: gameOpt.storyId, report: replay });
     const ch = gameOpt.storyId && Progress.STORY.find((c) => c.id === gameOpt.storyId);
     const back = gameOpt.back || startScreen;
     const showResult = () => {
@@ -910,9 +952,10 @@
         <p>${duel.endReason} · 共 ${duel.turn} 回合 · 同调 ${st.synchros.length} 次 · 破坏 ${st.kills} 只 · 单回合最高伤害 ${st.best}</p>
         ${story && story.first ? `<p style="color:var(--gold)">剧情首通奖励：💎 ${story.got.gems}${story.got.cards.length ? ' · 卡牌 ' + story.got.cards.map((id) => CARDS[id].name).join('、') : ''}${story.got.packs.length ? ` · 卡包 ×${story.got.packs.length}` : ''}</p><div id="rwOut" class="pack-out"></div>` : ''}
         ${res.newly.length ? `<p style="color:var(--green)">🎯 完成任务：${res.newly.map((x) => x.name).join('、')}（去任务页领取奖励）</p>` : ''}
-        <p><button class="primary" id="goBack">返回</button> ${win || !ch ? '' : '<button id="retry">再挑战一次</button>'}</p></div>`;
+        <p><button class="primary" id="viewReport">📊 查看战报与分析</button> <button id="goBack">返回</button> ${win || !ch ? '' : '<button id="retry">再挑战一次</button>'}</p></div>`;
       document.body.appendChild(m);
       if (story && story.first) revealCards([].concat(story.got.cards, ...story.got.packs), $('#rwOut', m));
+      $('#viewReport', m).onclick = () => { m.remove(); reportScreen(replay); };
       $('#goBack', m).onclick = () => { m.remove(); back(); };
       const r = $('#retry', m); if (r) r.onclick = () => { m.remove(); const i = Progress.STORY.indexOf(ch); dialogue(ch, ch.intro.slice(-1), () => newGame(deckById(gameOpt.myKey) || DECKS.yusei, DECKS[ch.opp], gameOpt)); void i; };
     };
@@ -923,7 +966,9 @@
   window.__ygo = { get duel() { return duel; }, render: () => render(), run: (fn) => run(fn), me: () => me };
   const query = new URLSearchParams(location.search);
   const tutorialParam = query.get('tutorial');
-  if (query.has('lab')) deckLab(query.get('lab') || 'yusei', { back: startScreen });
+  if (query.has('report')) reportScreen(query.get('report') === 'demo' ? Report.demo() : query.get('report'));
+  else if (query.has('reports')) reportScreen();
+  else if (query.has('lab')) deckLab(query.get('lab') || 'yusei', { back: startScreen });
   else if (query.has('build')) builder(null, { back: startScreen });
   else if (query.has('dex')) builder(null, { browse: true, back: startScreen });
   else if (tutorialParam != null) {

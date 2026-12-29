@@ -116,14 +116,23 @@
   function initial() {
     const coll = {};
     for (const d of Object.values(DECKS)) for (const id of d.main.concat(d.extra)) coll[id] = Math.max(coll[id] || 0, 3);
-    return { v: 1, gems: 300, coll, stats: {}, claimed: {}, story: {}, tutorial: {}, history: [] };
+    return { v: 1, gems: 300, coll, stats: {}, claimed: {}, story: {}, tutorial: {}, history: [], replays: [] };
   }
 
   const Progress = {
     STORY, MISSIONS, PACK_COST, PACK_SIZE,
     s: null,
-    load() { try { this.s = JSON.parse(store.getItem(KEY)) || initial(); } catch (e) { this.s = initial(); } if (!this.s.coll) this.s = initial(); if (!this.s.tutorial) this.s.tutorial = {}; return this.s; },
-    save() { store.setItem(KEY, JSON.stringify(this.s)); },
+    load() { try { this.s = JSON.parse(store.getItem(KEY)) || initial(); } catch (e) { this.s = initial(); } if (!this.s.coll) this.s = initial(); if (!this.s.tutorial) this.s.tutorial = {}; if (!this.s.replays) this.s.replays = []; return this.s; },
+    save() {
+      const write = () => store.setItem(KEY, JSON.stringify(this.s));
+      try { write(); return true; } catch (e) {
+        const rs = this.s && this.s.replays;
+        if (Array.isArray(rs)) {
+          while (rs.length) { rs.pop(); try { write(); return true; } catch (e2) { /* 继续删除最旧战报 */ } }
+        }
+        try { if (this.s) this.s.replays = []; write(); return true; } catch (e3) { return false; }
+      }
+    },
     reset() { store.removeItem(KEY); this.load(); },
     get() { if (!this.s) this.load(); return this.s; },
     stat(k) { const s = this.get(); if (k === 'collected') return Object.keys(s.coll).length; return s.stats[k] || 0; },
@@ -194,10 +203,13 @@
       if (r.storyId && r.win) story = this.clearStory(r.storyId);
       s.history.unshift({ t: Date.now(), win: !!r.win, opp: r.oppKey, mine: r.myDeckKey, turns: r.turns });
       s.history = s.history.slice(0, 30);
+      if (r.report) { s.replays.unshift(r.report); s.replays = s.replays.slice(0, 8); }
       this.save();
       const newly = this.missions().filter((m) => m.done && !before.has(m.id));
       return { newly, story };
     },
+    replays() { return this.get().replays || []; },
+    replay(id) { return this.replays().find((r) => r.id === id) || null; },
     tutorialUnlocked(i, list) { return i === 0 || !!this.get().tutorial[(list || [])[i - 1]?.id]; },
     clearTutorial(id, reward) {
       const s = this.get(), first = !s.tutorial[id];
