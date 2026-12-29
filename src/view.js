@@ -12,6 +12,7 @@
   };
   const ARTDIR = (typeof window !== 'undefined' && window.YGO_ARTDIR) || 'art/';
   const localArt = !root.YGO_ARTDIR && root.YGO_ART_IDS ? new Set(root.YGO_ART_IDS) : null;
+  const hasArt = (d) => d?.pid && (!localArt || localArt.has(Number(d.pid)));
   const SUB = { Continuous: ' ∞', Field: ' 场地', Equip: ' 装备', 'Quick-Play': ' 速攻', Counter: ' 反击' };
   const RACE_G = { 龙: '🐉', 战士: '⚔️', 魔法师: '🧙', 天使: '👼', 恶魔: '😈', 不死: '💀', 机械: '⚙️', 水: '🌊', 炎: '🔥', 岩石: '🪨', 鸟兽: '🦅',
     植物: '🌿', 昆虫: '🐞', 雷: '⚡', 兽: '🐺', 兽战士: '🐯', 恐龙: '🦖', 鱼: '🐟', 海龙: '🐍', 爬虫类: '🦎', 念动力: '🔮', 幻龙: '🐲', 幻神兽: '🌟' };
@@ -25,6 +26,7 @@
     if (d.kind === 'trap') return '陷阱卡';
     const parts = [d.race + '族'];
     if (d.mtype === 'synchro') parts.push('同调');
+    if (d.mtype === 'fusion') parts.push('融合');
     if (d.tuner) parts.push('调整');
     parts.push(d.mtype === 'normal' ? '通常' : '效果');
     return parts.join(' / ');
@@ -49,7 +51,7 @@
     let lv;
     if (d.kind === 'monster') lv = `<div class="c-lv">${'<i></i>'.repeat(Math.min(12, d.level || 0))}</div>`;
     else lv = `<div class="c-lv st">【${d.kind === 'spell' ? '魔法卡' : '陷阱卡'}${SUB[d.sub] || (d.continuous ? ' ∞' : '')}】</div>`;
-    const artBg = d.pid && (!localArt || localArt.has(Number(d.pid))) ? `<img class="c-img" src="${ARTDIR}${d.pid}.jpg" loading="lazy" alt="" onerror="this.remove()">` : '';
+    const artBg = hasArt(d) ? `<img class="c-img" src="${ARTDIR}${d.pid}.jpg" loading="lazy" alt="" onerror="this.remove()">` : '';
     const art = `<div class="c-art ${ART[c.id || d.id] || 'art-' + attr}"><span class="glyph">${GLYPH[d.id] || GLYPH_K(d)}</span>${artBg}</div>`;
     const text = `<div class="c-text"><span class="ty">【${typeLine(d)}】</span>${big ? esc(d.text).replace(/\n/g, '<br>') : esc(d.short || d.text)}</div>`;
     let stat = '';
@@ -61,6 +63,7 @@
     }
     let tag = '';
     if (d.impl === 'none' && big) tag = '<div class="c-tag none">效果未实现</div>';
+    else if (d.mtype === 'fusion') tag = '<div class="c-tag fusion">融合</div>';
     else if (d.tuner) tag = '<div class="c-tag">调整</div>';
     else if (d.mtype === 'synchro') tag = '<div class="c-tag syn">同调</div>';
     return `<div class="${cls.join(' ')}" ${data}>
@@ -71,6 +74,6 @@
   // 仅定义（图鉴用）
   function defHTML(def, size) { return cardHTML({ def, id: def.id }, { size }); }
 
-  const api = { cardHTML, defHTML, typeLine, esc, GLYPH };
+  const api = { cardHTML, defHTML, typeLine, esc, GLYPH, hasArt };
   root.YGOView = api;
 })(this);

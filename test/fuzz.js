@@ -1,12 +1,12 @@
 // 随机卡组压力测试：node test/fuzz.js [局数] [难度]
 const assert = require('node:assert/strict');
-const { CARDS } = require('../src/cards.js');
+const { CARDS, isExtra } = require('../src/cards.js');
 const { Duel, rng } = require('../src/engine.js');
 const AI = require('../src/ai.js');
 const { verifyZones } = require('./zones.js');
 const N = +process.argv[2] || 200, LV = process.argv[3] || 'greedy';
 const all = Object.values(CARDS).filter((c) => c.pid);
-const mains = all.filter((c) => c.mtype !== 'synchro'), syns = all.filter((c) => c.mtype === 'synchro');
+const mains = all.filter((c) => !isExtra(c)), syns = all.filter((c) => isExtra(c));
 function deck(r) {
   const main = [];
   while (main.length < 28) { const c = mains[Math.floor(r() * mains.length)]; if (main.filter((x) => x === c.id).length < 3) main.push(c.id); }

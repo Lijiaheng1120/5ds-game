@@ -32,7 +32,10 @@ const out = __dirname + '/shots';
       await page.waitForTimeout(300); await page.screenshot({ path: out + `/${shot++}-synchro.png` }); await idle(); }
     const bat = await page.$('#bBattle:not([disabled])');
     if (bat) { await bat.click(); await page.waitForTimeout(100);
-      for (let k = 0; k < 3; k++) { const a = await page.$('#p0 .card.can'); if (!a) break; await a.click();
+      for (let k = 0; k < 3; k++) { const a = await page.$('#p0 .card.can'); if (!a) break;
+        const direct = await a.evaluate((el) => el.classList.contains('direct-ready'));
+        await a.click();
+        if (direct) { if (await idle()) break; continue; }
         const atk = await page.$('#menu button:has-text("攻击")'); if (!atk) break; await atk.click();
         const dir = await page.$('#bDirect'); if (dir) await dir.click(); else { const tg = await page.$('#p1 .card.target'); if (tg) await tg.click(); else break; }
         if (await idle()) break; } }

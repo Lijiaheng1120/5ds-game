@@ -1,5 +1,6 @@
 (function (root) {
   'use strict';
+  const { isExtra } = typeof module !== 'undefined' && module.exports ? require('./cards') : root.YGOCards;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // 隐藏信息：AI 推演时看不到对手的手牌、里侧卡和卡组顺序
@@ -11,7 +12,12 @@
   function cardValue(d, c) {
     if (!c) return 0;
     if (c.def.kind !== 'monster') return 900;
-    return (c.def.mtype === 'synchro' ? 1500 : 0) + c.def.atk + (c.def.tuner ? 400 : 0);
+    return (isExtra(c.def) ? 1500 : 0) + c.def.atk + (c.def.tuner ? 400 : 0);
+  }
+  // 被封印部件只在自己的手牌中有特殊价值。检索缺件，留下唯一副本。
+  function sealValue(pl, c) {
+    if (!c?.def.seal || pl.hand.some((x) => x !== c && x.id === c.id)) return 0;
+    return 5000 + (c.def.seal === 1 ? 1000 : 0);
   }
   // 对候选复活目标逐一试算同调路线。只在临时的场地区域中摆放候选，
   // 沿用对局的素材限制和临时等级，不触发召唤、洗牌或任何真实选择。
@@ -24,6 +30,7 @@
     view.players[p] = { ...pl, monsters: pl.monsters.slice() };
     view.players[p].monsters[slot] = candidate;
     for (const sc of pl.extra) {
+      if (sc.def.mtype !== 'synchro') continue;
       if (view.synchroCombos(p, sc).some((set) => set.includes(candidate))) {
         value = Math.max(value, sc.def.atk + (ACE[sc.id] || 0) + 600);
       }
@@ -52,22 +59,23 @@
     const pl = d.P(p);
     const nonTuners = d.faceUpMonsters(p).filter((x) => !x.def.tuner).map((x) => d.level(x));
     if (tuner.id === 'junk_synchron') {
-      const g = pl.gy.filter((x) => x.def.kind === 'monster' && x.def.mtype !== 'synchro' && d.level(x) <= 2);
+      const g = pl.gy.filter((x) => x.def.kind === 'monster' && !isExtra(x.def) && d.level(x) <= 2);
       if (g.length && d.allMonsters(p).length < 2) nonTuners.push(Math.max(...g.map((x) => d.level(x))));
     }
     if (tuner.id === 'red_resonator') {
-      const h = pl.hand.filter((x) => x !== tuner && x.def.kind === 'monster' && x.def.mtype !== 'synchro' && d.level(x) <= 4 && !x.def.tuner);
+      const h = pl.hand.filter((x) => x !== tuner && x.def.kind === 'monster' && !isExtra(x.def) && d.level(x) <= 4 && !x.def.tuner);
       if (h.length) nonTuners.push(Math.max(...h.map((x) => d.level(x))));
     }
     const sums = subsetSums(nonTuners);
     let best = 0;
     for (const sc of pl.extra) {
+      if (sc.def.mtype !== 'synchro') continue;
       if (sc.def.needTuner && sc.def.needTuner !== tuner.id) continue;
       if (sums.has(d.level(sc) - d.level(tuner))) best = Math.max(best, sc.def.atk);
     }
     return best;
   }
-  function monValue(d, c) { return d.atk(c) + (c.def.mtype === 'synchro' ? 800 : 0); }
+  function monValue(d, c) { return d.atk(c) + (isExtra(c.def) ? 800 : 0); }
   function oppBestAtk(d, p) {
     const ms = d.faceUpMonsters(d.opp(p));
     return ms.length ? Math.max(...ms.map((x) => d.atk(x))) : 0;
@@ -79,7 +87,7 @@
     if (!c.faceUp && !mine) return 1100;
     const atk = d.atk(c), df = d.defv(c);
     let v = c.pos === 'atk' ? atk : df * 0.6 + atk * 0.4;
-    if (c.def.mtype === 'synchro') v += 350;
+    if (isExtra(c.def)) v += 350;
     if (c.faceUp && c.negTurn !== d.turn) {
       if (d.gHas(c, 'negate')) v += 650;
       if (d.gHas(c, 'noBattleDestroy')) v += 400;
@@ -98,6 +106,7 @@
     for (const m of opMons) s -= monVal(d, m, false);
     const infDeck = (pl) => pl.deck.concat(pl.gy, pl.monsters.filter(Boolean)).filter((x) => x.def.archetype === 'infernity').length >= 6;
     s += me.hand.length * (infDeck(me) ? AI.W.handInf : AI.W.hand) - op.hand.length * AI.W.hand;
+    if (me.hand.some((x) => x.def.seal)) s += 1800 * new Set(me.hand.filter((x) => x.def.seal).map((x) => x.id)).size;
     if (infDeck(me) && me.hand.length === 0) s += AI.W.zero;
     s += me.st.filter((x) => x && !x.faceUp).length * 420 - op.st.filter((x) => x && !x.faceUp).length * 420;
     for (const r of d.pendingReturn) s += r.card.owner === p ? 2400 : -2400;
@@ -151,16 +160,24 @@
       const opts = req.options || [];
       if (!opts.length) return [];
       if (req.kind === 'yesno' || req.kind === 'fader') return [true];
+      if (req.kind === 'offering') {
+        const choice = opts.find((x) => x.card?.id === 'p58604027') || opts.find((x) => x.card?.def.seal > 1);
+        return [(choice || opts[0]).value];
+      }
+      if (req.kind === 'fusion') {
+        const value = ({ card }) => card.def.atk + (card.id === 'p37818794' ? 4000 : card.id === 'p74157028' ? 1800 : 0);
+        return [opts.slice().sort((a, b) => value(b) - value(a))[0].value];
+      }
       if (req.kind === 'discardN') return opts.slice(0, req.max).map((o) => o.value);
       if (req.kind === 'chainResp') return AI.chainPick(d, p, req);
-      if (req.kind === 'summonTrap') return d.atk(req.target) >= 1500 || req.target.def.mtype === 'synchro' ? [opts[0].value] : [];
+      if (req.kind === 'summonTrap') return d.atk(req.target) >= 1500 || isExtra(req.target.def) ? [opts[0].value] : [];
       if (req.kind === 'equip') {
         const mine = opts.filter((o) => o.card && d.controllerOf(o.card) === p).sort((x, y) => d.atk(y.card) - d.atk(x.card));
         return [(mine[0] || opts[0]).value];
       }
       if (req.kind === 'search' || req.kind === 'revive') {
         const wc = opts.filter((o) => o.card);
-        const scores = new Map(wc.map((x) => [x, req.kind === 'revive' ? summonValue(d, p, x.card) : cardValue(d, x.card)]));
+        const scores = new Map(wc.map((x) => [x, req.kind === 'revive' ? summonValue(d, p, x.card) : cardValue(d, x.card) + sealValue(d.P(p), x.card)]));
         wc.sort((x, y) => scores.get(y) - scores.get(x));
         return wc.length ? wc.slice(0, req.max || 1).map((x) => x.value) : (req.optional ? [] : [opts[0].value]);
       }
@@ -181,7 +198,9 @@
       }
       const withCard = opts.filter((o) => o.card);
       if (req.kind === 'tribute' || req.kind === 'discard') {
-        const sorted = withCard.slice().sort((x, y) => (cardValue(d, x.card) - (x.card.id === 'quillbolt' ? 600 : 0)) - (cardValue(d, y.card) - (y.card.id === 'quillbolt' ? 600 : 0)));
+        const cost = (x) => cardValue(d, x.card) + (req.kind === 'discard' ? sealValue(d.P(p), x.card) : 0)
+          - (x.card.id === 'quillbolt' ? 600 : 0);
+        const sorted = withCard.slice().sort((x, y) => cost(x) - cost(y));
         return sorted.slice(0, req.min || 1).map((o) => o.value);
       }
       if (req.kind === 'mst') {
@@ -328,7 +347,7 @@
           if (c.def.pool) go = AI.poolSpellGood(d, p, c);
           if (c.id === 'mst') go = d.P(d.opp(p)).st.some((x) => x && !x.faceUp);
           if (c.id === 'monster_reborn') go = [0, 1].some((i) => d.P(i).gy.some((x) => x.def.kind === 'monster' && x.def.atk >= 1800));
-          if (c.id === 'double_summon') go = pl.summonsLeft === 0 && hand.some((x) => x.def.kind === 'monster' && x.def.mtype !== 'synchro' && d.level(x) <= 4) && d.freeZone(p) >= 0;
+          if (c.id === 'double_summon') go = pl.summonsLeft === 0 && hand.some((x) => x.def.kind === 'monster' && !isExtra(x.def) && d.level(x) <= 4) && d.freeZone(p) >= 0;
           if (go) { await AI.step(d, () => d.activateSpell(p, c.uid)); acted = true; break; }
         }
         if (acted) continue;
@@ -346,7 +365,7 @@
         }
         if (synPick) { await AI.step(d, () => d.synchroSummon(p, synPick.sc.uid, synPick.combo.map((m) => m.uid))); continue; }
         if (pl.summonsLeft > 0) {
-          const cands = hand.filter((c) => d.canNormalSummon(p, c));
+          const cands = hand.filter((c) => !sealValue(pl, c) && d.canNormalSummon(p, c));
           let best = null, bestScore = -1;
           for (const c of cands) {
             const need = d.tributesNeeded(p, c);

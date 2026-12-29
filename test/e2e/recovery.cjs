@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 module.exports = async function recovery(browser, baseURL) {
   const errors = [];
   async function scenario(run) {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     try {
       const page = await context.newPage();
       page.setDefaultTimeout(10000);
@@ -33,6 +33,15 @@ module.exports = async function recovery(browser, baseURL) {
     await page.click('#tRetry');
     await page.waitForSelector('#bEnd:enabled');
     assert.deepEqual(await page.evaluate(() => [__ygo.duel.turn, __ygo.duel.P(1).lp]), [2, 2400]);
+    // 仍有怪兽时选目标，清空对方场地后仅点一次星尘龙，直接结算并通过残局。
+    await page.click('#bBattle');
+    await page.click('#p0 .card.can:has(.c-name:text-is("废品战士"))');
+    await page.click('#menu button:has-text("攻击")');
+    await page.click('#p1 .card.target');
+    await page.click('#p0 .card.direct-ready:has(.c-name:text-is("星尘龙"))');
+    await page.waitForFunction(() => __ygo.duel.winner === 0);
+    assert.equal(await page.locator('#bDirect').count(), 0);
+    assert.equal(await page.evaluate(() => __ygo.duel.P(1).lp), 0);
 
     // 使用一套随后会被删除的自组卡。由玩家先攻，避免 AI 决策改变开局。
     await page.evaluate(() => {

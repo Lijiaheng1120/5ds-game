@@ -206,13 +206,14 @@
 
   // ---------- 扩展卡池（tools/build_pool.py 生成，约 5000 张） ----------
   const Pool = (typeof module !== 'undefined' && module.exports) ? require('./cardpool.js') : root.YGOPool;
+  const themePool = typeof module !== 'undefined' && module.exports ? require('./theme-pool.js') : root.ThemePool;
   const PLACE = { Continuous: true, Field: true, Equip: true };
   if (Pool) {
     for (const [cid, inf] of Object.entries(Pool.CUSTOM_PID)) {
       if (!C[cid]) continue;
       Object.assign(C[cid], { pid: inf.pid, en: inf.en, arch: inf.arch || undefined, official: inf.official, impl: 'custom' });
     }
-    for (const p of Pool.POOL) {
+    for (const p of Pool.POOL.concat(themePool)) {
       if (C[p.id]) continue;
       const d = {
         id: p.id, pid: p.pid, name: p.name, text: p.text, official: p.text, kind: p.kind, en: p.en, arch: p.arch, fx: p.fx || [], impl: p.impl,
@@ -389,13 +390,36 @@
   const pending = Object.values(C).filter((d) => d.impl === 'none' || d.impl === 'partial');
   for (const rules of wave) rules.configure(C);
   for (const d of pending) if (d.impl === 'custom' || d.impl === 'full') d.batch = '2.1';
+  const fusion = typeof module !== 'undefined' && module.exports ? require('./theme-fusion.js') : root.ThemeFusion;
+  const themes = typeof module !== 'undefined' && module.exports ? [
+    require('./theme-blue.js'), require('./theme-dark.js'), require('./theme-red.js'), require('./theme-classics.js'),
+    require('./theme-dm.js'), require('./theme-gx.js'), require('./theme-synchro.js'), require('./theme-history.js'),
+    fusion, require('./theme-gx-fusion.js'), require('./dragoon.js'),
+  ] : [root.ThemeBlue, root.ThemeDark, root.ThemeRed, root.ThemeClassics,
+    root.ThemeDM, root.ThemeGX, root.ThemeSynchro, root.ThemeHistory, fusion, root.ThemeGXFusion, root.Dragoon];
+  const THEME_DECKS = {};
+  for (const theme of themes) {
+    theme.configure(C);
+    Object.assign(THEME_DECKS, theme.decks);
+  }
+  for (const d of pending) if (!d.batch && (d.impl === 'custom' || d.impl === 'full')) d.batch = '2.2';
   function installWave(Duel) {
-    for (const rules of wave) rules.install(Duel);
+    for (const rules of wave.concat(themes)) rules.install(Duel);
   }
   const CLASSIC_DECKS = Object.fromEntries(Object.entries(DECKS).map(([k, deck]) =>
     [k, { ...deck, main: deck.main.slice(), extra: deck.extra.slice() }]));
   const updatedDecks = typeof module !== 'undefined' && module.exports ? require('./wave-decks.js') : root.WaveDecks;
   updatedDecks.configure(C, DECKS);
-  const api = { CARDS: C, DECKS, CLASSIC_DECKS, SKILLS, Materials, installWave };
+  // 生涯、每日挑战和剧情的十位角色保持原有顺序，自由选卡的入口另加主题预设。
+  const PLAY_DECKS = { ...DECKS, ...THEME_DECKS };
+  const ratings = typeof module !== 'undefined' && module.exports
+    ? (process.env.YGO_SKIP_RATINGS === '1' ? {} : require('./deck-ratings.js')) : root.DeckRatings;
+  for (const [key, stats] of Object.entries(ratings)) {
+    if (Object.hasOwn(PLAY_DECKS, key)) PLAY_DECKS[key].difficulty = stats.score;
+  }
+  // 推荐构筑作为只读模板提供给玩家，不写入自组存档，也不加入随机对手。
+  const PLAYER_DECKS = { ...PLAY_DECKS, [updatedDecks.recommended.id]: updatedDecks.recommended };
+  const isExtra = (c) => c?.mtype === 'synchro' || c?.mtype === 'fusion';
+  const api = { CARDS: C, isExtra, fitsFusion: fusion.fitsFusion, DECKS, CLASSIC_DECKS, THEME_DECKS, PLAY_DECKS, PLAYER_DECKS, SKILLS, Materials, installWave };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.YGOCards = api;
 })(this);

@@ -1,11 +1,11 @@
 {
   "name": "ygo-5ds-speed-duel",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "engines": {
     "node": ">=20"
   },
   "private": true,
-  "description": "游戏王 5D's 速度决斗（同调版）同人练习项目",
+  "description": "游戏王 5D's 速度决斗（同调与融合）同人练习项目",
   "scripts": {
     "start": "node tools/serve.js",
     "start:lan": "node tools/serve.js --lan",
@@ -15,9 +15,12 @@
     "fetch:art": "bash tools/fetch_art.sh",
     "e2e": "node test/e2e/v5.cjs",
     "deck:search": "node tools/deck_search.js crow 300 30 1",
+    "themes": "node test/themes.js",
+    "benchmark": "node test/themes.js --benchmark",
+    "rate": "node tools/rate_decks.js",
     "balance": "node test/balance.js",
     "rooms": "node test/room-matches.js",
-    "check": "npm test && npm run fuzz && npm run balance && npm run rooms && npm run e2e"
+    "check": "npm test && npm run fuzz && npm run balance && npm run themes && npm run rooms && npm run e2e"
   },
   "devDependencies": {
     "playwright": "1.66.1"

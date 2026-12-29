@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
   const node = typeof module !== 'undefined' && module.exports;
-  const { DECKS, CARDS } = node ? require('./cards.js') : root.YGOCards;
+  const { DECKS } = node ? require('./cards.js') : root.YGOCards;
   const { Duel, RULES, rng } = node ? require('./engine.js') : root.YGOEngine;
   const AI = node ? require('./ai.js') : root.YGOAI;
   const { storage } = node ? require('./progress.js') : root.YGOProgress;
@@ -18,10 +18,7 @@
   const escape = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const name = (key) => key === '@me' ? '你' : DECKS[key]?.name || '待定';
   function legalDeck(deck) {
-    return plain(deck) && typeof deck.name === 'string' && typeof deck.skill === 'string' &&
-      Array.isArray(deck.main) && Array.isArray(deck.extra) &&
-      deck.main.concat(deck.extra).every((id, i) => typeof id === 'string' && Object.hasOwn(CARDS, id) &&
-        (CARDS[id].mtype === 'synchro') === (i >= deck.main.length)) && report().playableDeck(deck);
+    return plain(deck) && typeof deck.name === 'string' && typeof deck.skill === 'string' && report().playableDeck(deck);
   }
   function valid(run, mode) {
     if (!plain(run) || run.mode !== mode || count(run.seed) !== run.seed || run.seed > 0xffffffff || !count(run.id) ||

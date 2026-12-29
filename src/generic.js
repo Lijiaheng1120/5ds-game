@@ -4,6 +4,7 @@
   // 手工卡（无 pid 或 impl==='custom'）不走这里，仍由 engine.js 按 id 处理。
   const E = (typeof module !== 'undefined' && module.exports) ? require('./engine.js') : root.YGOEngine;
   const D = E.Duel.prototype;
+  const { isExtra } = typeof module !== 'undefined' && module.exports ? require('./cards') : root.YGOCards;
 
   const fxOf = (c) => (c && c.def.fx) || [];
   D.gHas = function (c, t) { return !!c && c.faceUp !== false && c.negTurn !== this.turn && fxOf(c).some((f) => f.t === t); };
@@ -12,6 +13,7 @@
   D.gMatch = function (c, f) {
     if (!f) return true;
     const d = c.def;
+    if (f.ids && !f.ids.includes(c.id)) return false;
     if (f.kind && d.kind !== f.kind) return false;
     if (!f.kind && f.lvMax != null && d.kind !== 'monster') return false;
     if (d.kind === 'monster') {
@@ -28,7 +30,7 @@
     if (f.arch && !(d.arch === f.arch || d.en === f.arch || (d.en && d.en.includes(f.arch)))) return false;
     return true;
   };
-  const isMainMon = (c) => c.def.kind === 'monster' && !c.def.cannotSpecial && c.def.mtype !== 'synchro';
+  const isMainMon = (c) => c.def.kind === 'monster' && !c.def.cannotSpecial && !isExtra(c.def);
 
   // ---------- 攻守修正：装备 / 光环 / 回合内 ----------
   D.gAtkBonus = function (c, stat) {
@@ -178,6 +180,7 @@
     for (const c of pl.hand) if (c.def.kind === 'monster') scan(c, 'hand');
     for (const c of pl.gy) scan(c, 'gy');
     for (const c of pl.st) {
+      if (c?.faceUp && c.def.fieldIgnition) scan(c, 'field');
       if (!c || c.faceUp || c.def.kind !== 'trap' || !c.def.pool || c.setTurn >= this.turn) continue;
       const f = fxOf(c).find((x) => x.t === 'act');
       if (f && !f.when && f.cond !== 'unknown' && this.gConds(p, f.conds, c) && this.gCanActs(p, f.acts, c) && this.gCostOk(p, f.cost, c)) out.push({ card: c, key: 'g:trap', label: '发动陷阱', desc: this.gActsText(f.acts) });
@@ -377,8 +380,8 @@
       case 'revive': return (a.any ? pl.gy.concat(op.gy) : pl.gy).filter((x) => isMainMon(x) && this.gMatch(x, Object.assign({ kind: 'monster' }, a.f)));
       case 'deckSS': return pl.deck.filter((x) => isMainMon(x) && this.gMatch(x, Object.assign({ kind: 'monster' }, a.f)));
       case 'handSS': return pl.hand.filter((x) => x !== src && isMainMon(x) && this.gMatch(x, Object.assign({ kind: 'monster' }, a.f)));
-      case 'search': return (a.gy ? pl.deck.concat(pl.gy) : pl.deck).filter((x) => x !== src && this.gMatch(x, a.f) && x.def.mtype !== 'synchro');
-      case 'salvage': return pl.gy.filter((x) => x !== src && this.gMatch(x, a.f) && x.def.mtype !== 'synchro');
+      case 'search': return (a.gy ? pl.deck.concat(pl.gy) : pl.deck).filter((x) => x !== src && this.gMatch(x, a.f) && !isExtra(x.def));
+      case 'salvage': return pl.gy.filter((x) => x !== src && this.gMatch(x, a.f) && !isExtra(x.def));
       case 'bounce': if (a.what && a.what !== 'mon') return field('opp', a.what); return this.allMonsters(o);
       case 'mill': return pl.deck.filter((x) => this.gMatch(x, a.f));
       case 'bounce': case 'weaken': return this.faceUpMonsters(o).length ? this.allMonsters(o).filter((m) => a.a !== 'weaken' || m.faceUp) : [];
@@ -434,8 +437,8 @@
     await this.fx({ type: 'destroy', card: x, style: 'tribute' });
     this.P(z.p)[z.area][z.i] = null;
     this.resetCard(x);
-    if (x.def.mtype === 'synchro') { x.faceUp = true; this.P(x.owner).extra.push(x); } else this.P(x.owner).hand.push(x);
-    this.log(`↩️ ${x.def.name} 返回${x.def.mtype === 'synchro' ? '额外卡组' : '手牌'}`);
+    if (isExtra(x.def)) { x.faceUp = true; this.P(x.owner).extra.push(x); } else this.P(x.owner).hand.push(x);
+    this.log(`↩️ ${x.def.name} 返回${isExtra(x.def) ? '额外卡组' : '手牌'}`);
   };
 
   D.gDoActs = async function (p, acts, src, ctx) {

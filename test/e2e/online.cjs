@@ -28,6 +28,8 @@ module.exports = async function online(browser, baseURL) {
   const a = await client(1280, 'a'), b = await client(360, 'b');
   try {
     await a.click('#mOnline');
+    const presets = await a.innerText('#netDeck');
+    for (const name of ['青眼白龙', '黑魔导', '真红眼黑龙']) assert.ok(presets.includes(name), name);
     await a.fill('#netName', '主场');
     await a.selectOption('#netRule', 'ride');
     await a.click('#createRoom');
@@ -139,6 +141,34 @@ module.exports = async function online(browser, baseURL) {
     assert.equal(await a.evaluate(() => YGOProgress.stat('wins')), 1);
     await a.reload();
     assert.equal(await a.evaluate(() => YGOProgress.replays().length), 1);
+
+    // 双方只用可直接通召的通常怪兽，避免随机起手影响触屏直攻测试。
+    for (const page of [a, b]) {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(baseURL + '/?fast');
+      await page.evaluate(() => {
+        const main = Object.values(YGOCards.CARDS).filter((c) => c.impl === 'full' && c.level === 4 &&
+          c.mtype === 'normal' && c.atk > 0).slice(0, 20).map((c) => c.id);
+        const deck = { ...YGOCards.DECKS.yusei, id: 'direct-test', name: '直攻测试', main, extra: [], ace: main[0] };
+        localStorage.setItem('ygo-decks', JSON.stringify([deck]));
+      });
+      await page.click('#mOnline');
+      await page.selectOption('#netDeck', { label: '直攻测试 · 20 + 0' });
+      await page.fill('#netName', page === a ? '主场' : '客场');
+    }
+    await a.click('#createRoom');
+    await b.fill('#roomCode', await a.innerText('#inviteCode'));
+    await b.click('#joinRoom');
+    await Promise.all([a, b].map((page) => page.waitForSelector('.net-game .hand .card')));
+    if (await b.locator('[data-move=end]').count()) await b.click('[data-move=end]');
+    await a.click('[data-move=end]');
+    await b.locator('[data-move=summon]').first().tap();
+    await b.tap('[data-move=battle]');
+    await b.tap('.net-game .field-card.direct-ready');
+    for (const page of [a, b]) {
+      await page.waitForFunction(() => [...document.querySelectorAll('.net-game .lp')].some((e) => parseInt(e.innerText) < 8000));
+      assert.equal(await page.locator('.direct-ready, dialog[open]').count(), 0);
+    }
     assert.deepEqual(errors, []);
   } finally { await a.close(); await b.close(); }
 };

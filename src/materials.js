@@ -3,12 +3,12 @@
   // 决斗时传入实际等级，实验室用印刷等级。系列名兼容旧卡池的两种字段。
   const inSeries = (c, name) => !name || c.arch === name || c.archetype === name || (c.en || '').includes(name);
   function tunerFits(t, sc) {
-    return (!sc.needTuner || t.id === sc.needTuner) && (!sc.tunerName || t.en === sc.tunerName)
-      && inSeries(t, sc.tunerArch) && (!sc.tunerAttr || t.attr === sc.tunerAttr);
+    return (!sc.tunerIds || sc.tunerIds.includes(t.id)) && (!sc.needTuner || t.id === sc.needTuner) && (!sc.tunerName || t.en === sc.tunerName)
+      && (!sc.tunerRace || t.race === sc.tunerRace) && inSeries(t, sc.tunerArch) && (!sc.tunerAttr || t.attr === sc.tunerAttr);
   }
   function nonTunerFits(c, sc) {
     return (!sc.nonTunerAttr || c.attr === sc.nonTunerAttr) && (!sc.nonTunerRace || c.race === sc.nonTunerRace)
-      && inSeries(c, sc.nonTunerArch);
+      && (!c.onlySynchroArch || inSeries(sc, c.onlySynchroArch)) && (!sc.nonTunerNormal || c.mtype === 'normal') && inSeries(c, sc.nonTunerArch);
   }
   function level(c, sc, current = c.level) {
     return c.id === 'p71971554' && sc.id !== 'p2322421' ? Math.max(1, current - 2) : current;
@@ -33,6 +33,7 @@
     update('p31385077', { nonTunerAttr: '暗' });
     update('p69514125', { nonTunerAttr: '光' });
   }
-  const api = { configure, tunerFits, nonTunerFits, level };
+  const canSubstitute = (c, sc) => !!sc.tunerSubstitute && c.arch === sc.tunerSubstitute;
+  const api = { configure, tunerFits, nonTunerFits, level, canSubstitute };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.YGOMaterials = api;
 })(this);

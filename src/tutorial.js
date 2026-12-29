@@ -2,7 +2,7 @@
   'use strict';
   const Cards = (typeof module !== 'undefined' && module.exports) ? require('./cards.js') : root.YGOCards;
   // 固定教学局面需要指定起手、额外与牌序。
-  const { CARDS, CLASSIC_DECKS: DECKS } = Cards;
+  const { CARDS, CLASSIC_DECKS: DECKS, isExtra } = Cards;
 
   function deck(baseKey, required, extra) {
     const base = DECKS[baseKey];
@@ -20,11 +20,11 @@
     const pl = d.P(p);
     const cards = pl.deck.concat(pl.hand, pl.gy, pl.banished, pl.monsters.filter(Boolean), pl.st.filter(Boolean), pl.extra);
     for (const c of cards) {
-      c.faceUp = c.def.mtype === 'synchro'; c.pos = 'atk'; c.atkMod = 0; c.defMod = 0; c.tempAtk = 0;
+      c.faceUp = isExtra(c.def); c.pos = 'atk'; c.atkMod = 0; c.defMod = 0; c.tempAtk = 0;
       c.summonTurn = -1; c.summonKind = null; c.attacks = 0; c.posChanged = false; c.setTurn = -1; c.used = {};
     }
-    pl.deck = cards.filter((c) => c.def.mtype !== 'synchro');
-    pl.extra = cards.filter((c) => c.def.mtype === 'synchro');
+    pl.deck = cards.filter((c) => !isExtra(c.def));
+    pl.extra = cards.filter((c) => isExtra(c.def));
     pl.hand = []; pl.gy = []; pl.banished = [];
     pl.monsters = Array(5).fill(null); pl.st = Array(5).fill(null);
     return pl;
@@ -51,8 +51,8 @@
         for (const id of cfg.gy || []) { const c = take(pl, id); c.faceUp = true; pl.gy.push(c); }
         for (const item of cfg.monsters || []) {
           const x = typeof item === 'string' ? { id: item } : item;
-          const c = take(pl, x.id, !!x.extra); c.faceUp = x.faceUp !== false; c.pos = x.pos || 'atk';
-          c.summonTurn = -1; c.summonKind = x.extra ? 'synchro' : 'special';
+          const c = take(pl, x.id, isExtra(CARDS[x.id])); c.faceUp = x.faceUp !== false; c.pos = x.pos || 'atk';
+          c.summonTurn = -1; c.summonKind = isExtra(c.def) ? c.def.mtype : 'special';
           pl.monsters[pl.monsters.indexOf(null)] = c; c.controller = p;
         }
         for (const item of cfg.st || []) {
@@ -155,7 +155,7 @@
     {
       id: 'puzzle-otk', kind: '残局', icon: '⑨', title: '残局：本回合取胜', lesson: '规划攻击顺序，完成斩杀', reward: 220,
       desc: '对手 LP 2400，场上有 1 只守备怪兽。请在本回合击败对手。',
-      steps: ['先用废品战士击破守备怪兽', '再用星尘龙直接攻击', '本回合把对手 LP 降到 0'],
+      steps: ['先用废品战士击破守备怪兽', '点击标有「直攻」的星尘龙即可攻击', '本回合把对手 LP 降到 0'],
       hint: () => '先清除挡在面前的怪兽，再用更高攻击力的怪兽直接攻击。',
       mine: deck('yusei', [], ['junk_warrior', 'stardust']), opp: deck('trudge', ['speed_warrior']), first: 0,
       setup: setup({ label: '本回合斩杀', first: 0, turnBefore: 1, players: [{ monsters: [{ id: 'junk_warrior', extra: true }, { id: 'stardust', extra: true }] }, { lp: 2400, monsters: [{ id: 'speed_warrior', pos: 'def' }] }] }),

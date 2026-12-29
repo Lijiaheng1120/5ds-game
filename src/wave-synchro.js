@@ -56,7 +56,7 @@
   const enabled = (d, c) => !!c?.faceUp && c.negTurn !== d.turn && !!d.zoneOf(c);
   const face = (d, p, code) => d.faceUpMonsters(p).filter((c) => rule(c) === code && c.negTurn !== d.turn);
   const mon = (c) => c.def.kind === 'monster';
-  const special = (c) => c.summonKind === 'special' || c.summonKind === 'synchro';
+  const special = (c) => ['special', 'synchro', 'fusion'].includes(c.summonKind);
   const is = (series) => (c) => mon(c) && (c.def.arch === series || c.def.en?.includes(series));
   const wing = is('Blackwing'), junk = is('Junk'), dino = is('Jurrac'), lava = is('Laval'), iron = is('Iron Chain');
   const zombie = (c) => mon(c) && c.def.race === '不死';

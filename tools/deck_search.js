@@ -1,6 +1,6 @@
 // 卡组爬山搜索：node tools/deck_search.js [起始卡组] [迭代次数] [每个对手局数] [种子]
 // 从起始卡组出发，每次随机替换 1~2 张主卡组或 1 张额外卡组，和 6 套角色卡组对打，胜率提高就保留。
-const { CARDS, DECKS } = require('../src/cards.js');
+const { CARDS, DECKS, isExtra } = require('../src/cards.js');
 const { Duel, rng } = require('../src/engine.js');
 const AI = require('../src/ai.js');
 
@@ -10,7 +10,7 @@ const pick = (arr) => arr[Math.floor(r() * arr.length)];
 
 // 候选：手工实现的卡 + 效果已完整实现的扩展卡（去掉太弱的白板怪兽）
 const good = (c) => !c.pool || c.impl === 'full';
-const mains = Object.values(CARDS).filter((c) => c.mtype !== 'synchro' && good(c) && !c.id.startsWith('unknown')
+const mains = Object.values(CARDS).filter((c) => !isExtra(c) && good(c) && !c.id.startsWith('unknown')
   && (c.kind !== 'monster' || c.tuner || c.atk >= 1600 || (c.fx && c.fx.length) || !c.pool)
   && (c.kind !== 'monster' || c.level <= 4 || c.atk >= 2400 || !c.pool));
 const syns = Object.values(CARDS).filter((c) => c.mtype === 'synchro' && good(c));

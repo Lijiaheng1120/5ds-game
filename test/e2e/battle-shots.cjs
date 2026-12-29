@@ -25,7 +25,7 @@ const out = __dirname + '/shots';
   const shots = [[350, 'b1-declare'], [500, 'b2-clash'], [600, 'b3-destroy'], [900, 'b4-effect'], [1200, 'b5-hellfire']];
   for (const [t, n] of shots) { await page.waitForTimeout(t); await page.screenshot({ path: out + `/${n}.png` }); }
   await page.waitForSelector('#bEnd:not([disabled])', { timeout: 20000 });
-  await page.click('#p0 .card.can'); await page.click('#menu button:has-text("攻击")'); await page.click('#bDirect');
+  await page.click('#p0 .card.direct-ready');
   await page.waitForTimeout(1100); await page.screenshot({ path: out + '/b6-direct-damage.png' });
   await page.waitForSelector('#bEnd:not([disabled])', { timeout: 20000 });
   await page.screenshot({ path: out + '/b7-after.png' });

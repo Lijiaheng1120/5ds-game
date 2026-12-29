@@ -124,6 +124,16 @@
     ],
     extra: ['brionac', 'p64880894', 'p32646477', 'red_dragon', 'stardust', 'p84815190'],
   };
+  const recommended = {
+    id: '@blue-jet', name: '青眼喷气龙', skill: 'kings_presence', ace: 'p30576089',
+    plan: '用龙之觉醒旋律丢弃太古的白石或喷气龙，找白龙和亚白龙。先展示白龙特召亚白龙，再用王者的风范免解放召唤白龙。后攻时等白龙在场或墓地，再用雷击清场，让手牌或墓地的喷气龙登场。',
+    main: [
+      ...x3('p89631139'), ...x3('p30576089'), ...x2('p38517737'),
+      ...x2('p48800175'), ...x2('p17725109'), ...x2('p6853254'),
+      ...x3('p55144522'), ...x2('p12580477'), 'p71039903',
+    ],
+    extra: [...x2('p59822133'), ...x2('p40908371'), 'p66698383', 'p9348522'],
+  };
   // 只替换与内置初版完全相同的配方。即使 ID 没变，也保留修改过的卡位和名称。
   function upgradePlayer(saved) {
     if (saved.id !== classicPlayer.id || !saved.builtin) return saved;
@@ -132,7 +142,7 @@
     }
     return { ...saved, ...player, main: player.main.slice(), extra: player.extra.slice() };
   }
-  const api = { configure, classicPlayer, player, upgradePlayer };
+  const api = { configure, classicPlayer, player, recommended, upgradePlayer };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.WaveDecks = api;
 })(globalThis);

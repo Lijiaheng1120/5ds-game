@@ -34,6 +34,35 @@ async function mobile(browser, baseURL, width, height) {
     await fits(page, '菜单');
     for (const id of ['mMission', 'mShop', 'mStory', 'mFree', 'mTutorial', 'mLab']) {
       await page.tap('#' + id);
+      if (id === 'mFree') {
+        const saved = await page.evaluate(() => localStorage.getItem('ygo-decks'));
+        const top = page.locator('.hero').first();
+        assert.equal(await top.getAttribute('data-k'), '@blue-jet');
+        await top.tap();
+        assert.equal(await page.locator('.hero[data-k="@blue-jet"]').count(), 0);
+        assert.equal(await page.locator('.hero .deck-difficulty').count(), 39);
+        await page.selectOption('#deckOrder', 'desc');
+        const scores = await page.locator('.hero .deck-difficulty').evaluateAll((nodes) => nodes.map((x) => parseInt(x.textContent)));
+        assert.equal(scores[0], 10);
+        assert.equal(scores.at(-1), 1);
+        assert.deepEqual(scores, [...scores].sort((a, b) => b - a));
+        await page.tap('#deckTabs button:has-text("GX 融合")');
+        assert.equal(await page.locator('.hero').count(), 8);
+        await page.fill('#deckSearch', '游城十代');
+        assert.equal(await page.locator('.hero').count(), 2);
+        await page.tap('[data-k="flameWingman"]');
+        await fits(page, 'GX 融合与难度分');
+        assert.equal(await page.evaluate(() => localStorage.getItem('ygo-decks')), saved);
+        await page.tap('#deckTabs button:has-text("全部")');
+        await page.tap('[data-slot="mine"]');
+        await page.fill('#deckSearch', '蓝眼白龙');
+        await page.tap('[data-k="blueEyes"][data-side="mine"]');
+        await page.fill('#deckSearch', '黑魔术师');
+        await page.tap('[data-k="darkMagician"][data-side="opp"]');
+        await page.tap('[data-slot="mine"]');
+        assert.equal(await page.inputValue('#deckSearch'), '蓝眼白龙');
+        assert.equal(await page.locator('.hero.sel').count(), 1);
+      }
       await fits(page, id);
       await page.tap('#tbHome');
     }
@@ -43,6 +72,8 @@ async function mobile(browser, baseURL, width, height) {
     await page.tap('#mClose');
     await page.tap('#dBack');
     await page.tap('#mBuild');
+    await page.selectOption('#dTpl', 'darkMagician');
+    await page.waitForSelector('#dList [data-id="p47222536"]');
     await page.selectOption('#dTpl', 'yusei');
     await fits(page, '组卡');
     await page.goto(baseURL + '/?fast&tutorial=1');
@@ -60,6 +91,20 @@ async function mobile(browser, baseURL, width, height) {
     await page.waitForSelector('.lesson.done');
     await page.goto(baseURL + '/?fast&report=demo');
     await fits(page, '战报');
+    if (width === 390) {
+      await page.evaluate(() => {
+        const progress = JSON.parse(localStorage.getItem('ygo-progress-v1') || '{}');
+        progress.tutorial = { 'stardust-negate': 1 };
+        localStorage.setItem('ygo-progress-v1', JSON.stringify(progress));
+      });
+      await page.goto(baseURL + '/?fast&tutorial=9');
+      await page.tap('#bBattle');
+      await page.tap('#p0 .card.can:has(.c-name:text-is("废品战士"))');
+      await page.tap('#menu button:has-text("攻击")');
+      await page.tap('#p1 .card.target');
+      await page.tap('#p0 .card.direct-ready:has(.c-name:text-is("星尘龙"))');
+      await page.waitForFunction(() => __ygo.duel.winner === 0);
+    }
     console.log('触屏布局与教程通过', width, height);
   } finally { await page.close(); }
 }
@@ -86,6 +131,18 @@ async function desktop(browser, baseURL) {
     await page.waitForSelector('#pool .pc[data-id="p52687916"]');
     await page.click('#fFresh');
     await page.click('.bfilter [data-kind="all"]');
+    await page.fill('#dQ', '');
+    await page.click('#fThemes');
+    const classics = await page.evaluate(() => Object.values(YGOCards.CARDS).filter((c) => c.batch === '2.2').length);
+    assert.ok(classics >= 120);
+    await page.waitForFunction((n) => document.querySelector('#pageBar').innerText.includes('筛出 ' + n + ' 张'), classics);
+    await page.selectOption('#fWho', 'blueEyes');
+    await page.fill('#dQ', 'Blue Eyes Alternative');
+    await page.waitForSelector('#pool .pc[data-id="p38517737"]');
+    await page.click('#fThemes');
+    await page.selectOption('#fWho', 'all');
+    await page.fill('#dQ', '黑魔术师');
+    await page.waitForSelector('#pool .pc[data-id="p46986414"]');
     await page.fill('#dQ', '黑羽');
     await page.waitForSelector('#pool .pc[data-id="p2009101"]');
     await page.click('#dBack');
@@ -131,6 +188,34 @@ async function desktop(browser, baseURL) {
     await page.click('.report-row');
     await page.click('#tbHome');
     await page.click('#mFree');
+    await page.fill('#deckSearch', '真红眼龙骑士');
+    await page.click('[data-k="redEyesFusion"]');
+    await page.click('[data-k="jack"]');
+    await page.click('#bStart');
+    await page.waitForSelector('#bEnd:enabled');
+    await page.click('#p0 .hand .card.can:has(.c-name:text-is("真红眼结合"))');
+    await page.click('#menu button:has-text("发动")');
+    await page.click('.modal .opts button:has-text("真红眼龙骑兵")');
+    await page.waitForSelector('#p0 .field-card.fusion');
+    assert.equal(await page.evaluate(() => __ygo.duel.allMonsters(0)[0].fusionNormals), 2);
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.click('#bQuit');
+    await page.click('[data-slot="mine"]');
+    await page.fill('#deckSearch', '');
+    await page.click('#deckTabs button:has-text("人气经典")');
+    assert.equal(await page.locator('.hero').count(), 7);
+    await page.fill('#deckSearch', '红眼');
+    await page.click('[data-k="redEyes"]');
+    await page.fill('#deckSearch', '白龙');
+    await page.click('[data-k="blueEyes"]');
+    await page.click('#bStart');
+    await page.waitForSelector('#bEnd:enabled');
+    assert.deepEqual(await page.evaluate(() => __ygo.duel.players.map((pl) => pl.name)), ['真红眼黑龙', '青眼白龙']);
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.click('#bQuit');
+    await page.click('[data-slot="mine"]');
+    await page.click('#deckTabs button:has-text("全部")');
+    await page.fill('#deckSearch', '');
     await page.click('.hero[data-k="crow"][data-side="mine"]');
     await page.click('[data-plan="crow"]');
     assert.match(await page.innerText('#dStat'), /卡组合规/);
@@ -140,6 +225,7 @@ async function desktop(browser, baseURL) {
     await page.waitForSelector('#dList [data-id="p52687916"]');
     await page.click('#dBack');
     await page.check('input[name=lv][value=hard]');
+    await page.fill('#deckSearch', '');
     await page.click('.hero[data-k="aki"][data-side="opp"]');
     assert.ok(await page.isChecked('input[name=lv][value=hard]'));
     await page.click('#bStart');

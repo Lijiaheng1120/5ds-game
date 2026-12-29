@@ -72,6 +72,24 @@ test('等待选择时仅向操作者展示选项，不能重复或跳过必选�
   }
 });
 
+test('空场时只给出手方的可直攻怪兽标记直攻，点击一次即可扣血', async () => {
+  const { send, first, other } = await pair();
+  async function act(p, key) {
+    const view = await send(p), index = view.actions.findIndex((a) => a.key === key);
+    assert.ok(index >= 0, key);
+    return send(p, 'move', { index, revision: view.revision });
+  }
+  await act(first, 'end');
+  await act(other, 'summon');
+  const view = await act(other, 'battle');
+  const attacker = view.players[other].monsters.find(Boolean);
+  assert.deepEqual(view.actions.filter((a) => a.direct).map((a) => a.uid), [attacker.uid]);
+  assert.deepEqual((await send(first)).actions, []);
+  const after = await act(other, 'attack');
+  assert.equal(after.players[first].lp, view.players[first].lp - attacker.atk);
+  assert.ok(!after.actions.some((a) => a.direct));
+});
+
 test('双方仅使用公开行动打完一局，确认再战后重置场面', async () => {
   const { send, b } = await pair();
   let state = b;

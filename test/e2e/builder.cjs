@@ -14,7 +14,7 @@ const out = __dirname + '/shots';
   // 移除 1 张永火守护者，加入星尘龙需要先腾额外位：移除百眼龙，加星尘龙；再加 2 张废品同调士
   await page.$eval('#dList .li[data-id="infernity_guardian"]', (e) => e.click());
   await page.$eval('#dList .li[data-id="hundred_eyes"]', (e) => e.click());
-  await page.click('.bfilter [data-who="yusei"]');
+  await page.selectOption('#fWho', 'yusei');
   await page.fill('#dQ', '星尘龙'); await page.waitForTimeout(400); await page.click('#pool .pc[data-id="stardust"]');
   await page.fill('#dQ', '废品同调士'); await page.waitForTimeout(400); await page.click('#pool .pc[data-id="junk_synchron"]');
   await page.hover('#pool .pc[data-id="junk_synchron"]');
@@ -22,6 +22,7 @@ const out = __dirname + '/shots';
   const stat = await page.$eval('#dStat', (e) => e.innerText);
   await page.click('#dSave'); await page.click('#mFree');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('ygo-decks')));
+  await page.click('[data-slot="opp"]');
   await page.click('.hero[data-k="kiryu"][data-side="opp"]');
   await page.screenshot({ path: out + '/k-start2.png' });
   await page.click('#bStart');

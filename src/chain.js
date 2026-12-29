@@ -40,9 +40,14 @@
           if (lk.negated) {
             this.log(`🚫「${lk.name}」的发动被无效`);
             if (lk.card && lk.negDestroy && this.zoneOf(lk.card)) await this.kill(lk.card, '被无效并破坏');
-          } else await lk.resolve();
+          } else {
+            await lk.resolve();
+            if (lk.kind === 'spell' || lk.kind === 'trap') link.resolvedSpellTrap = true;
+          }
         }
         if (lk.after) await lk.after();
+        // 抽卡后还要丢弃的效果，必须等这一层完整结算再判定特殊胜利。
+        if (!previous) this.checkHandWin();
       }
     } finally {
       this.resolvingChain = previous;

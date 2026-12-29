@@ -23,7 +23,11 @@ function seat(input) {
 // 每次只向当前操作者发送服务端生成的选项，客户端通过序号选择，不能上传局面或执行任意方法。
 function moves(d) {
   const p = d.current, pl = d.P(p), foe = d.P(1 - p), list = [];
-  const add = (key, label, run, card, reveal = label) => list.push({ key, label, run, card, reveal });
+  const add = (key, label, run, card, reveal = label) => {
+    const action = { key, label, run, card, reveal };
+    list.push(action);
+    return action;
+  };
   const move = (key, c, label, run, hidden) => add(key, c.def.name + ' · ' + label, run, c, hidden ? label : label + '「' + c.def.name + '」');
   if (d.phase === 'main') {
     if (d.canUseSkill(p)) add('skill', '发动技能', () => d.useSkill(p));
@@ -55,7 +59,8 @@ function moves(d) {
     const index = foe.monsters.findIndex((m) => m?.uid === target);
     const victim = foe.monsters[index];
     const label = victim ? '攻击 ' + (index + 1) + ' 号位 · ' + (victim.faceUp ? victim.def.name : '里侧怪兽') : '直接攻击';
-    move('attack', c, label, () => d.attack(p, c.uid, target));
+    const attack = move('attack', c, label, () => d.attack(p, c.uid, target));
+    if (target === 'direct') attack.direct = true;
   }
   add('end', '结束回合', () => d.endTurn());
   return list;
@@ -187,7 +192,7 @@ class Room {
           return { label: (position && c && c.uid === o.value ? position + ' · ' : '') + o.label, id: c?.id };
         }) };
     } else if (!this.busy) {
-      data.actions = moves(d).map(({ key, label, card }) => ({ key, label, uid: card?.uid, id: card?.id }));
+      data.actions = moves(d).map(({ key, label, card, direct }) => ({ key, label, uid: card?.uid, id: card?.id, direct }));
     }
     return data;
   }

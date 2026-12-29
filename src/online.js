@@ -197,7 +197,15 @@
       if ($('#choicePass')) $('#choicePass').onclick = () => choose([]);
       if ($('#choiceOk')) $('#choiceOk').onclick = () => selected.size >= state.choice.min ? choose([...selected]) : info('还需要选择更多目标');
       if ($('#rematch')) $('#rematch').onclick = () => submit('again');
-      el.querySelectorAll('[data-inspect]').forEach((e) => e.onclick = () => inspect('卡片详情', [{ id: e.dataset.inspect }], e.querySelector('.card')?.dataset.uid));
+      el.querySelectorAll('[data-inspect]').forEach((e) => {
+        const card = e.querySelector('.card'), uid = card?.dataset.uid;
+        const attacks = state.actions.filter((a) => a.key === 'attack' && a.uid === Number(uid));
+        if (attacks.length === 1 && attacks[0].direct) {
+          card.classList.add('direct-ready');
+          const index = state.actions.indexOf(attacks[0]);
+          e.onclick = () => submit('move', { index });
+        } else e.onclick = () => inspect('卡片详情', [{ id: e.dataset.inspect }], uid);
+      });
       el.querySelectorAll('[data-area]').forEach((e) => e.onclick = () => inspect(e.textContent, state.players[+e.dataset.player][e.dataset.area]));
     }
     render(); schedule();

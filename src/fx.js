@@ -91,13 +91,13 @@
           await A(el, [{ transform: `${base} translateY(-40px)`, opacity: 0 }, { transform: base, opacity: 1 }], 300, { fill: 'none' });
           return;
         }
-        const color = ev.how === 'tribute' ? '#f2c14e' : ev.how === 'synchro' ? '#ffffff' : '#9fe8ff';
+        const color = ev.how === 'tribute' ? '#f2c14e' : ev.how === 'fusion' ? '#ce8bff' : ev.how === 'synchro' ? '#ffffff' : '#9fe8ff';
         if (ev.how === 'tribute') {
           const pil = add('fx-pillar', null, { left: p.x + 'px', width: '160px', background: 'linear-gradient(90deg, transparent, rgba(255,210,110,.8), transparent)' });
           A(pil, [{ opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }], 800).then(() => pil.remove());
         }
         const label = add('abs', `<div style="font-weight:900;font-size:20px;color:#fff;text-shadow:0 0 10px ${color},0 0 3px #000;white-space:nowrap">${
-          { normal: '通常召唤', tribute: '上级召唤', special: '特殊召唤', synchro: '同调召唤' }[ev.how] || '召唤'}！</div>`, { left: p.x + 'px', top: (r.top - 8) + 'px' });
+          { normal: '通常召唤', tribute: '上级召唤', special: '特殊召唤', fusion: '融合召唤', synchro: '同调召唤' }[ev.how] || '召唤'}！</div>`, { left: p.x + 'px', top: (r.top - 8) + 'px' });
         A(label, [{ transform: 'translate(-50%,0)', opacity: 0 }, { transform: 'translate(-50%,-14px)', opacity: 1, offset: 0.3 }, { transform: 'translate(-50%,-30px)', opacity: 0 }], 1000).then(() => label.remove());
         burst(p.x, p.y, 220, color); sparks(p.x, p.y, 10, color, 100);
         await A(el, [{ transform: `${base} perspective(700px) translateY(-90px) translateZ(130px) rotateX(-22deg) rotateY(16deg) scale(1.9)`, opacity: 0, filter: 'brightness(3)' },

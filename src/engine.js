@@ -92,7 +92,11 @@
     P(p) { return this.players[p]; }
     over() { return this.winner !== null; }
     shuffle(arr) { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(this.rand() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } }
-    changed() { if (this.gCleanup) this.gCleanup(); this.onChange(this); }
+    changed() {
+      if (this.gCleanup) this.gCleanup();
+      if (!this.resolvingChain && !this.chainBuild) this.checkHandWin();
+      this.onChange(this);
+    }
     // 动画/演出钩子：UI 可以 await 播放动画，测试中为空操作
     async fx(ev) { if (this.onFx && !this.over()) { try { await this.onFx(ev, this); } catch (e) { /* 演出失败不影响规则 */ } } }
     async kill(c, why, style) {
@@ -153,6 +157,10 @@
       if (c.def.pool && this.gHas(c, 'effImmune')) return true;
       return false;
     }
+    // 效果对象只在选取时判定。素材、解放、战斗和不取对象的效果不走这里。
+    canTargetEffect(c, p = this.presetSource?.p ?? this.current) {
+      return c?.darkShield !== this.turn || !c.faceUp || !this.zoneOf(c) || p === this.controllerOf(c);
+    }
     atk(c, ctx) {
       let base = c.def.atk;
       if (c.id === 'speed_warrior' && c.summonKind === 'normal' && c.summonTurn === this.turn && this.phase === 'battle') base *= 2;
@@ -171,7 +179,10 @@
     }
     faceUpMonsters(p) { return this.P(p).monsters.filter((c) => c && c.faceUp); }
     allMonsters(p) { return this.P(p).monsters.filter(Boolean); }
-    freeZone(p, area) { return this.P(p)[area || 'monsters'].indexOf(null); }
+    freeZone(p, area) {
+      if ((!area || area === 'monsters') && this.P(p).redFusionTurn === this.turn) return -1;
+      return this.P(p)[area || 'monsters'].indexOf(null);
+    }
 
     damage(p, n, why, shieldChecked = false) {
       if (n <= 0 || this.over()) return;
@@ -191,6 +202,19 @@
       this.log(`🏁 ${this.P(p).name} ${reason}，${this.P(this.winner).name} 获胜！`);
     }
 
+    checkHandWin() {
+      if (this.over()) return;
+      for (const pl of this.players) {
+        if (pl.hand.length < 5 || !pl.hand.some((x) => x.def.seal === 1)) continue;
+        if (pl.hand.reduce((mask, x) => mask | x.def.seal, 0) === 31) {
+          this.winner = pl.idx;
+          this.phase = 'over';
+          this.endReason = '集齐被封印的艾克佐迪亚';
+          this.log(`🏁 ${pl.name} ${this.endReason}的五个部件，决斗胜利！`);
+          return;
+        }
+      }
+    }
     draw(p, n) {
       const pl = this.P(p);
       for (let k = 0; k < (n || 1); k++) {
@@ -198,6 +222,7 @@
         const c = pl.deck.shift();
         pl.hand.push(c);
       }
+      if (this.turn && !this.resolvingChain && !this.chainBuild) this.checkHandWin();
       return true;
     }
 
@@ -213,6 +238,7 @@
     }
     resetCard(c) {
       c.tributeSummoned = false;
+      c.fusionNormals = 0; c.asRedEyes = false; c.darkShield = null;
       c.faceUp = false; c.pos = 'atk'; c.atkMod = 0; c.defMod = 0; c.tempAtk = 0; c.attacks = 0;
       c.summonKind = null; c.summonTurn = -1; c.posChanged = false; c.used = {}; c.lvSet = 0; c.tunerTurn = -1; c.negTurn = -1; c.noTribAtk = null; c.equipTo = null; c.shield1 = false;
     }
@@ -220,10 +246,14 @@
 
     place(p, c, pos, kind, zone) {
       const pl = this.P(p);
+      const set = pos === 'set' && pl.redFusionTurn === this.turn;
+      if (set) pl.redFusionTurn = null;
       const z = zone != null && pl.monsters[zone] === null ? zone : this.freeZone(p);
+      if (set) pl.redFusionTurn = this.turn;
       if (z < 0) return false;
       c.owner = c.owner == null ? p : c.owner;
       c.controller = p;
+      if (pos !== 'set') pl.lastSummonTurn = this.turn;
       pl.monsters[z] = c;
       c.pos = pos === 'set' ? 'def' : pos;
       c.faceUp = pos !== 'set';
@@ -239,6 +269,8 @@
       for (let i = 0; i < 2; i++) this.draw(i, RULES.HAND);
       if (this.setup) await this.setup(this);
       this.log(`⚔️ 速度决斗开始！${this.P(0).name} vs ${this.P(1).name}，${this.P(this.current).name} 先攻`);
+      this.checkHandWin();
+      if (this.over()) { this.changed(); return; }
       await this.beginTurn(true);
     }
 
@@ -264,7 +296,7 @@
       this.changed();
       await this.fx({ type: 'turn', p: this.current });
       if (this.turn > 1) {
-        if (!this.draw(this.current)) { this.changed(); return; }
+        if (!this.draw(this.current) || this.over()) { this.changed(); return; }
         this.log(`🃏 ${pl.name} 抽卡`);
         this.changed();
         await this.fx({ type: 'draw', p: this.current, card: pl.hand[pl.hand.length - 1] });
@@ -352,10 +384,17 @@
       return lv >= 7 && !this.doubleTributes(p, c).length ? 2 : lv >= 5 ? 1 : 0;
     }
 
+    canSetMonster(p, c) {
+      const pl = this.P(p);
+      if (pl.redFusionTurn !== this.turn) return this.canNormalSummon(p, c);
+      // 真红眼结合限制通常召唤和特召，仍可里侧盖放。
+      pl.redFusionTurn = null;
+      try { return this.canNormalSummon(p, c); } finally { pl.redFusionTurn = this.turn; }
+    }
     canNormalSummon(p, c) {
       const pl = this.P(p);
-      if (this.current !== p || this.phase !== 'main' || pl.summonsLeft <= 0) return false;
-      if (c.def.kind !== 'monster' || c.def.mtype === 'synchro') return false;
+      if (this.current !== p || this.phase !== 'main' || pl.redFusionTurn === this.turn || pl.summonsLeft <= 0) return false;
+      if (c.def.kind !== 'monster' || Cards.isExtra(c.def) || c.def.cannotNormal) return false;
       if (c.def.earthbound && this.players.some((pl) => pl.monsters.some((m) => m && m.def.earthbound))) return false;
       const need = this.tributesNeeded(p, c);
       const have = this.allMonsters(p).length;
@@ -367,7 +406,7 @@
       opt = opt || {};
       const pl = this.P(p);
       const c = pl.hand.find((x) => x.uid === handUid);
-      if (!c || !this.canNormalSummon(p, c)) return { ok: false, err: '不能通常召唤' };
+      if (!c || !(opt.set ? this.canSetMonster(p, c) : this.canNormalSummon(p, c))) return { ok: false, err: '不能通常召唤' };
       let need = this.tributesNeeded(p, c);
       let tributes = opt.tributes;
       let released = [];
@@ -417,14 +456,14 @@
     async onNormalSummon(p, c) {
       const pl = this.P(p);
       if (c.id === 'junk_synchron') {
-        const cands = pl.gy.filter((x) => x.def.kind === 'monster' && !x.def.cannotSpecial && x.def.mtype !== 'synchro' && this.level(x) <= 2);
+        const cands = pl.gy.filter((x) => x.def.kind === 'monster' && !x.def.cannotSpecial && !Cards.isExtra(x.def) && this.level(x) <= 2);
         if (cands.length && this.freeZone(p) >= 0) {
           const v = await this.ask1(p, '废品同调士：从墓地特殊召唤 1 只 2 星以下怪兽（守备）', cands.map((x) => ({ label: x.def.name, value: x.uid, card: x })), true);
           const t = cands.find((x) => x.uid === v);
           if (t) { await this.effectFx(c, `召唤成功！从墓地把「${t.def.name}」守备表示特殊召唤。`); this.removeFrom(pl.gy, t); this.place(p, t, 'def', 'special'); this.log(`↩️ ${t.def.name} 从墓地守备表示特殊召唤`); await this.summonFx(t, 'special'); }
         }
       } else if (c.id === 'debris_dragon') {
-        const cands = pl.gy.filter((x) => x.def.kind === 'monster' && !x.def.cannotSpecial && x.def.mtype !== 'synchro' && x.def.atk <= 500);
+        const cands = pl.gy.filter((x) => x.def.kind === 'monster' && !x.def.cannotSpecial && !Cards.isExtra(x.def) && x.def.atk <= 500);
         if (cands.length && this.freeZone(p) >= 0) {
           const v = await this.ask1(p, '碎片龙：从墓地特殊召唤 1 只攻击力 500 以下怪兽', cands.map((x) => ({ label: x.def.name, value: x.uid, card: x })), true);
           const t = cands.find((x) => x.uid === v);
@@ -449,7 +488,7 @@
           if (t) { await this.effectFx(c, `自己场上没有其他怪兽！从手牌特殊召唤「${t.def.name}」。`); this.removeFrom(pl.hand, t); this.place(p, t, 'atk', 'special'); this.log(`🔥 ${t.def.name} 从手牌特殊召唤`); await this.summonFx(t, 'special'); }
         }
       } else if (c.id === 'red_resonator') {
-        const cands = pl.hand.filter((x) => x.def.kind === 'monster' && !x.def.cannotSpecial && x.def.mtype !== 'synchro' && this.level(x) <= 4);
+        const cands = pl.hand.filter((x) => x.def.kind === 'monster' && !x.def.cannotSpecial && !Cards.isExtra(x.def) && this.level(x) <= 4);
         if (cands.length && this.freeZone(p) >= 0) {
           const v = await this.ask1(p, '红色共鸣者：从手牌特殊召唤 1 只 4 星以下怪兽', cands.map((x) => ({ label: x.def.name, value: x.uid, card: x })), true);
           const t = cands.find((x) => x.uid === v);
@@ -537,13 +576,13 @@
       }
       for (const c of pl.gy) if (this.canQuillbolt(p, c)) out.push({ card: c, key: 'quillbolt', label: '从墓地特殊召唤', desc: '自己场上有表侧调整' });
       if (this.handZero(p)) {
-        const gyInf = (ex) => pl.gy.filter((x) => this.isInf(x) && x.def.kind === 'monster' && x.def.mtype !== 'synchro' && x.id !== ex);
+        const gyInf = (ex) => pl.gy.filter((x) => this.isInf(x) && x.def.kind === 'monster' && !Cards.isExtra(x.def) && x.id !== ex);
         for (const c of this.faceUpMonsters(p)) {
           if (c.id === 'infernity_necromancer' && !c.used.necro && this.freeZone(p) >= 0 && gyInf('infernity_necromancer').length)
             out.push({ card: c, key: 'necro', label: '从墓地复活永火', desc: '每回合 1 次，手牌为 0 张时' });
           if (c.id === 'infernity_mirage' && gyInf('infernity_mirage').length)
             out.push({ card: c, key: 'mirage', label: '解放：复活最多 2 只永火', desc: '手牌为 0 张时' });
-          if (c.id === 'infernity_doom' && !c.used.doom && !c.attacks && this.faceUpMonsters(o).length)
+          if (c.id === 'infernity_doom' && !c.used.doom && !c.attacks && this.faceUpMonsters(o).some(x => this.canTargetEffect(x, p)))
             out.push({ card: c, key: 'doom', label: '破坏对方 1 只怪兽', desc: '手牌为 0：破坏并给予其攻击力一半的伤害，本回合不能攻击' });
         }
       }
@@ -551,14 +590,14 @@
         if (!c || !c.faceUp || c.id !== 'infernity_launcher') continue;
         if (!c.used.dump && pl.hand.some((x) => this.isInf(x) && x.def.kind === 'monster'))
           out.push({ card: c, key: 'dump', label: '把手牌的永火怪兽送去墓地', desc: '每回合 1 次' });
-        if (this.handZero(p) && this.freeZone(p) >= 0 && pl.gy.some((x) => this.isInf(x) && x.def.kind === 'monster' && x.def.mtype !== 'synchro'))
+        if (this.handZero(p) && this.freeZone(p) >= 0 && pl.gy.some((x) => this.isInf(x) && x.def.kind === 'monster' && !Cards.isExtra(x.def)))
           out.push({ card: c, key: 'fire', label: '发射！复活最多 2 只永火', desc: '手牌为 0：把这张卡送去墓地' });
       }
       for (const c of this.faceUpMonsters(p)) {
-        if (c.id === 'brionac' && !c.used.brionac && pl.hand.length && this.P(o).monsters.concat(this.P(o).st).some(Boolean))
+        if (c.id === 'brionac' && !c.used.brionac && pl.hand.length && this.P(o).monsters.concat(this.P(o).st).some(x => x && this.canTargetEffect(x, p)))
           out.push({ card: c, key: 'brionac', label: '丢弃手牌，弹回对方的卡', desc: '每回合 1 次：丢几张弹几张' });
-        if (c.id === 'junk_gardna' && !c.used.gardna && this.faceUpMonsters(o).length) out.push({ card: c, key: 'gardna', label: '改变对方怪兽表示形式', desc: '每回合 1 次：攻击表示 ↔ 守备表示' });
-        if (c.id === 'junk_archer' && !c.used.archer && c.attacks === 0 && this.allMonsters(o).length) out.push({ card: c, key: 'archer', label: '除外对方 1 只怪兽', desc: '每回合 1 次：直到结束阶段' });
+        if (c.id === 'junk_gardna' && !c.used.gardna && this.faceUpMonsters(o).some(x => this.canTargetEffect(x, p))) out.push({ card: c, key: 'gardna', label: '改变对方怪兽表示形式', desc: '每回合 1 次：攻击表示 ↔ 守备表示' });
+        if (c.id === 'junk_archer' && !c.used.archer && c.attacks === 0 && this.allMonsters(o).some(x => this.canTargetEffect(x, p))) out.push({ card: c, key: 'archer', label: '除外对方 1 只怪兽', desc: '每回合 1 次：直到结束阶段' });
       }
       return out.concat(this.gIgnitions(p));
     }
@@ -594,7 +633,7 @@
         if (key === 'mirage') { await this.effectFx(c, '解放自身，从墓地唤回永火！'); await this.kill(c, '被解放', 'tribute'); }
         else c.used.necro = true;
         for (let k = 0; k < n && this.freeZone(p) >= 0; k++) {
-          const cands = pl.gy.filter((x) => this.isInf(x) && x.def.kind === 'monster' && x.def.mtype !== 'synchro' && x.id !== ex && x !== c);
+          const cands = pl.gy.filter((x) => this.isInf(x) && x.def.kind === 'monster' && !Cards.isExtra(x.def) && x.id !== ex && x !== c);
           if (!cands.length) break;
           const v = await this.ask1(p, `${c.def.name}：从墓地特殊召唤「永火」怪兽`, cands.map((x) => ({ label: x.def.name, value: x.uid, card: x })), k > 0, { kind: 'revive' });
           const t = cands.find((x) => x.uid === v); if (!t) break;
@@ -603,7 +642,7 @@
           await this.summonFx(t, 'special');
         }
       } else if (key === 'doom') {
-        const ms = this.faceUpMonsters(o);
+        const ms = this.faceUpMonsters(o).filter(x => this.canTargetEffect(x, p));
         const v = await this.ask1(p, '永火末日龙：选择破坏的对方怪兽', ms.map((x) => ({ label: `${x.def.name}（ATK ${this.atk(x)}）`, value: x.uid, card: x })), false, { kind: 'removal' });
         const t = ms.find((x) => x.uid === v) || ms[0];
         c.used.doom = true; c.attacks = 1;
@@ -615,7 +654,7 @@
           if (before && !this.zoneOf(t)) await this.hurt(o, dmg, '永火末日龙');
         }
       } else if (key === 'brionac') {
-        const opCards = this.P(o).monsters.concat(this.P(o).st).filter(Boolean);
+        const opCards = this.P(o).monsters.concat(this.P(o).st).filter(x => x && this.canTargetEffect(x, p));
         const maxN = Math.min(pl.hand.length, opCards.length);
         const ds = await this.choose(p, { kind: 'discardN', prompt: `光枪龙：选择丢弃的手牌（最多 ${maxN} 张）`, min: 1, max: maxN,
           options: pl.hand.map((x) => ({ label: x.def.name, value: x.uid, card: x })) });
@@ -631,11 +670,11 @@
           await this.fx({ type: 'destroy', card: x, style: 'tribute' });
           const z = this.zoneOf(x); if (z) this.P(z.p)[z.area][z.i] = null;
           this.resetCard(x);
-          if (x.def.mtype === 'synchro') { x.faceUp = true; this.P(x.owner).extra.push(x); } else this.P(x.owner).hand.push(x);
-          this.log(`❄️ ${x.def.name} 返回${x.def.mtype === 'synchro' ? '额外卡组' : '手牌'}`);
+          if (Cards.isExtra(x.def)) { x.faceUp = true; this.P(x.owner).extra.push(x); } else this.P(x.owner).hand.push(x);
+          this.log(`❄️ ${x.def.name} 返回${Cards.isExtra(x.def) ? '额外卡组' : '手牌'}`);
         }
       } else if (key === 'gardna') {
-        const ms = this.faceUpMonsters(o);
+        const ms = this.faceUpMonsters(o).filter(x => this.canTargetEffect(x, p));
         const v = await this.ask1(p, '废品护卫者：改变对方怪兽的表示形式', ms.map((x) => ({ label: `${x.def.name}（${x.pos === 'atk' ? '攻→守' : '守→攻'}）`, value: x.uid, card: x })), false, { kind: 'gardna' });
         const t = ms.find((x) => x.uid === v) || ms[0];
         c.used.gardna = true;
@@ -643,7 +682,7 @@
         t.pos = t.pos === 'atk' ? 'def' : 'atk';
         this.log(`🛡 废品护卫者：${t.def.name} 变为${t.pos === 'atk' ? '攻击' : '守备'}表示`);
       } else if (key === 'archer') {
-        const ms = this.allMonsters(o);
+        const ms = this.allMonsters(o).filter(x => this.canTargetEffect(x, p));
         const v = await this.ask1(p, '废品弓箭手：选择除外的对方怪兽', ms.map((x) => ({ label: x.faceUp ? x.def.name : '里侧怪兽', value: x.uid, card: x.faceUp ? x : undefined })), false, { kind: 'removal' });
         const t = ms.find((x) => x.uid === v) || ms[0];
         c.used.archer = true;
@@ -659,6 +698,7 @@
 
     // ---------- 同调召唤 ----------
     synchroCombos(p, sc) {
+      if (sc.def.mtype !== 'synchro' || this.P(p).redFusionTurn === this.turn) return [];
       const mats = this.faceUpMonsters(p);
       const out = [];
       const n = mats.length;
@@ -666,6 +706,10 @@
         const set = mats.filter((_, i) => mask & (1 << i));
         if (set.length < 2) continue;
         const tuners = set.filter((x) => x.def.tuner || x.tunerTurn === this.turn);
+        if (!tuners.length && sc.def.tunerSubstitute) {
+          const sub = set.find((x) => Cards.Materials.canSubstitute(x.def, sc.def));
+          if (sub) tuners.push(sub);
+        }
         if (tuners.length !== 1) continue;
         if (!Cards.Materials.tunerFits(tuners[0].def, sc.def)) continue;
         if (set.length - 1 < (sc.def.minNonTuners || 1) || set.length - 1 > (sc.def.maxNonTuners || 4)) continue;
@@ -716,7 +760,7 @@
       for (const m of set) if (m.id === 'flare_resonator') { sc.atkMod += 300; this.log(`火焰共鸣者：${sc.def.name} 攻击力 +300`); await this.effectFx(m, `用作同调素材！「${sc.def.name}」攻击力上升 300 → ${this.atk(sc)}`); }
       if (sc.id === 'mist_wurm') {
         const o = this.opp(p), op = this.P(o);
-        const cards = op.monsters.concat(op.st).filter(Boolean);
+        const cards = op.monsters.concat(op.st).filter(x => x && this.canTargetEffect(x, p));
         if (cards.length) {
           const vs = await this.choose(p, { kind: 'bounce', prompt: '雾之壁蛇：选择最多 3 张对方场上的卡返回手牌', min: 0, max: 3, optional: true,
             options: cards.map((x) => ({ label: x.faceUp ? x.def.name : '里侧卡', value: x.uid, card: x.faceUp ? x : undefined })) });
@@ -727,8 +771,8 @@
               await this.fx({ type: 'destroy', card: x, style: 'tribute' });
               const z = this.zoneOf(x); if (z) this.P(z.p)[z.area][z.i] = null;
               this.resetCard(x);
-              if (x.def.mtype === 'synchro') { x.faceUp = true; this.P(x.owner).extra.push(x); } else this.P(x.owner).hand.push(x);
-              this.log(`🌫 ${x.def.name} 返回${x.def.mtype === 'synchro' ? '额外卡组' : '手牌'}`);
+              if (Cards.isExtra(x.def)) { x.faceUp = true; this.P(x.owner).extra.push(x); } else this.P(x.owner).hand.push(x);
+              this.log(`🌫 ${x.def.name} 返回${Cards.isExtra(x.def) ? '额外卡组' : '手牌'}`);
             }
           }
         }
@@ -791,7 +835,7 @@
         case 'double_summon': return true;
         case 'monster_reborn': return this.freeZone(p) >= 0 && this.players.some((s) => s.gy.some((x) => x.def.kind === 'monster' && !x.def.cannotSpecial));
         case 'fissure': return this.faceUpMonsters(o).length > 0;
-        case 'rush_recklessly': return this.faceUpMonsters(p).length > 0;
+        case 'rush_recklessly': return this.faceUpMonsters(p).some(x => this.canTargetEffect(x, p));
         case 'infernity_launcher': return true;
         case 'into_the_void': return pl.hand.filter((x) => x !== c).length >= 3 && pl.deck.length > 0;
         case 'mst': return this.P(o).st.some(Boolean) || pl.st.some((x) => x && x !== c && x.faceUp === false);
@@ -874,7 +918,7 @@
         if (!t.faceUp) { this.log(`里侧卡是「${t.def.name}」`); }
         await this.kill(t, '被旋风破坏');
       } else if (c.id === 'rush_recklessly') {
-        const ms = this.faceUpMonsters(p);
+        const ms = this.faceUpMonsters(p).filter(x => this.canTargetEffect(x, p));
         const v = await this.ask1(p, '猛进：选择自己的怪兽', ms.map((x) => ({ label: `${x.def.name}（${this.atk(x)}）`, value: x.uid, card: x })));
         const t = ms.find((x) => x.uid === v) || ms[0];
         if (!t) return;
@@ -908,7 +952,7 @@
       if (pl.skill === 'rose_bloom') return pl.deck.some((x) => x.def.kind === 'monster' && x.def.race === '植物');
       if (pl.skill === 'security') return pl.deck.some((x) => x.def.kind === 'trap');
       if (pl.skill === 'infernity_soul') return pl.hand.length >= 1 && pl.hand.length <= 3 && this.freeZone(p) >= 0
-        && pl.gy.concat(pl.hand).some((x) => this.isInf(x) && x.def.kind === 'monster' && x.def.mtype !== 'synchro');
+        && pl.gy.concat(pl.hand).some((x) => this.isInf(x) && x.def.kind === 'monster' && !Cards.isExtra(x.def));
       if (pl.skill === 'kings_presence') return pl.lp <= this.P(this.opp(p)).lp && pl.summonsLeft > 0
         && pl.hand.some((x) => x.def.kind === 'monster' && this.level(x) >= 5) && this.freeZone(p) >= 0;
       return false;
@@ -958,7 +1002,7 @@
         while (pl.hand.length) pl.gy.push(pl.hand.shift());
         this.changed();
         for (let k = 0; k < 2 && this.freeZone(p) >= 0; k++) {
-          const cands = pl.gy.filter((x) => this.isInf(x) && x.def.kind === 'monster' && x.def.mtype !== 'synchro' && !x.def.earthbound);
+          const cands = pl.gy.filter((x) => this.isInf(x) && x.def.kind === 'monster' && !Cards.isExtra(x.def) && !x.def.earthbound);
           if (!cands.length) break;
           const v = await this.ask1(p, '虚无之力：从墓地特殊召唤永火怪兽', cands.map((x) => ({ label: x.def.name, value: x.uid, card: x })), k > 0, { kind: 'revive' });
           const t = cands.find((x) => x.uid === v); if (!t) break;
@@ -1006,6 +1050,10 @@
         this.log(a.def.name + ' 支付 ' + a.def.attackCost + ' LP 发动攻击');
       }
       a.attacks += 1;
+      if (t && a.def.attackBoost && a.negTurn !== this.turn && !a.used.attackBoost) {
+        a.tempAtk += a.def.attackBoost;
+        a.used.attackBoost = true;
+      }
       this.log(`🗡 ${a.def.name}（${this.atk(a)}）攻击 ${t ? (t.faceUp ? t.def.name : '里侧怪兽') : '直接攻击'}`);
       this.changed();
       await this.fx({ type: 'declare', attacker: a, target: t, p });
@@ -1037,7 +1085,7 @@
 
       if (!t) {
         await this.fx({ type: 'clash', attacker: a, target: null, p });
-        const dd = res.noDamage ? 0 : this.atk(a, { battleBonus: a.negTurn === this.turn ? 0 : a.def.directBonus });
+        const dd = res.noDamage ? 0 : this.gHas(a, 'fixedDirect') ? a.def.atk : this.atk(a, { battleBonus: a.negTurn === this.turn ? 0 : a.def.directBonus });
         const dealt = await this.hurt(o, this.gHas(a, 'doubleDirect') ? dd * 2 : dd, a.def.name + ' 直接攻击');
         if (!this.over()) await this.gAfterBattle(p, a, null, { dealt });
         this.changed();
@@ -1255,9 +1303,9 @@
       const acts = [];
       if (this.current !== p || this.over()) return acts;
       if (c.def.kind === 'monster') {
-        if (this.canNormalSummon(p, c)) {
+        if (this.canSetMonster(p, c)) {
           const need = this.tributesNeeded(p, c);
-          acts.push({ key: 'summon', label: need ? `解放 ${need} 只召唤` : '通常召唤' });
+          if (this.P(p).redFusionTurn !== this.turn) acts.push({ key: 'summon', label: need ? `解放 ${need} 只召唤` : '通常召唤' });
           if (need === 0) acts.push({ key: 'set', label: '盖放' });
           else acts.push({ key: 'setTribute', label: `解放 ${need} 只盖放` });
         }

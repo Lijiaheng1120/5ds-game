@@ -99,10 +99,10 @@
     }
 
     function forge() {
-      one('.cr-content').innerHTML = `<div class="cr-heading"><h2>合成工坊</h2><small>通常怪兽 20 · 其他主卡 40 · 同调 60 碎片</small></div>
+      one('.cr-content').innerHTML = `<div class="cr-heading"><h2>合成工坊</h2><small>通常怪兽 20 · 其他主卡 40 · 额外怪兽 60 碎片</small></div>
         <p class="cr-note">合成后计入收藏，每种最多 3 张。只展示默认可用卡。自由组卡仍可使用未收藏卡。</p>
         <div class="cr-filter"><input id="crQuery" aria-label="搜索卡牌" type="search" value="${V.esc(q)}" placeholder="输入中英文卡名、系列或卡号">
-          <select id="crKind" aria-label="筛选卡牌类型">${Object.entries({ '': '全部类型', monster: '怪兽', tuner: '调整', synchro: '同调', spell: '魔法', trap: '陷阱' }).map(([k, label]) => `<option value="${k}" ${type === k ? 'selected' : ''}>${label}</option>`).join('')}</select>
+          <select id="crKind" aria-label="筛选卡牌类型">${Object.entries({ '': '全部类型', monster: '怪兽', tuner: '调整', synchro: '同调', fusion: '融合', spell: '魔法', trap: '陷阱' }).map(([k, label]) => `<option value="${k}" ${type === k ? 'selected' : ''}>${label}</option>`).join('')}</select>
           <label><input type="checkbox" id="crMissing" ${missing ? 'checked' : ''}>只看未收藏</label></div>
         <div id="crResults"></div>
         <dialog class="cr-dialog" aria-labelledby="crName"></dialog>`;

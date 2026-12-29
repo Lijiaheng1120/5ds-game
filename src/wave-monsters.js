@@ -44,7 +44,7 @@
     50621530: ['atk', (d) => both(d).filter((x) => x.def.tuner || x.tunerTurn === d.turn).length * 500],
     36584821: ['both', (d, p) => d.P(p).banished.length * 400],
     42883273: ['atk', (d) => both(d).filter((x) => x.def.race === '植物').length * 100],
-    52040216: ['both', (d) => both(d).filter((x) => x.id === 'p76812113').length * 300],
+    52040216: ['both', (d) => both(d).filter((x) => x.def.harpieLady).length * 300],
     20394040: ['atk', (d, p) => d.faceUpMonsters(p).filter((x) => x.id === 'p40453765').length * 500],
     40453765: ['atk', (d, p) => d.faceUpMonsters(p).filter((x) => x.id === 'p20394040').length * 500],
     46700124: ['atk', (d) => both(d).filter((x) => x.def.race === '机械').length * 100],

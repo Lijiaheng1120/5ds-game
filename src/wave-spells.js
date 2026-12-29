@@ -6,6 +6,7 @@
   const monster = (x) => x.def.kind === 'monster';
   const normal = (x) => x.def.mtype === 'normal';
   const sync = (x) => x.def.mtype === 'synchro';
+  const extraCard = (x) => sync(x) || x.def.mtype === 'fusion';
   const canSummon = (x) => monster(x) && !x.def.cannotSpecial;
   const attr = (a) => (x) => monster(x) && x.def.attr === a;
   const race = (r) => (x) => monster(x) && x.def.race === r;
@@ -41,7 +42,7 @@
       d.P(z.p)[z.area][z.i] = null;
       d.resetCard(x);
     } else if (![owner.gy, owner.hand, owner.deck, owner.banished].some((area) => d.removeFrom(area, x))) return false;
-    if ((to === 'deck' || to === 'hand') && sync(x)) { x.faceUp = true; owner.extra.push(x); }
+    if ((to === 'deck' || to === 'hand') && extraCard(x)) { x.faceUp = true; owner.extra.push(x); }
     else owner[to].push(x);
     return true;
   }
@@ -88,11 +89,13 @@
     s.d.log('🔍 ' + s.c.def.name + '：' + x.def.name + (to === 'gy' ? ' 送去墓地' : ' 加入手牌'));
     return x;
   }
-  const target = (list, n = 1, kind = 'removal') => ({ list, n, kind });
+  const target = (list, n = 1, kind = 'removal') => ({
+    list: s => list(s).filter(x => s.d.canTargetEffect(x, s.p)), n, kind,
+  });
   const cost = (list, to, n = 1) => ({ list, to, n });
   const returnToDeck = (list, n, amount, extra = {}) => ({
     target: target(list, n, 'discard'), type: 'draw',
-    ok: (s) => s.me.deck.length + Math.min(n, list(s).filter((x) => !sync(x)).length) >= amount,
+    ok: (s) => s.me.deck.length + Math.min(n, list(s).filter((x) => !extraCard(x)).length) >= amount,
     run(s, selected) { if (move(s, selected, 'deck')) draw(s, amount); }, ...extra,
   });
   const burn = (amount, ok = () => true) => ({
@@ -333,7 +336,7 @@
   const lesserNormal = (x) => normal(x) && x.def.level <= 4 && canSummon(x);
   register(68396778, '将场上 1 只表侧特殊召唤的怪兽送墓，从手牌特殊召唤 1 只 4 星以下通常怪兽。', {
     type: 'handSS', ok: (s) => s.hand.some(lesserNormal),
-    target: target((s) => s.front.filter((x) => ['synchro', 'special'].includes(x.summonKind) && (s.space || s.mine.includes(x)))),
+    target: target((s) => s.front.filter((x) => ['synchro', 'fusion', 'special'].includes(x.summonKind) && (s.space || s.mine.includes(x)))),
     async run(s, [x]) { if (send(s, x, 'gy')) await summon(s, s.hand.filter(lesserNormal)); },
   });
 
@@ -743,7 +746,7 @@
     };
     D.gOnSummonTraps = async function (o, c, how) {
       if (how !== 'special' && this.gHas(c, 'safeSummon')) return;
-      const p = this.opp(o), special = how === 'special' || how === 'synchro';
+      const p = this.opp(o), special = how === 'special' || how === 'synchro' || how === 'fusion';
       if (c.faceUp && this.zoneOf(c)) {
         for (const pl of this.players) for (const x of pl.st) {
           if (!x?.waveActive || this.over()) continue;

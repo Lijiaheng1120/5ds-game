@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
   const node = typeof module !== 'undefined' && module.exports;
-  const { CARDS, SKILLS } = node ? require('./cards') : root.YGOCards;
+  const { CARDS, SKILLS, isExtra } = node ? require('./cards') : root.YGOCards;
   const schema = node ? require('./review-schema') : root.YGOReviewSchema;
   const arena = node ? require('./arena') : root.YGOArena;
   const keys = ['ygo-progress-v1', 'ygo-decks', 'ygo-arena-v1', 'ygo-puzzles-v1', 'ygo-review-v1'];
@@ -15,7 +15,7 @@
       if (!owns(CARDS, id)) return false;
       const c = CARDS[id];
       count.set(id, (count.get(id) || 0) + 1);
-      return count.get(id) <= 3 && (c.mtype === 'synchro') === (i >= d.main.length)
+      return count.get(id) <= 3 && isExtra(c) === (i >= d.main.length)
         && (!ready || c.impl === 'custom' || c.impl === 'full');
     });
   }

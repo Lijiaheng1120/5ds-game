@@ -2,7 +2,7 @@
   'use strict';
   const Cards = (typeof module !== 'undefined' && module.exports) ? require('./cards.js') : root.YGOCards;
   const Lab = (typeof module !== 'undefined' && module.exports) ? require('./decklab.js') : root.YGODeckLab;
-  const { CARDS } = Cards;
+  const { CARDS, isExtra } = Cards;
 
   function cardState(d, c, hidden) {
     if (!c) return null;
@@ -32,7 +32,7 @@
     return 'info';
   }
   function important(type, message) {
-    if (['result', 'synchro', 'damage', 'remove'].includes(type)) return true;
+    if (['result', 'synchro', 'damage', 'remove'].includes(type) || message.includes('融合召唤')) return true;
     const m = message.match(/受到 (\d+) 点伤害/); return !!(m && +m[1] >= 1500);
   }
   function capture(d, me, message) {
@@ -163,15 +163,15 @@
       || !Array.isArray(d.main) || d.main.length < 20 || d.main.length > 30
       || !Array.isArray(d.extra) || d.extra.length > 6) return false;
     const counts = new Map();
-    for (const id of d.main.concat(d.extra)) {
-      if (!Object.hasOwn(CARDS, id)) return false;
+    for (const [i, id] of d.main.concat(d.extra).entries()) {
+      if (typeof id !== 'string' || !Object.hasOwn(CARDS, id) || isExtra(CARDS[id]) !== (i >= d.main.length)) return false;
       const n = (counts.get(id) || 0) + 1;
       if (n > 3) return false;
       counts.set(id, n);
     }
     return true;
   }
-  function retryDecks(report, lookup = (id) => Cards.DECKS[id]) {
+  function retryDecks(report, lookup = (id) => Cards.PLAYER_DECKS[id]) {
     const decks = report.decks || [lookup(report.myDeckKey), lookup(report.oppKey)];
     if (!Array.isArray(decks) || decks.length !== 2 || !decks.every(playableDeck)) return null;
     return decks.map(snapshotDeck);

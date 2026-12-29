@@ -2,7 +2,7 @@
   'use strict';
   // 进度：宝石、卡牌收藏、任务、剧情。存 localStorage（Node 测试里用内存）。
   const Cards = (typeof module !== 'undefined' && module.exports) ? require('./cards.js') : root.YGOCards;
-  const { CARDS, DECKS } = Cards;
+  const { CARDS, DECKS, isExtra } = Cards;
   const KEY = 'ygo-progress-v1';
   // 浏览器可禁用存储，甚至读取 localStorage 属性本身也会抛出异常。
   const memory = new Map();
@@ -172,7 +172,8 @@
   const DUEL_GEMS = { win: 50, hardWin: 75, loss: 20 };
   const pool = Object.values(CARDS).filter((c) => c.pool);
   const ready = pool.filter((c) => c.impl === 'full' || c.impl === 'custom');
-  const guaranteed = ready.filter((c) => c.mtype !== 'synchro' && c.fx?.length);
+  // 随机位覆盖整个扩展池。保底位只选主卡效果卡和同调怪兽。
+  const guaranteed = ready.filter((c) => !isExtra(c) && c.fx?.length);
   const synchros = ready.filter((c) => c.mtype === 'synchro');
 
   function collect(s, cards) {
@@ -257,7 +258,7 @@
   function craftCost(id) {
     const c = Object.hasOwn(CARDS, id) && CARDS[id];
     if (!c || !['custom', 'full'].includes(c.impl)) return 0;
-    return c.mtype === 'synchro' ? 60 : c.mtype === 'normal' ? 20 : 40;
+    return isExtra(c) ? 60 : c.mtype === 'normal' ? 20 : 40;
   }
 
   function initial() {

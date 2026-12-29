@@ -18,10 +18,7 @@
   // 存储层只在校验牌表和残局时读取对应的纯函数，加载时不依赖脚本顺序。
   function deck(d) {
     const report = node ? require('./report') : root.YGOReport;
-    const { CARDS } = node ? require('./cards') : root.YGOCards;
-    return record(d) && text(d.name) && text(d.skill) && list(d.main, text) && list(d.extra, text)
-      && report.playableDeck(d) && d.main.every((id) => CARDS[id].mtype !== 'synchro')
-      && d.extra.every((id) => CARDS[id].mtype === 'synchro') && optional(d.lp, count);
+    return record(d) && text(d.name) && text(d.skill) && report.playableDeck(d) && optional(d.lp, count);
   }
   function validPuzzles(items) {
     const puzzle = node ? require('./puzzle') : root.YGOPuzzle;

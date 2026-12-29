@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
   const node = typeof module !== 'undefined' && module.exports;
-  const { CARDS, DECKS, CLASSIC_DECKS } = node ? require('./cards') : root.YGOCards;
+  const { CARDS, DECKS, CLASSIC_DECKS, isExtra } = node ? require('./cards') : root.YGOCards;
   const Tutorial = node ? require('./tutorial') : root.YGOTutorial;
   const Progress = node ? require('./progress') : root.YGOProgress;
   const Report = node ? require('./report') : root.YGOReport;
@@ -9,7 +9,8 @@
   const ZONES = { monsters: '怪兽区', st: '盖放魔陷', hand: '手牌', gy: '墓地', top: '下次抽卡' };
   const GOALS = { win: '赢得对局', clear: '清空对方怪兽区', synchro: '同调指定怪兽', damage: '压低对方 LP' };
   const copy = (obj) => JSON.parse(JSON.stringify(obj));
-  const monster = (id, pos = 'atk') => ({ id, pos, faceUp: pos !== 'set', extra: CARDS[id]?.mtype === 'synchro' });
+  const monster = (id, pos = 'atk') => ({ id, pos, faceUp: pos !== 'set', extra: isExtra(CARDS[id]) });
+  const synchros = (deck) => [...new Set(deck.extra)].filter((id) => CARDS[id]?.mtype === 'synchro');
   const side = (key, deck = DECKS[key]) => ({ key, deck: Report.snapshotDeck(deck), lp: 8000,
     monsters: [], st: [], hand: [], gy: [], top: [] });
 
@@ -46,7 +47,6 @@
     for (const [index, p] of puzzle.players.entries()) {
       const who = index ? '对方' : '我方';
       if (!Report.playableDeck(p?.deck)) return who + '卡组不可用，请重新选择。';
-      if (p.deck.main.some((id) => CARDS[id].mtype === 'synchro') || p.deck.extra.some((id) => CARDS[id].mtype !== 'synchro')) return who + '主卡组或额外卡组含不适用的卡。';
       if (!Number.isInteger(p.lp) || p.lp < 1 || p.lp > 99999) return who + ' LP 需为 1 至 99999 的整数。';
       const remaining = p.deck.main.concat(p.deck.extra);
       for (const zone of Object.keys(ZONES)) {
@@ -62,11 +62,12 @@
           remaining.splice(i, 1);
         }
       }
-      if (!p.top.length && remaining.every((id) => CARDS[id].mtype === 'synchro')) return who + '需至少预留一张主卡用于抽卡。';
+      if (!p.top.length && remaining.every((id) => isExtra(CARDS[id]))) return who + '需至少预留一张主卡用于抽卡。';
     }
     const [me, opp] = puzzle.players;
     if (puzzle.goal === 'clear' && !opp.monsters.length) return '请先为对方放置至少一只怪兽。';
-    if (puzzle.goal === 'synchro' && me.deck.extra.filter((id) => id === puzzle.target).length <= me.monsters.filter((c) => c.id === puzzle.target).length) return '指定同调目标需留在我方额外卡组。';
+    if (puzzle.goal === 'synchro' && (!synchros(me.deck).includes(puzzle.target) ||
+        me.deck.extra.filter((id) => id === puzzle.target).length <= me.monsters.filter((c) => c.id === puzzle.target).length)) return '指定同调目标需留在我方额外卡组。';
     if (puzzle.goal === 'damage' && (!Number.isInteger(puzzle.threshold) || puzzle.threshold < 1 || puzzle.threshold >= opp.lp)) return '目标 LP 需为正整数且低于对方初始 LP。';
     return '';
   }
@@ -161,7 +162,7 @@
               <optgroup label="我的残局">${list.map((x) => option(x.id, x.name, draft.id === x.id)).join('')}</optgroup></select></label>
             <label>残局名称<input id="pzName" maxlength="40" value="${esc(draft.name)}"></label>
             <label>目标<select id="pzGoal">${opts(GOALS, draft.goal)}</select></label>
-            ${draft.goal === 'synchro' ? `<label>指定同调<select id="pzTarget">${[...new Set(draft.players[0].deck.extra)].map((id) => option(id, CARDS[id].name, id === draft.target)).join('')}</select></label>` : ''}
+            ${draft.goal === 'synchro' ? `<label>指定同调<select id="pzTarget">${synchros(draft.players[0].deck).map((id) => option(id, CARDS[id].name, id === draft.target)).join('') || option('', '请选有同调怪兽的卡组')}</select></label>` : ''}
             ${draft.goal === 'damage' ? `<label>目标 LP<input id="pzDamage" type="number" min="1" value="${+draft.threshold}"></label>` : ''}
             <label>我方回合数<select id="pzTurns">${[1,2,3,4,5].map((v) => option(v, v, draft.turns === v)).join('')}</select></label>
             <label>对手难度<select id="pzLevel">${option('greedy', '普通', !draft.hard)}${option('hard', '困难', draft.hard)}</select></label>
@@ -190,7 +191,7 @@
           const value = decks.find((x) => x.key === e.target.value);
           if (!value) return;
           draft.players[i] = { ...side(value.key, value.deck), lp: p.lp };
-          if (i === 0) draft.target = value.deck.extra[0] || '';
+          if (i === 0) draft.target = synchros(value.deck)[0] || '';
           render();
         };
         find('[data-lp]').oninput = (e) => { p.lp = +e.target.value; };
