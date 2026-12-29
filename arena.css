@@ -1,0 +1,99 @@
+/* 竞技场与骑乘决斗 */
+.arena {
+  --ice:#64dbff; --muted:#a5b8d6; --edge:#2b4464;
+  max-width:1060px; margin:auto; padding:22px clamp(12px,3vw,32px) 40px;
+}
+.arena nav { display:flex; gap:6px; margin:20px 0 10px; }
+.arena nav button { flex:1; min-height:45px; font-weight:700; color:var(--muted); background:#101d35; }
+.arena nav button[aria-pressed="true"] { border-color:var(--ice); background:#12314d; color:var(--ice); }
+.arena nav i { font-style:normal; font-size:11px; color:var(--gold); margin-left:7px; }
+.arena-hero {
+  position:relative; overflow:hidden; padding:22px clamp(16px,3vw,32px); border:1px solid #335679; border-radius:14px;
+  background:radial-gradient(ellipse at 80% 65%,#1a476d,transparent 60%),linear-gradient(115deg,#112545,#081225);
+}
+.arena-track { position:absolute; right:0; top:50%; transform:translateY(-50%); width:min(55%,520px); }
+.arena-hero div { position:relative; }
+.arena-hero small { color:var(--muted); letter-spacing:.08em; }
+.arena-hero small b { font-size:16px; color:var(--gold); margin-left:6px; }
+.arena-hero h1 { margin:4px 0; font-size:clamp(28px,4vw,38px); letter-spacing:.05em; line-height:1.35; }
+.arena-hero p { margin:0; color:#d0e1fa; }
+.arena-layout { display:grid; grid-template-columns:minmax(280px,2fr) minmax(0,3fr); gap:14px; margin-top:14px; align-items:start; }
+.arena-layout > * { min-width:0; padding:clamp(14px,2.5vw,22px); border:1px solid var(--edge); border-radius:14px; background:#101a2eed; }
+.arena-layout h2 { margin:0; font-size:20px; }
+.arena-layout p { margin:10px 0 16px; color:var(--muted); line-height:1.7; }
+.arena-layout p:last-child { margin-bottom:0; }
+.arena-form, .arena-form label, .arena-locked { display:grid; gap:14px; grid-template-columns:minmax(0,1fr); }
+.arena-form label, .arena-locked { gap:5px; font-size:13px; color:var(--muted); }
+.arena-form > div:has(label) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.arena-form select { min-width:0; width:100%; background:#09132a; border:1px solid #365075; color:var(--text); font-size:15px; border-radius:8px; padding:10px 8px; }
+.arena-locked b { font-size:20px; color:var(--text); overflow-wrap:anywhere; }
+.arena-next { display:flex; justify-content:space-between; align-items:center; gap:10px; border-top:1px solid var(--edge); padding-top:12px; color:var(--muted); }
+.arena-next b { color:var(--gold); text-align:right; }
+.arena #arenaStart { padding-block:12px; color:#071525; font-size:16px; font-weight:800; background:linear-gradient(110deg,#72ebf3,#52bcff); border-color:#8ee6ff; }
+.arena #arenaStop { background:transparent; color:#f0a7a9; }
+.arena #arenaStatus { color:var(--gold); }
+.arena #arenaStatus:empty { display:none; }
+.arena-guide > div > div { display:flex; align-items:center; gap:12px; border-top:1px solid var(--edge); padding:10px 0; }
+.arena-guide strong, .arena-route i { display:inline-grid; place-items:center; color:var(--ice); background:#143455; border-radius:6px; font-variant-numeric:tabular-nums; }
+.arena-guide strong { width:32px; height:30px; transform:skewX(-10deg); font-size:18px; }
+.arena-guide span { margin-left:auto; color:#c6d7f2; }
+.arena-path, .arena-route, .arena-bracket { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.arena-path div { display:grid; gap:3px; text-align:center; padding:18px 2px; color:var(--ice); background:linear-gradient(125deg,#173655,#102441); border-radius:8px; }
+.arena-path small { color:var(--muted); }
+.arena-route { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.arena-route > span, .arena-pair { padding:6px; border-radius:8px; background:#0b1426; border:1px solid #253654; font-size:13px; }
+.arena-route > span { display:flex; align-items:center; gap:6px; }
+.arena-route i { min-width:24px; padding:2px; font-style:normal; }
+.arena-route small { color:var(--gold); margin-left:auto; }
+.arena-route .cleared, .arena-pair .won { color:var(--green); }
+.arena-event .current { border-color:var(--ice); background:#102f4a; }
+.arena-bracket section { display:grid; grid-template-rows:auto 1fr; }
+.arena-bracket h3 { color:var(--ice); font-size:13px; margin:0 0 8px; text-align:center; }
+.arena-bracket section > div { display:flex; flex-direction:column; gap:8px; justify-content:space-around; }
+.arena-pair span { display:flex; justify-content:space-between; align-items:center; padding:3px; overflow-wrap:anywhere; }
+.arena-pair span + span { border-top:1px solid #283a59; }
+.arena-pair .lost { color:var(--muted); }
+
+/* 仪表盘与战场同宽，触屏上将所有消耗按钮排在下方。 */
+.ride-panel {
+  display:grid; grid-template-columns:auto minmax(200px,1fr) minmax(268px,1.2fr); gap:4px 14px; align-items:center;
+  background:linear-gradient(105deg,#101c34,#102d48 60%,#111d36); border:1px solid #2a5879; border-radius:10px; padding:8px 12px;
+}
+.ride-panel header { grid-row:1 / 3; display:grid; color:var(--hi); }
+.ride-panel header span, .ride-panel footer { font-size:11px; color:#b0c5df; }
+.ride-panel footer { display:none; }
+.ride-meter { --speed:#60deff; display:flex; gap:8px; align-items:center; font-size:12px; font-variant-numeric:tabular-nums; }
+.ride-meter.rival { --speed:#ffbb65; }
+.ride-meter strong { color:var(--speed); font-size:15px; width:33px; }
+.ride-meter small { font-size:10px; color:#a2b6cf; }
+.ride-shield { min-width:57px; }
+.ride-steps { flex:1; display:flex; gap:2px; transform:skewX(-12deg); }
+.ride-steps i { height:12px; flex:1; background:#344963; }
+.ride-steps .lit { background:var(--speed); box-shadow:0 0 6px color-mix(in srgb,var(--speed),transparent 60%); }
+.ride-actions { grid-area:1 / 3 / 3 / 4; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; }
+.ride-actions button { display:grid; gap:1px; padding:4px 2px; min-height:46px; color:#091a2d; background:#73dbff; border-color:#92e6ff; }
+.ride-actions small { font-size:11px; white-space:nowrap; }
+.ride-actions button:disabled { background:#20344f; border-color:#384d69; opacity:1; color:#9aacc6; }
+@media (max-width:740px), (min-width:961px) and (max-width:1020px) {
+  .ride-panel { grid-template-columns:minmax(0,1fr); gap:2px; padding:6px 10px; }
+  .ride-panel header { display:flex; justify-content:space-between; align-items:center; grid-row:auto; font-size:13px; }
+  .ride-actions { grid-area:auto; margin-top:3px; }
+}
+@media (max-width:740px) {
+  .arena { padding-top:12px; }
+  .arena-layout { grid-template-columns:minmax(0,1fr); gap:10px; margin-top:10px; }
+  .arena nav { margin-top:14px; }
+  .arena nav button { padding:4px; }
+  .arena nav i { display:block; margin:0; }
+  .arena-hero { padding-block:14px; }
+  .arena-track { width:60%; right:-6%; top:45%; }
+  .arena-hero p { font-size:12px; }
+}
+@media (max-width:460px) {
+  .arena-hero p { margin-top:8px; }
+  .arena-track { width:65%; right:-9%; top:43%; }
+  .arena-layout p { font-size:13px; }
+  .arena-route, .arena-bracket { gap:4px; }
+  .arena-route > span, .arena-pair { font-size:12px; padding:4px; }
+  .arena-pair span { padding:3px 0; }
+}

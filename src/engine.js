@@ -2,6 +2,7 @@
   'use strict';
   const Cards = (typeof module !== 'undefined' && module.exports) ? require('./cards.js') : root.YGOCards;
   const { CARDS, SKILLS } = Cards;
+  const ridingRules = () => typeof module !== 'undefined' && module.exports ? require('./riding.js') : root.YGORiding;
 
   // 起手按用户要求改为 5 张（Duel Links 原版为 4 张）；额外卡组按 Speed Duel 规则最多 6 张
   const RULES = { LP: 8000, HAND: 5, ZONES: 5, HAND_LIMIT: 6, EXTRA_MAX: 6 };
@@ -44,6 +45,7 @@
       this.tempBanish = [];
       this.stats = [0, 1].map(() => ({ synchros: [], summoned: [], kills: 0, traps: 0, spells: 0, dmg: {}, best: 0 }));
       this.battleOver = false;
+      this.riding = opts.riding === true;
       this.players = opts.decks.map((d, i) => {
         if (d.main.length < 20 || d.main.length > 30) throw new Error('主卡组需 20-30 张');
         if (d.extra.length > RULES.EXTRA_MAX) throw new Error('额外卡组最多 ' + RULES.EXTRA_MAX + ' 张');
@@ -56,6 +58,7 @@
           summonsLeft: 1, spellUsed: false, noTribute: false,
         };
       });
+      if (this.riding) ridingRules().init(this);
     }
 
     // ---------- 复制局面（AI 推演用，不触发动画 / 日志） ----------
@@ -113,9 +116,11 @@
     async hurt(p, n, why) {
       if (n <= 0 || this.over()) return 0;
       if (why && /战斗|贯通|反弹|直接攻击/.test(why) && this.noDmgTurn && this.noDmgTurn.turn === this.turn && this.noDmgTurn.p === p && this.phase === 'battle') return 0;
+      if (this.riding) n = ridingRules().absorb(this, p, n);
+      if (!n) return 0;
       const before = this.P(p).lp;
       await this.fx({ type: 'damage', p, n, from: this.P(p).lp, to: Math.max(0, this.P(p).lp - n) });
-      this.damage(p, n, why);
+      this.damage(p, n, why, true);
       return before - this.P(p).lp;
     }
     async summonFx(c, how) { this.changed(); await this.fx({ type: 'summon', card: c, how }); if (this.gAfterSummon) await this.gAfterSummon(c, how); }
@@ -168,8 +173,10 @@
     allMonsters(p) { return this.P(p).monsters.filter(Boolean); }
     freeZone(p, area) { return this.P(p)[area || 'monsters'].indexOf(null); }
 
-    damage(p, n, why) {
+    damage(p, n, why, shieldChecked = false) {
       if (n <= 0 || this.over()) return;
+      if (this.riding && !shieldChecked) n = ridingRules().absorb(this, p, n);
+      if (!n) return;
       const pl = this.P(p);
       pl.lp = Math.max(0, pl.lp - n);
       if (this.stats) { const st = this.stats[this.opp(p)]; st.dmg[this.turn] = (st.dmg[this.turn] || 0) + n; st.best = Math.max(st.best, st.dmg[this.turn]); }
@@ -252,6 +259,7 @@
       }
       this.phase = 'draw';
       this.log(`—— 第 ${this.turn} 回合：${pl.name} ——`);
+      if (this.riding) ridingRules().newTurn(this);
       this.changed();
       await this.fx({ type: 'turn', p: this.current });
       if (this.turn > 1) {
@@ -263,6 +271,7 @@
       await this.gStandby(this.current);
       this.phase = 'main';
       this.changed();
+      if (this.riding && this.controllers[this.current]?.takeTurn) await ridingRules().auto(this, this.current);
     }
 
     async enterBattle() {
@@ -684,6 +693,7 @@
       this.removeFrom(pl.extra, sc);
       const matsForTrig = set.slice();
       this.place(p, sc, 'atk', 'synchro', zone);
+      if (this.riding) ridingRules().synchro(this, p);
       this.changed();
       await this.fx({ type: 'synchroLand', card: sc });
       this.afterSynchro = sc;

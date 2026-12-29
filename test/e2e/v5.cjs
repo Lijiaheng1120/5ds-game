@@ -1,5 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { once } = require('node:events');
 const { chromium } = require('playwright');
 const { createServer } = require('../../tools/serve');
@@ -132,7 +133,8 @@ async function desktop(browser, baseURL) {
 }
 
 async function main() {
-  const server = createServer();
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'speed-duel-e2e-'));
+  const server = createServer({ dataDir });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   const baseURL = 'http://127.0.0.1:' + server.address().port;
@@ -141,11 +143,16 @@ async function main() {
     browser = await chromium.launch();
     await Promise.all([desktop(browser, baseURL), ...[[320, 640], [390, 844], [768, 1024]].map(([w, h]) => mobile(browser, baseURL, w, h))]);
     await recovery(browser, baseURL);
+    for (const suite of ['career', 'arena', 'review', 'online']) {
+      await require('./' + suite + '.cjs')(browser, baseURL);
+      console.log('浏览器回归通过', suite);
+    }
     assert.deepEqual(errors, []);
     console.log('异常恢复、存档降级及原始牌序再战通过');
   } finally {
     if (browser) await browser.close();
     server.close();
+    fs.rmSync(dataDir, { recursive: true, force: true });
   }
 }
 main().catch((err) => { console.error(err, errors); process.exitCode = 1; });

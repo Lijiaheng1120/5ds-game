@@ -4,16 +4,20 @@
   const Lab = (typeof module !== 'undefined' && module.exports) ? require('./decklab.js') : root.YGODeckLab;
   const { CARDS } = Cards;
 
-  function cardState(c, hidden) {
+  function cardState(d, c, hidden) {
     if (!c) return null;
-    return { id: hidden ? null : c.id, name: hidden ? '盖卡' : c.def.name, pos: c.pos, faceUp: !!c.faceUp,
-      atk: hidden ? null : c.def.atk, def: hidden ? null : c.def.def, level: hidden ? null : c.def.level, tuner: hidden ? false : !!c.def.tuner };
+    if (hidden) return { id: null, name: '盖卡', faceUp: false, pos: c.pos, atk: null, def: null, level: null, tuner: false };
+    const monster = c.def.kind === 'monster';
+    return { id: c.id, name: c.def.name, pos: c.pos, faceUp: !!c.faceUp,
+      atk: monster ? d.atk(c) : null, def: monster ? d.defv(c) : null, level: monster ? d.level(c) : null,
+      tuner: monster && (!!c.def.tuner || c.tunerTurn === d.turn) };
   }
   function playerState(d, p, me) {
     const pl = d.P(p), mine = p === me;
     return { name: pl.name, lp: pl.lp, hand: pl.hand.length, deck: pl.deck.length, gy: pl.gy.length, extra: pl.extra.length,
-      monsters: pl.monsters.map((c) => cardState(c, c && !c.faceUp && !mine)),
-      st: pl.st.map((c) => cardState(c, c && !c.faceUp && !mine)) };
+      banished: pl.banished.length, speed: pl.speedCounters || 0, shield: pl.speedShield || 0, skillUsed: !!pl.skillUsed,
+      monsters: pl.monsters.map((c) => cardState(d, c, c && !c.faceUp && !mine)),
+      st: pl.st.map((c) => cardState(d, c, c && !c.faceUp && !mine)) };
   }
   function classify(message) {
     if (/获胜|LP 归零|卡组抽空/.test(message)) return 'result';
@@ -37,7 +41,80 @@
     try { if (d.current === me && d.phase === 'main') canSynchro = d.synchroOptions(me).map((o) => o.sc.def.name); } catch (e) { canSynchro = []; }
     const type = classify(message), key = important(type, message);
     return { turn: d.turn, phase: d.phase, actor: d.current, actorName: d.P(d.current).name, type, important: key, message,
-      canSynchro, players: key ? [playerState(d, 0, me), playerState(d, 1, me)] : null };
+      canSynchro, players: [playerState(d, 0, me), playerState(d, 1, me)] };
+  }
+  // 在人类选择前记录当时真正可用的行动，手牌仅计数量。
+  function decision(d, me, kind = 'action', chosen = false) {
+    const response = kind === 'response';
+    const e = capture(d, me, response ? (chosen ? '我方选择响应' : '我方放弃响应') : '我方选择行动');
+    e.type = 'decision';
+    e.choice = { kind, chosen: !!chosen };
+    if (!response && d.current === me) {
+      const pl = d.P(me);
+      if (d.phase === 'main') {
+        e.choice.normal = pl.hand.some((c) => d.canNormalSummon(me, c));
+        e.choice.skill = !!d.canUseSkill(me);
+      }
+      if (d.phase === 'battle') {
+        const direct = pl.monsters.filter((c) => c && d.canAttack(me, c) && d.attackTargets(me, c).includes('direct'));
+        e.choice.direct = direct.reduce((total, c) => total + Math.max(0, d.atk(c)), 0);
+      }
+    }
+    return e;
+  }
+
+  // 两方各 9 个数值和 10 个卡位。首帧存非零项，之后只存变动位置与新值。
+  // 卡表仅包含可见场上卡的当时数值。里侧卡不写入原 ID，手牌不写入卡名。
+  function encodeFrames(events, retained) {
+    const cards = [null], refs = new Map(), rows = [], early = [];
+    let previous = [];
+    function slot(c) {
+      if (!c) return 0;
+      const data = [c.id, c.pos === 'def' ? 1 : 0, +c.faceUp, c.atk, c.def, c.level, +c.tuner];
+      const key = JSON.stringify(data);
+      if (!refs.has(key)) { refs.set(key, cards.length); cards.push(data); }
+      return refs.get(key);
+    }
+    for (const e of events) {
+      if (rows.length < events.length - retained) {
+        const { players, actorName, ...step } = e;
+        early.push(step);
+      }
+      if (!e.players?.[0] || !e.players?.[1]) { rows.push(null); continue; }
+      const values = [];
+      for (const p of e.players) {
+        values.push(p.lp, p.hand, p.deck, p.gy, p.extra, p.banished, p.speed, p.shield, +!!p.skillUsed);
+        for (const area of [p.monsters, p.st]) for (let i = 0; i < 5; i++) values.push(slot(area?.[i]));
+      }
+      const changes = [];
+      values.forEach((v, i) => { if ((v || 0) !== (previous[i] || 0)) changes.push(i, v || 0); });
+      rows.push(changes);
+      previous = values;
+    }
+    return { v: 1, cards, rows, early };
+  }
+  function steps(report) {
+    const frames = report.frames, recent = report.events || [];
+    if (frames?.v !== 1 || !Array.isArray(frames.rows) || !Array.isArray(frames.cards)
+      || !Array.isArray(frames.early) || frames.early.length + recent.length !== frames.rows.length
+      || !frames.rows.every((row) => row === null || (Array.isArray(row) && !(row.length % 2) && row.every(Number.isFinite)))) return recent;
+    const values = Array(38).fill(0);
+    const names = [report.mine, report.opp];
+    const cards = frames.cards.map((c) => c && ({ id: c[0], name: c[0] ? CARDS[c[0]]?.name || '未知卡' : '盖卡',
+      pos: c[1] ? 'def' : 'atk', faceUp: !!c[2], atk: c[3], def: c[4], level: c[5], tuner: !!c[6] }));
+    const area = (k) => values.slice(k, k + 5).map((ref) => cards[ref] || null);
+    return frames.early.concat(recent).map((e, i) => {
+      const changes = frames.rows[i];
+      if (!changes) return e;
+      for (let j = 0; j < changes.length; j += 2) values[changes[j]] = changes[j + 1];
+      const players = [0, 1].map((side) => {
+        const k = side * 19;
+        return { name: names[side], lp: values[k], hand: values[k + 1], deck: values[k + 2], gy: values[k + 3],
+          extra: values[k + 4], banished: values[k + 5], speed: values[k + 6], shield: values[k + 7], skillUsed: !!values[k + 8],
+          monsters: area(k + 9), st: area(k + 14) };
+      });
+      return { ...e, actorName: names[e.actor], players };
+    });
   }
   function groupTurns(events) {
     const map = new Map();
@@ -104,10 +181,13 @@
     const id = opts.id || `r${Date.now()}`;
     const all = (events || []).filter(Boolean);
     const analysis = insights(all, opts);
-    const clean = all.slice(-160);
+    const clean = all.slice(-160).map((e) => e.important ? e : { ...e, players: null });
+    const frames = encodeFrames(all, clean.length);
     const report = { id, time: opts.time || Date.now(), win: !!opts.win, reason: opts.reason || '', turns: opts.turns || 0,
-      mine: opts.mine || '', opp: opts.opp || '', myDeckKey: opts.myDeckKey || '', oppKey: opts.oppKey || '', custom: !!opts.custom,
-      storyId: opts.storyId, decks: opts.deck && opts.oppDeck ? [snapshotDeck(opts.deck), snapshotDeck(opts.oppDeck)] : undefined,
+      mine: opts.mine || all[0]?.players?.[0]?.name || '', opp: opts.opp || all[0]?.players?.[1]?.name || '',
+      myDeckKey: opts.myDeckKey || '', oppKey: opts.oppKey || '', custom: !!opts.custom,
+      storyId: opts.storyId, mode: opts.mode || (opts.storyId ? 'story' : 'free'), riding: !!opts.riding, frames,
+      decks: opts.deck && opts.oppDeck ? [snapshotDeck(opts.deck), snapshotDeck(opts.oppDeck)] : undefined,
       hard: !!opts.hard, seed: opts.seed, first: opts.first, oppLP: opts.oppLP, events: clean, totalEvents: all.length, insights: analysis };
     // 回合分组由事件推导，不在 localStorage 中重复存储同一组快照。
     Object.defineProperty(report, 'turnGroups', { value: groupTurns(clean) });
@@ -124,6 +204,6 @@
     ];
     return finalize(events, { id: 'demo', win: false, reason: 'LP 归零', turns: 5, mine: '不动游星', opp: '杰克·阿特拉斯', me: 0, deck: Cards.DECKS.yusei, myDeckKey: 'yusei', oppKey: 'jack', hard: true, seed: 42 });
   }
-  const API = { capture, classify, groupTurns, insights, snapshotDeck, playableDeck, retryDecks, finalize, demo };
+  const API = { capture, decision, steps, classify, groupTurns, insights, snapshotDeck, playableDeck, retryDecks, finalize, demo };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.YGOReport = API;
 })(this);

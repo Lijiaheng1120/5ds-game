@@ -1,0 +1,121 @@
+/* 主菜单和好友赛共用的深色界面 */
+.hub,.net-page { max-width:1080px; margin:auto; padding:clamp(16px,3.5vw,40px) 22px 48px; }
+.hub-head,.hub-profile,.net-bar,.net-turn,.net-row,.net-inspect header { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
+.hub-head,.net-turn,.net-inspect header { justify-content:space-between; }
+.hub-head small,.net-heading small,.net-wait>small:first-child { color:#86dfff; font-size:11px; font-weight:800; letter-spacing:.24em; }
+.hub-head h1,.net-heading h1 { font-weight:900; margin:4px 0 0; font-size:clamp(25px,4vw,42px); line-height:1.2; letter-spacing:-.03em; }
+.hub-head h1 i { color:#82deff; margin-left:.15em; }
+.hub-head button { padding:10px 18px; border:1px solid #417495; background:#112743; }
+.hub-head button span { margin-left:8px; color:var(--hi); }
+.hub-profile { margin:18px 0; padding:11px 18px; border:1px solid #2c405f; background:#0b1427aa; border-radius:12px; gap:8px 24px; }
+.hub-profile strong { margin-right:auto; color:var(--gold); }
+.hub-profile span { color:#aab8d4; font-size:13px; }
+.hub-profile b { margin-left:6px; color:#fff; font-variant-numeric:tabular-nums; }
+.hub-modes,.hub-tools { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.hub-modes button,.hub-tools button { position:relative; display:grid; justify-items:start; align-content:center; text-align:left; overflow:hidden; min-width:0; border-radius:14px; }
+.hub-modes button { min-height:138px; padding:18px 22px; background:radial-gradient(ellipse at 95% -15%,#2c4c785c,transparent 80%),linear-gradient(120deg,#192943,#0e1627); border-color:#334865; }
+.hub-modes button:nth-child(-n+3) { background:linear-gradient(125deg,#1e4176,#122b53 75%,#275493); border-color:#487ec0; }
+.hub-modes #mArena { background:linear-gradient(125deg,#462d62,#352054 75%,#583481); border-color:#8753ac; }
+.hub-modes #mOnline { background:linear-gradient(125deg,#164447,#0d2f3c 75%,#1c5960); border-color:#35797e; }
+.hub-modes button:after { content:''; pointer-events:none; position:absolute; width:132px; height:132px; border:2px solid #d5f3ff12; border-radius:50%; right:-52px; bottom:-43px; box-shadow:0 0 0 9px #d5f3ff08,0 0 0 30px #d5f3ff08; }
+.hub-modes svg { width:28px; height:28px; fill:none; stroke:#86dfff; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; margin-bottom:13px; }
+.hub-modes #mArena svg { stroke:#d7b1ff; }
+.hub-modes #mOnline svg { stroke:#70efdb; }
+.hub-modes strong { font-size:19px; font-weight:740; }
+.hub-modes i { position:absolute; right:20px; top:16px; font-style:normal; color:#b8c3de; }
+.hub small:not(.hub-head small) { font-size:13px; color:#b6c3df; margin-top:3px; }
+.hub-tools { margin:20px 0; gap:8px 12px; }
+.hub-tools button { padding:12px 20px; background:#101b30de; grid-template-columns:auto 1fr; align-items:center; gap:10px; }
+.hub-tools strong { font-size:15px; }
+.hub-tools small { justify-self:end; text-align:right; }
+.hub-modes button:hover,.hub-tools button:hover { transform:translateY(-2px); }
+.hub details,.net-help { padding:14px 0; border-top:1px solid var(--line); }
+.hub summary,.net-page summary { cursor:pointer; color:#a4b9de; }
+.hub .rules { margin:12px 0; max-width:none; }
+.hub footer { font-size:11px; color:var(--dim); }
+.duel-goal { padding:9px 14px; border:1px solid #4e5487; background:#232046; color:#dfdcff; border-radius:10px; overflow-wrap:anywhere; }
+.duel-goal b { color:var(--gold); margin-right:8px; }
+.duel-career { color:var(--hi); }
+.net-page { max-width:980px; overflow-wrap:anywhere; }
+.net-page .topbar { margin-bottom:22px; }
+.net-page p,.net-row span,.net-box small { color:#b6c3df; margin:0; }
+.net-heading { margin-bottom:20px; }
+.net-heading h1 { font-size:29px; margin:4px 0 9px; }
+.net-box,.net-inspect { background:linear-gradient(135deg,#172947,#0e1729); padding:clamp(14px,2vw,24px); border:1px solid #344969; border-radius:16px; }
+.net-box { display:flex; flex-direction:column; gap:14px; min-width:0; margin-bottom:14px; }
+.net-box h2,.net-options h3 { margin:0; }
+.net-page h2 { font-size:19px; }
+.net-page label { display:flex; flex-direction:column; gap:6px; min-width:0; color:#b9c7d9; font-size:13px; }
+.net-page :is(input,select,textarea) { background:#080f1e; color:var(--text); padding:10px 12px; border:1px solid #384969; font:inherit; border-radius:8px; min-width:0; width:100%; }
+.net-page textarea { resize:vertical; }
+.net-page button { min-height:40px; max-width:100%; }
+.net-page :focus-visible,.hub :focus-visible { outline:2px solid var(--hi); outline-offset:2px; }
+.net-grid,.net-prep { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.net-prep small { grid-column:1/-1; }
+.net-wait { text-align:center; align-items:center; margin:8vh auto 0; max-width:640px; padding:30px 16px; }
+.net-wait h1 { margin:8px 0; color:var(--gold); font:800 clamp(30px,6vw,53px)/1.2 ui-monospace,monospace; letter-spacing:.08em; }
+.net-row { gap:8px; }
+.net-resume { width:100%; margin-bottom:14px; border-color:var(--hi); }
+.net-bar { margin-bottom:10px; }
+.net-bar b { color:var(--hi); margin-right:auto; }
+.net-danger,#netExit { color:#ffb1b1; }
+.net-page #netInfo,.net-page #saveStatus { color:#ffe19f; }
+#saveStatus:not(:empty) { border-left:2px solid var(--gold); background:#312832; border-radius:5px; padding:10px; margin-bottom:14px; }
+#syncKey,#deckCode,#roomCode,#inviteURL { font-family:ui-monospace,monospace; font-size:14px; }
+#roomCode { letter-spacing:.1em; text-transform:uppercase; }
+.net-page .save-current,.net-charge,.net-turn b { color:var(--hi); }
+.net-game { max-width:1290px; padding:12px; }
+.net-layout { display:grid; grid-template-columns:minmax(0,1fr) 330px; gap:16px; }
+.net-layout .board,.net-layout aside { min-width:0; }
+.net-layout aside { position:sticky; top:12px; align-self:start; max-height:calc(100dvh - 24px); overflow:auto; }
+.net-page .pile { min-height:28px; color:#b9cce7; }
+.net-layout .zone small { color:#53678b; }
+.net-layout .hand>div { flex:none; }
+.net-playable .card { box-shadow:0 0 9px #50e9ec99; outline:1px solid #61b8ed; }
+.net-turn { background:#131e36; border-radius:10px; padding:10px 14px; gap:6px; }
+.net-turn time { font-variant-numeric:tabular-nums; color:var(--gold); }
+.net-options { display:flex; flex-direction:column; gap:7px; padding:14px; }
+.net-options button { font-size:13px; font-weight:600; background-color:#203555; border-color:#324d74; }
+.net-options [aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--gold); color:var(--gold); }
+.net-options [data-move=attack],.net-options [data-move=battle] { color:#ffce87; }
+.net-options [data-move=synchro] { color:#c1abff; }
+.net-busy .net-options { pointer-events:none; opacity:.65; }
+.net-history { margin:0; padding:0 10px; list-style:none; color:#8d9cb9; font-size:12px; }
+.net-history li { padding:5px 0; border-bottom:1px solid var(--line); }
+.net-history li:first-child { color:var(--text); }
+.net-inspect { width:min(520px,94vw); max-height:85dvh; color:var(--text); }
+.net-inspect::backdrop { background:#040819cf; }
+.net-inspect section { display:flex; align-items:center; gap:12px; border-top:1px solid var(--line); padding:12px 0; }
+.net-inspect b { color:var(--gold); }
+.net-inspect p { font-size:13px; }
+@media(max-width:960px) {
+  .hub-tools button { grid-template-columns:1fr; gap:0; }
+  .hub-tools small { justify-self:start; text-align:left; }
+  .net-layout { grid-template-columns:minmax(0,1fr); gap:8px; }
+  .net-layout aside { position:static; max-height:none; }
+  .net-layout .net-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .net-layout .net-options :is(h2,h3,p) { grid-column:1/-1; }
+}
+@media(max-width:670px) {
+  .hub,.net-page { padding:16px 10px 30px; }
+  .hub-head { gap:10px; }
+  .hub-head h1 { font-size:clamp(18px,5vw,30px); }
+  .hub-head small { font-size:9px; }
+  .hub-head button { font-size:12px; padding:8px; }
+  .hub-profile { padding:9px 12px; gap:6px 12px; }
+  .hub-profile strong { flex-basis:100%; }
+  .hub-modes,.hub-tools { gap:8px; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .hub-modes button,.hub-tools button { padding:12px; }
+  .hub-modes button { min-height:110px; }
+  .hub-modes strong { font-size:16px; }
+  .hub-modes svg { margin-bottom:6px; width:22px; height:22px; }
+  .hub small:not(.hub-head small) { font-size:11px; }
+  .hub-tools { margin:12px 0; }
+  .hub-tools #mCareer { grid-column:1/-1; display:flex; justify-content:space-between; }
+  .net-grid,.net-prep { grid-template-columns:1fr; gap:0; }
+  .net-prep { gap:14px; }
+  .net-inspect { padding:12px; }
+  .net-inspect section { align-items:start; }
+  .net-turn { font-size:12px; }
+  .net-game { padding:8px 5px; }
+}

@@ -21,6 +21,36 @@
       memory.set(k, v);
       return false;
     },
+    // 恢复备份时只改动需要替换的键。先缩减再增大，避免同时占用两份进度的配额。
+    restore(entries) {
+      if (!persistent) throw new Error('浏览器存储不可用，请在允许存储的设备上恢复');
+      const changed = [];
+      const write = (key, value) => value == null ? persistent.removeItem(key) : persistent.setItem(key, value);
+      const edits = entries.map(([key, value]) => {
+        const old = persistent.getItem(key);
+        return { key, value, old, delta: (value?.length || 0) - (old?.length || 0) };
+      }).sort((a, b) => a.delta - b.delta);
+      try {
+        for (const edit of edits) {
+          if (edit.old === edit.value) continue;
+          write(edit.key, edit.value);
+          changed.push(edit);
+        }
+        for (const e of edits) memory.delete(e.key);
+      } catch (_) {
+        let recovered = true;
+        for (const edit of changed.reverse()) {
+          try { write(edit.key, edit.old); } catch (_) {
+            if (!memory.has(edit.key)) memory.set(edit.key, edit.old);
+            recovered = false;
+          }
+        }
+        const error = new Error(recovered ? '存储空间不足或写入被拒绝。已撤销操作，原存档保留。'
+          : '恢复失败，部分原进度只能保留在本页。请下载备份并检查浏览器存储。');
+        error.memoryOnly = !recovered;
+        throw error;
+      }
+    },
     removeItem(k) {
       memory.delete(k);
       try { if (persistent) persistent.removeItem(k); } catch (_) { memory.set(k, null); }
@@ -158,10 +188,86 @@
     return bonus;
   }
 
+  // 生涯沿用同一份本地存档。日期按设备所在时区计算，离线时也能换日。
+  const nat = (x) => Number.isSafeInteger(x) && x >= 0 ? x : 0;
+  const object = (x) => x && typeof x === 'object' && !Array.isArray(x) ? x : {};
+  function careerState(old, stats) {
+    const c = object(old), day = object(c.daily);
+    const legacyXP = nat(stats.duels) * 20 + nat(stats.wins) * 25 + nat(stats.hardWins) * 15 + nat(stats.synchros) * 5;
+    return {
+      xp: c.xp == null ? legacyXP : nat(c.xp), shards: c.shards == null ? 40 : nat(c.shards),
+      title: typeof c.title === 'string' ? c.title : 'rookie', streak: nat(c.streak),
+      daily: { date: day.date, counts: object(day.counts), claimed: object(day.claimed) },
+    };
+  }
+  const ACHIEVEMENTS = [
+    ['rookie', '起跑线', '开启生涯', 'level', 1],
+    ['first', '初露锋芒', '赢得对局', 'wins', 1],
+    ['sync', '同调指挥', '累计同调召唤', 'synchros', 10],
+    ['combo', '连胜车手', '最高连胜', 'bestStreak', 3],
+    ['craft', '铸卡师', '合成卡牌', 'crafted', 3],
+    ['daily', '准点出发', '领取每日挑战奖励', 'dailyClaims', 6],
+    ['learn', '战术学员', '完成不同教程或残局', 'lessons', 10],
+    ['quick', '极速先锋', '5 回合内取胜', 'quickWins', 5],
+    ['builder', '独立构筑师', '用自组卡组取胜', 'customWins', 10],
+    ['collector', '图鉴管理员', '收藏不同卡牌', 'collected', 300],
+    ['hard', '逆风领航', '击败困难 AI', 'hardWins', 20],
+    ['story', '旅程见证者', '完成本篇不同章节', 'chapters', 6],
+    ['beacon', '守灯人', '达成「夜航线」的灯塔结局', 'beacon', 1],
+    ['signal', '夜班调频员', '达成「夜航线」的电台结局', 'signal', 1],
+    ['harbor', '长夜领航员', '完成「夜航线」全部章节', 'voyage', 6],
+    ['master', '首席决斗者', '生涯等级', 'level', 25],
+  ].map(([id, name, desc, stat, goal]) => ({ id, name, desc, stat, goal }));
+  const dailyPool = [
+    ['sync', '累计同调召唤', 2], ['spells', '累计发动魔法', 3],
+    ['kills', '累计破坏对手怪兽', 3], ['best', '单回合伤害达到', 2500],
+    ['wins', '赢得任意对局', 1], ['traps', '累计发动陷阱', 2],
+  ];
+  const dayOpp = ['yusei', 'jack', 'trudge', 'kiryu', 'aki', 'crow'];
+  function dailyState(s, date) {
+    const y = date.getFullYear(), m = date.getMonth(), d = date.getDate();
+    const local = [y, String(m + 1).padStart(2, '0'), String(d).padStart(2, '0')].join('-');
+    const index = Math.floor(Date.UTC(y, m, d) / 86400000);
+    const oppKey = dayOpp[(index % dayOpp.length + dayOpp.length) % dayOpp.length];
+    const [key, goal, n] = dailyPool[(index % dailyPool.length + dailyPool.length) % dailyPool.length];
+    if (s.career.daily.date !== local) s.career.daily = { date: local, counts: {}, claimed: {} };
+    const state = s.career.daily;
+    const tasks = [
+      ['duels', '完成 1 场对局', 1, 10, 20],
+      [key, goal + ' ' + n + (key === 'best' ? ' 点' : ' 次'), n, 15, 30],
+      ['featured', '击败今日对手「' + DECKS[oppKey].name + '」', 1, 25, 50],
+    ].map(([id, name, goal, shards, xp]) => {
+      const cur = Math.min(goal, nat(state.counts[id]));
+      return { id, name, cur, goal, done: cur >= goal, claimed: !!state.claimed[id], shards, xp };
+    });
+    return { date: local, oppKey, tasks };
+  }
+  function levelOf(xp) {
+    let level = 1, progress = xp, needed = 80;
+    while (level < 99 && progress >= needed) { progress -= needed; needed += 20; level++; }
+    return { level, progress: level === 99 ? needed : progress, needed };
+  }
+  function achievements(s) {
+    const stats = { ...s.stats, collected: Object.keys(s.coll).length,
+      lessons: Object.values(s.tutorial).filter(Boolean).length, chapters: STORY.filter((x) => s.story[x.id]).length,
+      level: levelOf(s.career.xp).level, voyage: Object.values(s.campaign.cleared).filter(Boolean).length,
+      beacon: +!!s.campaign.cleared.beacon, signal: +!!s.campaign.cleared.signal };
+    return ACHIEVEMENTS.map((a) => {
+      const cur = Math.min(a.goal, nat(stats[a.stat]));
+      return { ...a, cur, unlocked: cur >= a.goal };
+    });
+  }
+  function craftCost(id) {
+    const c = Object.hasOwn(CARDS, id) && CARDS[id];
+    if (!c || !['custom', 'full'].includes(c.impl)) return 0;
+    return c.mtype === 'synchro' ? 60 : c.mtype === 'normal' ? 20 : 40;
+  }
+
   function initial() {
     const coll = {};
     for (const d of Object.values(DECKS)) for (const id of d.main.concat(d.extra)) coll[id] = Math.max(coll[id] || 0, 3);
-    return { v: 1, gems: 300, coll, stats: {}, claimed: {}, story: {}, tutorial: {}, history: [], replays: [] };
+    return { v: 1, gems: 300, coll, stats: {}, claimed: {}, story: {}, tutorial: {}, history: [], replays: [],
+      career: careerState(null, {}), campaign: { cleared: {}, selected: 'dock' } };
   }
 
   const Progress = {
@@ -178,6 +284,9 @@
         const value = old[field];
         if (value && typeof value === 'object' && !Array.isArray(value)) this.s[field] = value;
       }
+      this.s.career = careerState(old.career, this.s.stats);
+      const campaign = object(old.campaign);
+      this.s.campaign = { cleared: object(campaign.cleared), selected: typeof campaign.selected === 'string' ? campaign.selected : 'dock' };
       if (Array.isArray(old.history)) this.s.history = old.history.slice(0, 30);
       if (Array.isArray(old.replays)) {
         this.s.replays = old.replays.filter((r) => r && typeof r.id === 'string' && Array.isArray(r.events)).slice(0, 8);
@@ -207,6 +316,35 @@
     stat(k) { const s = this.get(); if (k === 'collected') return Object.keys(s.coll).length; return s.stats[k] || 0; },
     bump(k, n, isMax) { const s = this.get(); s.stats[k] = isMax ? Math.max(s.stats[k] || 0, n) : (s.stats[k] || 0) + (n == null ? 1 : n); },
     event(k, n) { this.bump(k, n); this.save(); },
+    // 生涯、每日挑战与收藏合成
+    profile() {
+      const s = this.get(), c = s.career;
+      const title = achievements(s).find((x) => x.id === c.title && x.unlocked) || ACHIEVEMENTS[0];
+      return { ...levelOf(c.xp), title: title.name, titleId: title.id, xp: c.xp, shards: c.shards, streak: c.streak };
+    },
+    achievements() { return achievements(this.get()); },
+    equipTitle(id) {
+      if (!this.achievements().some((x) => x.id === id && x.unlocked)) return false;
+      this.get().career.title = id; this.save(); return true;
+    },
+    daily(date = new Date(Date.now())) { return dailyState(this.get(), date); },
+    claimDaily(id, expectedDay, date = new Date(Date.now())) {
+      const day = this.daily(date);
+      const task = day.tasks.find((t) => t.id === id);
+      if ((expectedDay && day.date !== expectedDay) || !task || !task.done || task.claimed) return null;
+      const c = this.get().career;
+      c.daily.claimed[id] = true;
+      c.shards += task.shards; c.xp += task.xp; this.bump('dailyClaims'); this.save();
+      return { shards: task.shards, xp: task.xp };
+    },
+    craftCost,
+    craft(id) {
+      const s = this.get(), cost = craftCost(id);
+      if (!cost || nat(s.coll[id]) >= 3 || s.career.shards < cost) return false;
+      s.career.shards -= cost;
+      s.coll[id] = nat(s.coll[id]) + 1;
+      this.bump('crafted'); this.save(); return true;
+    },
     // 任务状态
     missions() {
       return MISSIONS.map((m) => {
@@ -244,9 +382,11 @@
       return out;
     },
     // 对局结束结算
-    recordDuel(r) {
+    recordDuel(r, date = new Date(Date.now())) {
       // r: { win, hard, myDeckKey, oppKey, custom, turns, lpLost, synchros:[ids], kills, traps, spells, bestTurnDamage, storyId }
       const s = this.get();
+      const beforeTitles = new Set(this.achievements().filter((x) => x.unlocked).map((x) => x.id));
+      const today = this.daily(date), c = s.career, level = levelOf(c.xp).level;
       const before = new Set(this.missions().filter((m) => m.done).map((m) => m.id));
       const gems = r.win ? (r.hard ? DUEL_GEMS.hardWin : DUEL_GEMS.win) : DUEL_GEMS.loss;
       s.gems += gems;
@@ -271,9 +411,23 @@
       s.history.unshift({ t: Date.now(), win: !!r.win, opp: r.oppKey, mine: r.myDeckKey, turns: r.turns });
       s.history = s.history.slice(0, 30);
       if (r.report) { s.replays.unshift(r.report); s.replays = s.replays.slice(0, 8); }
+      c.streak = r.win ? c.streak + 1 : 0;
+      this.bump('bestStreak', c.streak, true);
+      const sync = r.synchros?.length || 0;
+      const xp = 20 + (r.win ? (r.hard ? 40 : 25) : 0) + Math.min(4, sync) * 5;
+      const shards = r.win ? (r.hard ? 12 : 8) : 4;
+      c.xp += xp; c.shards += shards;
+      const counts = c.daily.counts;
+      for (const [id, delta] of Object.entries({ duels: 1, wins: +!!r.win, sync, kills: r.kills, spells: r.spells, traps: r.traps,
+        featured: +(r.win && r.oppKey === today.oppKey) })) counts[id] = nat(counts[id]) + nat(delta);
+      counts.best = Math.max(nat(counts.best), nat(r.bestTurnDamage));
+      const profile = this.profile();
+      const career = { xp, shards, level: profile.level, title: profile.title, levelUp: profile.level > level,
+        achievements: this.achievements().filter((a) => a.unlocked && !beforeTitles.has(a.id)).map((a) => a.name),
+        dailyDone: this.daily(date).tasks.filter((t, i) => t.done && !today.tasks[i].done).length };
       const saved = this.save();
       const newly = this.missions().filter((m) => m.done && !before.has(m.id));
-      return { newly, story, gems, saved };
+      return { newly, story, gems, saved, career };
     },
     replays() { return this.get().replays || []; },
     replay(id) { return this.replays().find((r) => r.id === id) || null; },

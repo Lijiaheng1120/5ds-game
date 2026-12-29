@@ -93,3 +93,16 @@ test('反复完成对战可持续获得宝石并达成 2000 种收藏任务', ()
   assert.equal(p.claim('coll2000'), 1500);
   assert.equal(p.claim('coll2000'), 0);
 });
+
+test('恢复存档写满时不预删原进度，并还原已改动的卡组', () => {
+  const original = { 'ygo-progress-v1': '{"gems":100}', 'ygo-decks': '[{"id":"original"}]' };
+  const disk = new Map(Object.entries(original));
+  const p = progressWith({ getItem: (k) => disk.get(k) ?? null, removeItem: (k) => disk.delete(k), setItem: (k, v) => {
+    if (k === 'ygo-progress-v1') throw new Error('quota');
+    disk.set(k, v);
+  } });
+  assert.throws(() => p.storage.restore([['ygo-progress-v1', '{"gems":1000}'], ['ygo-decks', '[]']]), /已撤销/);
+  assert.deepEqual(Object.fromEntries(disk), original);
+  assert.equal(p.load().gems, 100);
+  assert.equal(p.storage.temporary, false);
+});

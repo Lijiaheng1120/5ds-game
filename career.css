@@ -1,0 +1,146 @@
+/* 生涯与夜航线。沿用主界面颜色和卡牌组件。 */
+.cr-page { width:min(1060px,100%); margin:auto; padding:20px clamp(12px,3vw,32px) 52px; }
+.cr-page h1,.cr-page h2,.cr-page p { margin:0; }
+.cr-page h1 { font-size:28px; letter-spacing:.05em; }
+.cr-page h2 { font-size:19px; }
+.cr-page small,.cr-note,.cr-identity span,.cr-detail p,.voy-intro { color:#adbad6; }
+.cr-page small,.cr-note { font-size:12px; }
+.cr-note { line-height:1.75; }
+.cr-page button,.cr-page select,.cr-filter input[type=search] { min-height:40px; }
+.cr-page select,.cr-filter input[type=search] { background:#0a1123; color:var(--text); border:1px solid #374a70; border-radius:8px; font:inherit; padding:8px 10px; min-width:0; }
+.cr-page progress { appearance:none; display:block; width:100%; height:6px; background:#293655; border:0; border-radius:6px; overflow:hidden; accent-color:var(--hi); }
+.cr-page progress::-webkit-progress-bar { background:#293655; }
+.cr-page progress::-webkit-progress-value { background:linear-gradient(90deg,#4979fa,var(--hi)); border-radius:6px; }
+.cr-page progress::-moz-progress-bar { background:var(--hi); border-radius:6px; }
+.cr-panel,.cr-header,.voy-sky { border:1px solid #304269; background:linear-gradient(140deg,#172443,#0c1429); border-radius:15px; padding:22px; min-width:0; }
+.cr-header,.cr-stats,.cr-tabs,.cr-rival,.cr-count,.cr-heading,.cr-buttons,.cr-detail,.cr-pager,.cr-filter,.voy-action { display:flex; align-items:center; gap:12px; }
+.cr-header { gap:24px; padding:26px 30px; background:radial-gradient(ellipse at 2% 0%,#24487c,transparent 70%),linear-gradient(115deg,#0d1c35,#111531); }
+.cr-level { position:relative; display:grid; align-content:center; justify-items:center; width:86px; aspect-ratio:1; border-radius:50%; background:radial-gradient(circle closest-side,#111b34 87%,transparent 89%),conic-gradient(var(--hi) var(--filled),#406399 0); }
+.cr-level small,.cr-rival span,.cr-heading>small:first-child,.cr-identity>small,.voy-goal small,.cr-duel>small { color:var(--hi); }
+.cr-level strong { font-size:34px; line-height:1.1; }
+.cr-identity { width:min(30%,265px); }
+.cr-identity progress { margin:6px 0 4px; }
+.cr-identity span { font-size:12px; }
+.cr-stats { margin-left:auto; text-align:center; gap:0; }
+.cr-stats>div { min-width:90px; padding-inline:15px; border-left:1px solid #344971; }
+.cr-stats b { display:block; font-size:23px; }
+#crShards,.cr-cards em,.cr-lit .cr-heading span,.voy-goal span,.voy-sky small { color:var(--gold); }
+.cr-tabs { margin:24px 0 18px; border-bottom:1px solid #354565; }
+.cr-tabs button { padding:10px 18px; background:none; border:0; border-radius:0; border-bottom:3px solid transparent; color:#afbed8; font-weight:600; }
+.cr-tabs button[aria-pressed=true] { color:var(--hi); border-color:var(--hi); }
+.cr-grid,.voy-board { display:grid; grid-template-columns:1.5fr 1fr; gap:16px; }
+.cr-heading,.cr-rival { justify-content:space-between; }
+.cr-heading,.cr-filter,.cr-pager { flex-wrap:wrap; }
+.cr-page p.cr-notice:not(:empty),.voy-outro { padding:12px; margin:12px 0; border-radius:8px; background:#103035; color:#89e9c4; }
+.cr-task { display:grid; grid-template-columns:34px minmax(0,1fr) auto; align-items:center; gap:14px; padding:19px 0; margin-bottom:6px; border-bottom:1px solid var(--line); }
+.cr-task>i { display:grid; place-items:center; border:1px solid #36588a; border-radius:10px; background:#1c3153; color:var(--hi); width:34px; height:34px; font:22px system-ui; }
+.cr-done>i { color:var(--green); border-color:#297b68; background:#14383a; }
+.cr-task button:disabled,.cr-badges button:disabled { opacity:.68; }
+.cr-count { font-size:12px; white-space:nowrap; margin:5px 0; }
+.cr-count progress { max-width:185px; flex:1; }
+.cr-tasks .cr-note { margin-top:14px; }
+.cr-rival { margin:10px 0 18px; }
+.cr-rival .card { cursor:default; }
+.cr-rival p { margin-top:12px; color:#b6c3dd; font-size:13px; }
+.cr-rival h2 { margin-bottom:5px; font-size:21px; }
+.cr-duel label,.voy-action label { display:flex; align-items:center; gap:12px; }
+.cr-duel label { margin:10px 0; }
+.cr-duel select,.voy-action select,.voy-action label { min-width:0; flex:1; }
+#crPlay { width:100%; margin-top:8px; }
+.cr-badges,.cr-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,218px),1fr)); gap:12px; margin-top:16px; }
+.cr-badges article { display:flex; flex-direction:column; padding:16px; gap:12px; }
+.cr-badges p { flex:1; color:#abb9d4; font-size:13px; }
+.cr-badges span { color:#97a9c8; font-size:12px; }
+.cr-lit { border-color:#99733d; background:linear-gradient(142deg,#413027,#171b31 80%); }
+.cr-content>.cr-note { margin:8px 0; }
+.cr-filter { margin:16px 0; }
+.cr-filter label { display:flex; align-items:center; gap:6px; min-height:38px; }
+.cr-filter input[type=search] { flex:1; }
+.cr-filter input[type=checkbox] { width:17px; height:17px; accent-color:var(--hi); }
+.cr-pager>span { margin-right:auto; font-size:13px; color:#acbfda; }
+.cr-cards button { display:flex; align-items:center; text-align:left; padding:10px; background:var(--panel); gap:12px; }
+.cr-cards button>span { display:grid; gap:8px; }
+.cr-cards em,.voy-list em { font-style:normal; font-size:12px; }
+.cr-dialog { border:1px solid #47628e; border-radius:16px; padding:22px; background:#131e35; color:var(--text); width:min(650px,94vw); }
+.cr-dialog::backdrop { background:#030919d9; }
+.cr-detail { gap:20px; }
+.cr-detail p { margin:12px 0; line-height:1.65; }
+.cr-detail h2 { margin-top:4px; }
+.voy-sky { background:linear-gradient(119deg,#101930 13%,#204668 74%,#36617a); position:relative; overflow:hidden; padding:26px; }
+.voy-sky svg { position:absolute; height:100%; bottom:0; right:0; }
+.voy-sky>div { position:relative; }
+.voy-sky h1 { font-size:36px; letter-spacing:.22em; margin:3px 0; }
+.voy-sky span { color:#c9d7e7; }
+.voy-board { grid-template-columns:minmax(255px,30%) 1fr; margin-top:16px; align-items:start; }
+.voy-list { display:grid; gap:8px; }
+.voy-list h2 { margin-bottom:8px; }
+.voy-list button { display:flex; align-items:center; text-align:left; gap:12px; background:#101a32; padding:11px; }
+.voy-list button[aria-pressed=true] { background:#173855; border-color:#4996c7; }
+.voy-list b { color:var(--hi); min-width:30px; font-size:13px; }
+.voy-list small,.voy-goal strong { display:block; }
+.voy-list em { color:#a1c1d9; margin-left:auto; }
+.voy-list .cr-note { margin-top:6px; }
+.voy-log:focus { outline:none; }
+.voy-log h2 { font-size:25px; margin:8px 0; }
+.voy-intro,.voy-log blockquote,.voy-outro { line-height:1.8; }
+.voy-log .cr-rival { padding:14px 16px; margin:14px 0; background:#0c162c; border-radius:12px; }
+.voy-log blockquote { margin:8px 0 0; }
+.voy-goal { padding-left:12px; border-left:3px solid var(--hi); }
+.voy-goal strong { margin:2px 0 6px; font-size:16px; }
+.voy-goal span { font-size:13px; }
+.voy-action { margin-top:20px; }
+.voy-outro p { margin:4px 0; color:#c0ddd8; }
+.voy-outro button { margin:6px 6px 0 0; }
+@media (max-width:800px) {
+  .cr-header,.cr-panel { padding:16px; }
+  .cr-header { gap:15px; }
+  .cr-grid,.voy-board { grid-template-columns:100%; }
+  .voy-list { grid-template-columns:1fr 1fr; }
+  .voy-list h2,.voy-list .cr-note { grid-column:1 / -1; }
+  .voy-list button { gap:6px; }
+  .cr-stats>div { min-width:78px; padding-inline:10px; }
+}
+@media (max-width:620px) {
+  .cr-page { padding-top:12px; }
+  .cr-page button { min-height:42px; padding:7px 10px; }
+  .cr-header { flex-wrap:wrap; }
+  .cr-level { width:72px; }
+  .cr-identity { flex:1; }
+  .cr-identity h1 { font-size:23px; }
+  .cr-stats { width:100%; border-top:1px solid #334872; padding-top:10px; }
+  .cr-stats>div { flex:1; }
+  .cr-stats>div:first-child { border-left:0; }
+  .cr-tabs { margin:12px 0; gap:4px; }
+  .cr-tabs button { flex:1; padding:7px 2px; font-size:13px; }
+  .cr-task { gap:10px; grid-template-columns:minmax(0,1fr) auto; padding:14px 0; }
+  .cr-task>i { display:none; }
+  .cr-filter input[type=search] { flex-basis:100%; }
+  .cr-filter select { flex:1; }
+  .cr-cards,.cr-badges { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .cr-badges article { padding:10px; gap:8px; }
+  .cr-cards button { flex-direction:column; text-align:center; gap:6px; }
+  .cr-cards button>span { gap:3px; }
+  .cr-dialog { padding:14px; }
+  .cr-detail { flex-direction:column; gap:10px; }
+  .cr-detail .card { font-size:12px; }
+  .cr-buttons button { flex:1; }
+  .voy-sky { padding:16px; }
+  .voy-sky svg { right:-70px; opacity:.85; }
+  .voy-sky>div { text-shadow:0 1px 5px #081225; }
+  .voy-sky h1 { font-size:29px; }
+  .voy-sky span { font-size:12px; }
+  .voy-list { padding:12px; }
+  .voy-list h2,.voy-list .cr-note { margin:0; }
+  .voy-list button { padding:7px; font-size:13px; flex-wrap:wrap; }
+  .voy-list b { min-width:24px; font-size:11px; }
+  .voy-list small { font-size:11px; }
+  .voy-action { flex-direction:column; align-items:stretch; }
+  .voy-log .cr-rival { padding:10px; }
+  .voy-log .card { font-size:7px; }
+}
+@media (max-width:370px) {
+  .cr-page .cr-pager { gap:5px; }
+  .cr-page .cr-pager button { padding-inline:6px; }
+  .voy-list em { display:none; }
+  .voy-list span { flex:1; }
+}
