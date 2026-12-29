@@ -168,7 +168,7 @@
         if (!(w === zone || (w === 'both' && zone !== 'field'))) return;
         if ((c.used && c.used['g' + i]) || (!f.perCopy && this.gOnce && this.gOnce[p + ':' + c.def.id + ':' + i] === this.turn)) return;
         if (!this.gConds(p, f.conds, c) || !this.gCostOk(p, f.cost, c)) return;
-        const ctx = f.cost?.tribute1 ? { releasesZone: true } : undefined;
+        const ctx = f.cost?.tribute1 || f.cost?.tributeSelf || f.cost?.sendSelf ? { releasesZone: true } : undefined;
         if (!this.gCanActs(p, f.acts, c, ctx)) return;
         const lbl = zone === 'hand' ? '从手牌发动效果' : zone === 'gy' ? '从墓地发动效果' : '发动效果';
         out.push({ card: c, key: 'g:ign:' + i, label: lbl, desc: this.gActsText(f.acts) });
@@ -286,7 +286,7 @@
       op.deck.unshift(op.hand.splice(Math.floor(this.rand() * op.hand.length), 1)[0]);
       this.log(a.def.name + ' 将对方随机 1 张手牌放回卡组顶');
     }
-    if (info.dealt > 0 && this.zoneOf(a)) await this.gTrig(a, 'hit');
+    if (info.dealt > 0 && this.zoneOf(a)) await this.gTrig(a, 'hit', { dealt: info.dealt, opponent: t });
     if (t && info.tDestroyed && this.zoneOf(a)) await this.gTrig(a, 'battleKill', { killed: t, killedAtk: info.tAtk });
     if (t && info.tDestroyed) await this.gTrig(t, 'battleDied');
     if (info.aDestroyed) await this.gTrig(a, 'battleDied');

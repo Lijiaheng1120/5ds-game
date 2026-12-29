@@ -105,12 +105,12 @@
         return;
       }
       await this.fx({ type: 'destroy', card: c, style: style || (why && why.includes('解放') ? 'tribute' : 'destroy') });
-      const ctl0 = this.controllerOf(c);
+      const ctl0 = this.controllerOf(c), wasFaceUp = c.faceUp;
       if (this.stats && ctl0 != null && ctl0 !== this.current && c.def.kind === 'monster' && style !== 'tribute') this.stats[this.current].kills++;
       this.toGY(c, why);
       if (c.def.pool && c.def.kind === 'monster' && !this.over() && this.P(c.owner).gy.includes(c)) {
         c.lastCtl = ctl0;
-        await this.gTrig(c, 'died', { tribute, battle });
+        await this.gTrig(c, 'died', { tribute, battle, wasFaceUp });
       }
     }
     async hurt(p, n, why) {
@@ -142,7 +142,7 @@
       return r === true;
     }
 
-    level(c) { return (c.lvSet || c.def.level || 0) + (c.used?.roadBonus || 0); }
+    level(c) { return (c.used?.levelOverride || c.lvSet || c.def.level || 0) + (c.used?.roadBonus || 0) + (c.used?.levelDelta || 0); }
     materialLevel(c, sc) { return Cards.Materials.level(c.def, sc.def, this.level(c)); }
     handZero(p) { return this.P(p).hand.length === 0; }
     isInf(c) { return c && c.def.archetype === 'infernity'; }
@@ -212,6 +212,7 @@
       if (why) this.log(`🪦 ${c.def.name} ${why}`);
     }
     resetCard(c) {
+      c.tributeSummoned = false;
       c.faceUp = false; c.pos = 'atk'; c.atkMod = 0; c.defMod = 0; c.tempAtk = 0; c.attacks = 0;
       c.summonKind = null; c.summonTurn = -1; c.posChanged = false; c.used = {}; c.lvSet = 0; c.tunerTurn = -1; c.negTurn = -1; c.noTribAtk = null; c.equipTo = null; c.shield1 = false;
     }
@@ -340,11 +341,15 @@
     }
 
     // ---------- 召唤 ----------
+    doubleTributes(p, c) {
+      if (this.level(c) < 7) return [];
+      return this.faceUpMonsters(p).filter((m) => m.negTurn !== this.turn && m.def.doubleFor && this.gMatch(c, m.def.doubleFor));
+    }
     tributesNeeded(p, c) {
       const lv = this.level(c);
       if (this.P(p).noTribute) return 0;
       if (c.def.pool && lv >= 5 && this.gNoTribute(p, c)) return 0;
-      return lv >= 7 ? 2 : lv >= 5 ? 1 : 0;
+      return lv >= 7 && !this.doubleTributes(p, c).length ? 2 : lv >= 5 ? 1 : 0;
     }
 
     canNormalSummon(p, c) {
@@ -363,19 +368,24 @@
       const pl = this.P(p);
       const c = pl.hand.find((x) => x.uid === handUid);
       if (!c || !this.canNormalSummon(p, c)) return { ok: false, err: '不能通常召唤' };
-      const need = this.tributesNeeded(p, c);
+      let need = this.tributesNeeded(p, c);
       let tributes = opt.tributes;
       let released = [];
+      const faceUpReleased = new Set();
       if (need > 0) {
+        const doubles = this.doubleTributes(p, c);
+        if (doubles.length && tributes?.length === 2) need = 2;
+        const eligible = doubles.length && need === 1 ? doubles : this.allMonsters(p);
         if (!tributes) {
           tributes = await this.choose(p, { kind: 'tribute', prompt: `选择 ${need} 只解放的怪兽`, min: need, max: need,
-            options: this.allMonsters(p).map((m) => ({ label: m.faceUp ? m.def.name : '里侧怪兽(' + m.def.name + ')', value: m.uid, card: m })) });
+            options: eligible.map((m) => ({ label: m.faceUp ? m.def.name : '里侧怪兽(' + m.def.name + ')', value: m.uid, card: m })) });
         }
         if (!tributes || tributes.length !== need || new Set(tributes).size !== need) return { ok: false, err: '解放数量不对' };
-        released = tributes.map((uid) => pl.monsters.find((x) => x && x.uid === uid));
+        released = tributes.map((uid) => eligible.find((x) => x.uid === uid));
         if (released.some((m) => !m)) return { ok: false, err: '解放目标无效' };
         // 先完成上级召唤，再开放送墓效果，避免解放素材抢占空位或把待召唤的卡提前特召。
         for (const m of released) {
+          if (m.faceUp) faceUpReleased.add(m);
           await this.fx({ type: 'destroy', card: m, style: 'tribute' });
           this.toGY(m, '被解放');
         }
@@ -391,13 +401,14 @@
         await this.summonFx(c, 'set');
       } else {
         this.place(p, c, 'atk', 'normal');
+        if (need > 0) c.tributeSummoned = true;
         this.log(`🌟 ${pl.name} 通常召唤 ${c.def.name}（${this.atk(c)}）`);
         await this.summonFx(c, need > 0 ? 'tribute' : 'normal');
         await this.onNormalSummon(p, c);
       }
       for (const m of released) if (m.def.pool && this.P(m.owner).gy.includes(m)) {
         m.lastCtl = p;
-        await this.gTrig(m, 'died', { tribute: true });
+        await this.gTrig(m, 'died', { tribute: true, forSummon: true, wasFaceUp: faceUpReleased.has(m) });
       }
       this.changed();
       return { ok: true };
@@ -465,6 +476,7 @@
       this.log(`🔄 ${this.P(p).name} 反转召唤 ${c.def.name}`);
       this.changed();
       await this.gTrig(c, 'flip');
+      if (this.zoneOf(c)) await this.gTrig(c, 'flipSummon');
       if (this.zoneOf(c)) await this.gOnSummonTraps(this.opp(p), c, 'normal');
       return { ok: true };
     }
@@ -473,6 +485,7 @@
       const c = this.allMonsters(p).find((x) => x.uid === uid);
       if (!c || this.current !== p || this.phase !== 'main' || !c.faceUp || c.posChanged || c.summonTurn === this.turn || c.attacks > 0) return { ok: false, err: '不能改变表示形式' };
       c.pos = c.pos === 'atk' ? 'def' : 'atk'; c.posChanged = true;
+      if (c.pos === 'def') await this.gTrig(c, 'toDefense');
       this.log(`↕️ ${c.def.name} 变为${c.pos === 'atk' ? '攻击' : '守备'}表示`);
       this.changed();
       return { ok: true };
@@ -988,6 +1001,10 @@
         t = opps.find((x) => x.uid === targetUid);
         if (!t) return { ok: false, err: '目标无效' };
       }
+      if (a.def.attackCost && a.negTurn !== this.turn) {
+        this.P(p).lp -= a.def.attackCost;
+        this.log(a.def.name + ' 支付 ' + a.def.attackCost + ' LP 发动攻击');
+      }
       a.attacks += 1;
       this.log(`🗡 ${a.def.name}（${this.atk(a)}）攻击 ${t ? (t.faceUp ? t.def.name : '里侧怪兽') : '直接攻击'}`);
       this.changed();
@@ -1021,7 +1038,7 @@
       if (!t) {
         await this.fx({ type: 'clash', attacker: a, target: null, p });
         const dd = res.noDamage ? 0 : this.atk(a, { battleBonus: a.negTurn === this.turn ? 0 : a.def.directBonus });
-        const dealt = await this.hurt(o, dd, a.def.name + ' 直接攻击');
+        const dealt = await this.hurt(o, this.gHas(a, 'doubleDirect') ? dd * 2 : dd, a.def.name + ' 直接攻击');
         if (!this.over()) await this.gAfterBattle(p, a, null, { dealt });
         this.changed();
         return { ok: true };
@@ -1127,6 +1144,7 @@
       if (!t.faceUp) { t.faceUp = true; this.log(`里侧怪兽翻开：${t.def.name}（${this.atk(t)}/${this.defv(t)}）`); this.changed(); await this.fx({ type: 'flip', card: t }); await this.gTrig(t, 'flip'); if (!this.zoneOf(t) || !this.zoneOf(a) || this.over()) return; }
 
       // 伤害计算前效果
+      if (await this.beforeMonsterDamage(a, t, wasDef)) return;
       if (a.id === 'catastor' || t.id === 'catastor') {
         const victim = a.id === 'catastor' ? t : a;
         const actor = a.id === 'catastor' ? p : o;
@@ -1152,22 +1170,26 @@
       let bonus = 0;
       if (a.id === 'nitro_warrior' && this.P(p).spellUsed && !a.used.nitro) { a.used.nitro = true; bonus = 1000; this.log('氮气战士：攻击力 +1000！'); await this.effectFx(a, '这回合发动过魔法！氮气全开，攻击力 +1000！'); }
 
-      const av = this.atk(a, { battleBonus: bonus });
+      const av = this.atk(a, { battleBonus: bonus + this.duelBonus(a, t, true) });
       // 送墓会重置表侧状态，先按伤害计算时的效果决定是否免伤。
       const attackerSafe = this.gHas(a, 'noDmg');
       const targetSafe = res.noDamage || this.gHas(t, 'noDmg');
+      const attackFactor = this.gHas(a, 'halfBattle') ? 0.5 : 1;
+      const targetFactor = this.gHas(t, 'halfBattle') ? 0.5 : 1;
+      const counterFactor = this.gHas(t, 'doubleCounter') ? 2 : 1;
+      const negA = a.negTurn === this.turn, negT = t.negTurn === this.turn;
       this.usedShield = false;
       const tWasDef = wasDef, tAtk = t.def.atk, targetAtk = this.atk(t);
-      let dealt = 0;
+      let dealt = 0, counter = 0;
       await this.fx({ type: 'clash', attacker: a, target: t, p, av });
       if (!wasDef) {
-        const tv = this.atk(t);
+        const tv = this.atk(t, { battleBonus: this.duelBonus(t, a, false) });
         if (av > tv) {
           if (!this.battleIndestructible(t, a)) await this.kill(t, '被战斗破坏');
-          if (!targetSafe) dealt = await this.hurt(o, av - tv, '战斗');
+          if (!targetSafe) dealt = await this.hurt(o, Math.floor((av - tv) * targetFactor), '战斗');
         } else if (av < tv) {
           if (!this.battleIndestructible(a, t)) await this.kill(a, '被战斗破坏');
-          if (!attackerSafe) await this.hurt(p, tv - av, '战斗');
+          if (!attackerSafe) counter = await this.hurt(p, Math.floor((tv - av) * attackFactor * counterFactor), '战斗');
         } else if (av > 0) {
           if (!this.battleIndestructible(t, a)) await this.kill(t, '同归于尽');
           if (!this.battleIndestructible(a, t)) await this.kill(a, '同归于尽');
@@ -1177,9 +1199,9 @@
         if (av > dv) {
           if (!this.battleIndestructible(t, a)) await this.kill(t, '被战斗破坏');
           const dwarf = this.handZero(p) && this.faceUpMonsters(p).some((m) => m.id === 'infernity_dwarf');
-          if ((a.def.pierce || a.presetPierce || dwarf) && !targetSafe) dealt = await this.hurt(o, av - dv, '贯通');
+          if (((a.def.pierce && !negA) || a.presetPierce || dwarf) && !targetSafe) dealt = await this.hurt(o, Math.floor((av - dv) * targetFactor), '贯通');
         } else if (av < dv) {
-          if (!attackerSafe) await this.hurt(p, dv - av, '反弹');
+          if (!attackerSafe) counter = await this.hurt(p, Math.floor((dv - av) * attackFactor * counterFactor), '反弹');
         }
       }
       if (this.laterFx) { const lf = this.laterFx; this.laterFx = null; await this.effectFx(lf.card, lf.text); }
@@ -1216,7 +1238,7 @@
           if (n > 0) { await this.effectFx(a, `吞噬意念！回复 ${n} 点 LP。`); this.P(p).lp += n; this.log(`💚 ${this.P(p).name} 回复 ${n} LP → ${this.P(p).lp}`); await this.fx({ type: 'heal', p, n }); }
         }
       }
-      await this.gAfterBattle(p, a, t, { dealt, tDestroyed, aDestroyed, tAtk, targetAtk });
+      await this.gAfterBattle(p, a, t, { dealt, counter, tDestroyed, aDestroyed, tAtk, targetAtk, negA, negT });
       if (this.over()) return;
       if (a.id === 'red_dragon' && wasDef && this.allMonsters(p).includes(a)) {
         const defs = this.allMonsters(o).filter((x) => x.pos === 'def');
@@ -1249,5 +1271,11 @@
   }
 
   const api = { Duel, RULES, rng };
-  if (typeof module !== 'undefined' && module.exports) { module.exports = api; require('./generic.js'); require('./chain.js'); require('./presets.js'); } else root.YGOEngine = api;
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+    require('./generic.js');
+    require('./chain.js');
+    require('./presets.js');
+    Cards.installWave(Duel);
+  } else root.YGOEngine = api;
 })(this);

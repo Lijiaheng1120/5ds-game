@@ -77,6 +77,15 @@ async function desktop(browser, baseURL) {
     }
     assert.ok(counts[0] > 1600 && counts[1] > counts[0] && counts[2] > counts[1]);
     await page.selectOption('#fMode', 'ready');
+    await page.click('#fFresh');
+    const fresh = await page.evaluate(() => Object.values(YGOCards.CARDS).filter((c) => c.batch === '2.1').length);
+    assert.ok(fresh >= 400);
+    assert.ok((await page.innerText('#pageBar')).includes('筛出 ' + fresh + ' 张'));
+    await page.click('.bfilter [data-kind="synchro"]');
+    await page.fill('#dQ', '三叉龙');
+    await page.waitForSelector('#pool .pc[data-id="p52687916"]');
+    await page.click('#fFresh');
+    await page.click('.bfilter [data-kind="all"]');
     await page.fill('#dQ', '黑羽');
     await page.waitForSelector('#pool .pc[data-id="p2009101"]');
     await page.click('#dBack');
@@ -123,7 +132,16 @@ async function desktop(browser, baseURL) {
     await page.click('#tbHome');
     await page.click('#mFree');
     await page.click('.hero[data-k="crow"][data-side="mine"]');
+    await page.click('[data-plan="crow"]');
+    assert.match(await page.innerText('#dStat'), /卡组合规/);
+    await page.selectOption('#dTpl', 'classic-yusei');
+    await page.waitForSelector('#dList [data-id="defense_draw"]');
+    await page.selectOption('#dTpl', 'yusei');
+    await page.waitForSelector('#dList [data-id="p52687916"]');
+    await page.click('#dBack');
+    await page.check('input[name=lv][value=hard]');
     await page.click('.hero[data-k="aki"][data-side="opp"]');
+    assert.ok(await page.isChecked('input[name=lv][value=hard]'));
     await page.click('#bStart');
     await page.waitForSelector('#bEnd:enabled');
     assert.equal(await page.locator('#p0 .hand .card').count(), 5);

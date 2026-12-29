@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Duel } = require('../src/engine.js');
-const { DECKS } = require('../src/cards.js');
+const { DECKS, CLASSIC_DECKS } = require('../src/cards.js');
 const Report = require('../src/report.js');
 
 const ctl = { choose: async (_d, _p, req) => req.optional ? [] : [req.options[0].value] };
@@ -16,7 +16,7 @@ test('战报事件分类覆盖召唤、同调、攻击、伤害和胜负', () =>
 });
 
 test('战报快照隐藏对手盖卡身份，但保留自己盖卡信息', async () => {
-  const d = new Duel({ decks: [DECKS.yusei, DECKS.jack], first: 0, seed: 3, controllers: [ctl, ctl] });
+  const d = new Duel({ decks: [CLASSIC_DECKS.yusei, CLASSIC_DECKS.jack], first: 0, seed: 3, controllers: [ctl, ctl] });
   await d.start();
   const own = d.P(0).hand.find((c) => c.def.kind === 'trap');
   const opp = d.P(1).hand.find((c) => c.def.kind === 'trap');
@@ -65,7 +65,7 @@ test('进度系统只保留最近8份完整战报', () => {
 test('防御抽卡触发卡组抽空时，胜负后的普通日志不影响战报结算', async () => {
   const events = [], { setup } = require('../src/tutorial.js');
   const activate = { choose: async (_d, _p, req) => [req.options[0].value] };
-  const d = new Duel({ decks: [DECKS.yusei, DECKS.jack], first: 1, shuffle: false, controllers: [activate, ctl],
+  const d = new Duel({ decks: [CLASSIC_DECKS.yusei, CLASSIC_DECKS.jack], first: 1, shuffle: false, controllers: [activate, ctl],
     setup: setup({ first: 1, turnBefore: 1, players: [{ st: ['defense_draw'] }, { monsters: ['mad_archfiend'] }] }),
     onLog: (m) => events.push(Report.capture(d, 0, m)) });
   await d.start();

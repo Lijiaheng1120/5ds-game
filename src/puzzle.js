@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
   const node = typeof module !== 'undefined' && module.exports;
-  const { CARDS, DECKS } = node ? require('./cards') : root.YGOCards;
+  const { CARDS, DECKS, CLASSIC_DECKS } = node ? require('./cards') : root.YGOCards;
   const Tutorial = node ? require('./tutorial') : root.YGOTutorial;
   const Progress = node ? require('./progress') : root.YGOProgress;
   const Report = node ? require('./report') : root.YGOReport;
@@ -14,7 +14,7 @@
     monsters: [], st: [], hand: [], gy: [], top: [] });
 
   function sample(kind = 'win') {
-    const me = side('yusei'), opp = side('jack');
+    const me = side('yusei', CLASSIC_DECKS.yusei), opp = side('jack', CLASSIC_DECKS.jack);
     const puzzle = { name: '最后一击', goal: 'win', turns: 1, threshold: 1000, target: 'junk_warrior', hard: false, players: [me, opp] };
     if (kind === 'empty') { puzzle.name = '我的残局'; return puzzle; }
     if (kind === 'synchro') {

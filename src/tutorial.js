@@ -1,7 +1,8 @@
 (function (root) {
   'use strict';
   const Cards = (typeof module !== 'undefined' && module.exports) ? require('./cards.js') : root.YGOCards;
-  const { CARDS, DECKS } = Cards;
+  // 固定教学局面需要指定起手、额外与牌序。
+  const { CARDS, CLASSIC_DECKS: DECKS } = Cards;
 
   function deck(baseKey, required, extra) {
     const base = DECKS[baseKey];

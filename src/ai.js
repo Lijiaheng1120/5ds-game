@@ -4,6 +4,7 @@
 
   // 隐藏信息：AI 推演时看不到对手的手牌、里侧卡和卡组顺序
   const UNKNOWN_TRAP = { id: 'unknown', kind: 'trap', name: '?', text: '', short: '' };
+  const UNKNOWN_CARD = { id: 'unknown_card', kind: 'unknown', name: '?', text: '', short: '' };
   const UNKNOWN_MON = { id: 'unknown_m', kind: 'monster', mtype: 'normal', name: '?', level: 4, atk: 1000, def: 1500, attr: '?', race: '?', text: '', short: '' };
   const ACE = { ccapac_apu: 1200, infernity_doom: 800, hundred_eyes: 500, brionac: 400, stardust: 900, red_dragon: 900, junk_archer: 500, junk_gardna: 300, mist_wurm: 400, goyo: 500, exploder: 500, thought_ruler: 400, nitro_warrior: 300, junk_warrior: 200, catastor: 300 };
 
@@ -11,6 +12,35 @@
     if (!c) return 0;
     if (c.def.kind !== 'monster') return 900;
     return (c.def.mtype === 'synchro' ? 1500 : 0) + c.def.atk + (c.def.tuner ? 400 : 0);
+  }
+  // 对候选复活目标逐一试算同调路线。只在临时的场地区域中摆放候选，
+  // 沿用对局的素材限制和临时等级，不触发召唤、洗牌或任何真实选择。
+  function summonValue(d, p, card) {
+    const pl = d.P(p), slot = d.freeZone(p);
+    let value = cardValue(d, card);
+    if (slot < 0 || !d.faceUpMonsters(p).length || card.def.kind !== 'monster') return value;
+    const view = Object.create(d), candidate = { ...card, faceUp: true, pos: 'atk', controller: p };
+    view.players = d.players.slice();
+    view.players[p] = { ...pl, monsters: pl.monsters.slice() };
+    view.players[p].monsters[slot] = candidate;
+    for (const sc of pl.extra) {
+      if (view.synchroCombos(p, sc).some((set) => set.includes(candidate))) {
+        value = Math.max(value, sc.def.atk + (ACE[sc.id] || 0) + 600);
+      }
+    }
+    return value;
+  }
+  // 选素材时优先保留已有的高价值怪兽，并计入送墓带来的抽卡/展开。
+  function materialCost(d, mats) {
+    return mats.reduce((s, x) => s + monValue(d, x) - (x.id === 'tuningware' || x.def.fx?.some((f) => f.on === 'synMat') ? 850 : 0), 0);
+  }
+  function synchroPriority(d, p, sc) {
+    const o = d.opp(p), n = d.allMonsters(o).length + d.P(o).st.filter(Boolean).length;
+    let value = sc.def.atk;
+    if (sc.def.synRule === 'trishula') value += 750 * (Number(n > 0) + Number(d.P(o).gy.length > 0) + Number(d.P(o).hand.length > 0));
+    if (['junk', 'raikiri', 'vermillion', 'darkEnd'].includes(sc.def.synRule)) value += 650 * Math.min(2, n);
+    if (sc.id === 'p84815190' || sc.id === 'stardust') value += 450;
+    return value;
   }
   function subsetSums(levels) {
     let sums = new Set([0]);
@@ -50,6 +80,11 @@
     const atk = d.atk(c), df = d.defv(c);
     let v = c.pos === 'atk' ? atk : df * 0.6 + atk * 0.4;
     if (c.def.mtype === 'synchro') v += 350;
+    if (c.faceUp && c.negTurn !== d.turn) {
+      if (d.gHas(c, 'negate')) v += 650;
+      if (d.gHas(c, 'noBattleDestroy')) v += 400;
+      if (d.gHas(c, 'twice')) v += Math.floor(atk * 0.6);
+    }
     v += ACE[c.id] || 0;
     if (c.def.tuner) v += 150;
     return v + 300;
@@ -62,7 +97,7 @@
     for (const m of myMons) s += monVal(d, m, true);
     for (const m of opMons) s -= monVal(d, m, false);
     const infDeck = (pl) => pl.deck.concat(pl.gy, pl.monsters.filter(Boolean)).filter((x) => x.def.archetype === 'infernity').length >= 6;
-    s += me.hand.length * (infDeck(me) ? AI.W.handInf : AI.W.hand) - (d.hiddenHand != null ? d.hiddenHand : op.hand.length) * AI.W.hand;
+    s += me.hand.length * (infDeck(me) ? AI.W.handInf : AI.W.hand) - op.hand.length * AI.W.hand;
     if (infDeck(me) && me.hand.length === 0) s += AI.W.zero;
     s += me.st.filter((x) => x && !x.faceUp).length * 420 - op.st.filter((x) => x && !x.faceUp).length * 420;
     for (const r of d.pendingReturn) s += r.card.owner === p ? 2400 : -2400;
@@ -94,8 +129,11 @@
   function hiddenClone(d, p, seed) {
     const c = d.clone(seed);
     const o = c.opp(p), op = c.P(o);
-    c.hiddenHand = op.hand.length;
-    op.hand = [];
+    // 只保留隐藏区张数。把手牌清空会误触永火并让手牌破坏看似毫无价值。
+    const unknown = (x) => ({ uid: x.uid, owner: o, id: UNKNOWN_CARD.id, def: UNKNOWN_CARD, used: {}, faceUp: false });
+    op.hand = op.hand.map(unknown);
+    op.deck = op.deck.map(unknown);
+    op.extra = op.extra.map(unknown);
     op.st = op.st.map((x) => (x && !x.faceUp ? Object.assign({}, x, { id: 'unknown', def: UNKNOWN_TRAP }) : x));
     op.monsters = op.monsters.map((x) => (x && !x.faceUp ? Object.assign({}, x, { id: 'unknown_m', def: UNKNOWN_MON }) : x));
     c.shuffle(c.P(p).deck); c.shuffle(op.deck);
@@ -122,8 +160,9 @@
       }
       if (req.kind === 'search' || req.kind === 'revive') {
         const wc = opts.filter((o) => o.card);
-        wc.sort((x, y) => cardValue(d, y.card) - cardValue(d, x.card));
-        return wc.length ? [wc[0].value] : (req.optional ? [] : [opts[0].value]);
+        const scores = new Map(wc.map((x) => [x, req.kind === 'revive' ? summonValue(d, p, x.card) : cardValue(d, x.card)]));
+        wc.sort((x, y) => scores.get(y) - scores.get(x));
+        return wc.length ? wc.slice(0, req.max || 1).map((x) => x.value) : (req.optional ? [] : [opts[0].value]);
       }
       if (req.kind === 'attackTrap') {
         const a = req.attacker;
@@ -152,16 +191,19 @@
       }
       if (req.kind === 'bounce') {
         const all = d.players.flatMap((pl) => pl.monsters.concat(pl.st)).filter(Boolean);
-        const val = (uid) => { const c = all.find((x) => x.uid === uid); return c ? (c.def.kind === 'monster' ? cardValue(d, c) : 1000) : 0; };
+        const val = (uid) => { const c = all.find((x) => x.uid === uid); return c?.faceUp ? (c.def.kind === 'monster' ? cardValue(d, c) : 1000) : 1000; };
         return opts.map((o) => o.value).sort((a, b) => val(b) - val(a)).slice(0, req.max || 3);
       }
       if (req.kind === 'removal' || req.kind === 'gardna') {
         const all = d.players.flatMap((pl) => pl.monsters.concat(pl.st)).filter(Boolean);
         const val = (uid) => { const c = all.find((x) => x.uid === uid); if (!c) return 0;
           if (d.controllerOf(c) === p) return -1e5 + (c.def.kind === 'monster' ? -cardValue(d, c) : 0);
+          if (!c.faceUp) return 1000;
           if (c.def.kind !== 'monster') return c.faceUp ? 700 : 1000;
           return req.kind === 'gardna' ? (c.pos === 'atk' ? d.atk(c) : -d.defv(c)) : cardValue(d, c); };
-        return [opts.map((o) => o.value).sort((a, b) => val(b) - val(a))[0]];
+        const choices = opts.map((o) => o.value).sort((a, b) => val(b) - val(a));
+        const want = Math.max(req.min || 0, choices.filter((uid) => val(uid) >= 0).length);
+        return choices.slice(0, Math.min(req.max || 1, want));
       }
       if (withCard.length) {
         const best = withCard.slice().sort((x, y) => (d.level(y.card) * 1000 + (y.card.def.atk || 0)) - (d.level(x.card) * 1000 + (x.card.def.atk || 0)));
@@ -246,6 +288,15 @@
     poolIgniteGood(d, p, ig) {
       if (ig.key === 'g:handSS') return true;
       const c = ig.card;
+      if (ig.key.startsWith('g:tuner:')) return true;
+      if (ig.key === 'g:synchro') {
+        const o = d.opp(p);
+        if (c.def.synRule === 'strike') return d.allMonsters(p).every((m) => d.level(m) * 200 >= d.P(o).lp);
+        if (['hot', 'scarlight'].includes(c.def.synRule)) return oppBestAtk(d, p) > 0 && d.faceUpMonsters(p).length <= d.faceUpMonsters(o).length + 1;
+        if (c.def.synRule === 'vermillion') return d.allMonsters(o).length > 0 || d.P(o).st.some(Boolean);
+        return true;
+      }
+      if (ig.key !== 'g:trap' && !ig.key.startsWith('g:ign:')) return false;
       if (ig.key === 'g:trap') { const f = c.def.fx.find((x) => x.t === 'act'); return AI.actsGood(d, p, f.acts, c); }
       const f = c.def.fx[+ig.key.slice(6)];
       if (f.cost && f.cost.tributeSelf && monValue(d, c) > 1500) return false;
@@ -289,8 +340,8 @@
           || igs.find((x) => x.key === 'vice' && !hand.some((c) => d.canNormalSummon(p, c) && d.tributesNeeded(p, c) === 0 && c.def.atk >= 1800));
         if (ig) { await AI.step(d, () => d.ignite(p, ig.card.uid, ig.key)); continue; }
         let synPick = null;
-        for (const o of d.synchroOptions(p).sort((x, y) => y.sc.def.atk - x.sc.def.atk)) {
-          const combo = o.combos.slice().sort((x, y) => Math.max(...x.map((m) => d.atk(m))) - Math.max(...y.map((m) => d.atk(m))))[0];
+        for (const o of d.synchroOptions(p).sort((x, y) => synchroPriority(d, p, y.sc) - synchroPriority(d, p, x.sc))) {
+          const combo = o.combos.slice().sort((x, y) => materialCost(d, x) - materialCost(d, y))[0];
           if (o.sc.def.atk > Math.max(...combo.map((m) => d.atk(m))) || o.sc.id === 'junk_gardna') { synPick = { sc: o.sc, combo }; break; }
         }
         if (synPick) { await AI.step(d, () => d.synchroSummon(p, synPick.sc.uid, synPick.combo.map((m) => m.uid))); continue; }
@@ -318,7 +369,7 @@
           }
         }
         const infMode = d.P(p).deck.concat(d.P(p).gy).some((x) => x.def.archetype === 'infernity');
-        const trap = hand.find((c) => (c.def.kind === 'trap' || (infMode && c.def.kind === 'spell' && !d.canActivateSpell(p, c))) && d.freeZone(p, 'st') >= 0);
+        const trap = hand.find((c) => (c.def.kind === 'trap' || c.def.sub === 'Quick-Play' || (infMode && c.def.kind === 'spell' && !d.canActivateSpell(p, c))) && d.freeZone(p, 'st') >= 0);
         if (trap) { await AI.step(d, () => d.setSpellTrap(p, trap.uid)); continue; }
         const ob = oppBestAtk(d, p);
         const weak = d.faceUpMonsters(p).find((m) => m.pos === 'atk' && d.atk(m) < ob && !m.posChanged && m.summonTurn !== d.turn && d.defv(m) > d.atk(m));
@@ -354,7 +405,7 @@
         if (t.faceUp && (t.id === 'infernity_guardian' || t.id === 'dark_resonator') && sc > 0 && t.pos === 'def') sc = 50;
         if (sc > bestScore) { bestScore = sc; best = t.uid; }
       }
-      if (legal.includes('direct') && a.def.earthbound && !best) return 'direct';
+      if (legal.includes('direct') && (!best || av >= d.P(o).lp)) return 'direct';
       if (legal.includes('direct') && a.def.earthbound && av >= 2000) return 'direct';
       return best;
     },
@@ -387,15 +438,23 @@
     mainActions(d, p) {
       const acts = [];
       const pl = d.P(p);
+      const seen = new Set();
       for (const c of pl.hand) {
+        // 同名手牌会产生等价分支。跳过未使用副本，给不同素材组合留出推演空间。
+        const fresh = !Object.keys(c.used).length;
+        if (fresh && seen.has(c.id)) continue;
+        if (fresh) seen.add(c.id);
         for (const a of d.handActions(p, c)) {
-          if (a.key === 'setST' && c.def.kind === 'spell' && !c.id.startsWith('into')) { if (!pl.deck.concat(pl.gy).some((x) => x.def.archetype === 'infernity')) continue; }
+          if (a.key === 'setST' && c.def.kind === 'spell' && c.def.sub !== 'Quick-Play' && !c.id.startsWith('into')) { if (!pl.deck.concat(pl.gy).some((x) => x.def.archetype === 'infernity')) continue; }
           if (a.key === 'setTribute') continue;
           acts.push({ t: 'hand', uid: c.uid, key: a.key });
         }
       }
       for (const ig of d.ignitions(p)) if (!pl.hand.includes(ig.card)) acts.push({ t: 'ig', uid: ig.card.uid, key: ig.key });
-      for (const o of d.synchroOptions(p)) for (const combo of o.combos.slice(0, 4)) acts.push({ t: 'syn', uid: o.sc.uid, mats: combo.map((m) => m.uid) });
+      for (const o of d.synchroOptions(p)) {
+        const combos = o.combos.sort((x, y) => materialCost(d, x) - materialCost(d, y));
+        for (const combo of combos.slice(0, 6)) acts.push({ t: 'syn', uid: o.sc.uid, mats: combo.map((m) => m.uid) });
+      }
       if (d.canUseSkill(p)) acts.push({ t: 'skill' });
       for (const m of d.allMonsters(p)) {
         if (m.faceUp && !m.posChanged && m.summonTurn !== d.turn && !m.attacks) acts.push({ t: 'pos', uid: m.uid });
@@ -435,7 +494,6 @@
       await c.endTurn();
       if (c.over()) return score(c, p);
       if (c.current === o) {
-        c.P(o).hand = [];
         await AI.greedyMain(c, o);
         if (!c.over()) await AI.greedyBattle(c, o);
       }

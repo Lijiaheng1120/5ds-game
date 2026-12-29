@@ -160,6 +160,10 @@ button.synchro:not(:disabled) { animation: synGlow 1.6s infinite; }
 
 /* ---------- 开始页选择 / 组卡 ---------- */
 .sect { margin:22px 0 0; color:var(--gold); font-size:16px; }
+.deck-plan { display:flex; align-items:center; flex-wrap:wrap; gap:8px 16px; max-width:1070px; margin:10px auto; padding:12px 16px; text-align:left; background:var(--panel); border-left:3px solid var(--hi); border-radius:6px; }
+.deck-plan strong { color:var(--hi); font-size:14px; }
+.deck-plan span { flex:1 1 330px; color:var(--text); font-size:13px; line-height:1.6; }
+.deck-plan button { font-size:13px; padding:6px 10px; }
 .heroes { margin:12px 0 !important; }
 .hero.sel { border-color:var(--gold); box-shadow:0 0 0 2px var(--gold), 0 10px 30px rgba(242,193,78,.25); }
 .hero.new { border-style:dashed; }
@@ -171,6 +175,7 @@ button.synchro:not(:disabled) { animation: synGlow 1.6s infinite; }
 .bfilter { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:8px; }
 .bfilter button { padding:5px 10px; font-size:13px; }
 .bfilter button.on { background:#2f74dd; border-color:#4c8ff0; }
+#fFresh:not(.on) { color:var(--gold); }
 .bfilter input { flex:1; min-width:160px; }
 .bpool { display:flex; flex-wrap:wrap; gap:10px; max-height:calc(100vh - 140px); overflow:auto; padding:4px; }
 .pc { position:relative; }
@@ -187,7 +192,7 @@ button.synchro:not(:disabled) { animation: synGlow 1.6s infinite; }
 .blist .empty { color:var(--dim); font-size:12px; padding:6px; }
 .toast { background:var(--red); color:#fff; border-radius:6px; padding:4px 8px; margin-bottom:6px; }
 .art-apu { background: radial-gradient(circle at 50% 30%, #ff7b2a, #5a1a7a 45%, #0a0412 85%); }
-.startbar { position:sticky; bottom:0; padding:12px 0; background:linear-gradient(transparent, var(--bg) 35%); z-index:5; }
+.startbar { position:sticky; bottom:0; padding:12px 0; background:linear-gradient(transparent, var(--bg) 12%); z-index:5; }
 
 /* ======== v5 卡框：真实卡图 + 仿实体卡框 ======== */
 .card { border:.18em solid #120c05; padding:.34em .38em .3em; gap:0; background-clip:padding-box;

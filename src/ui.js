@@ -1,6 +1,8 @@
 (function () {
   'use strict';
-  const { CARDS, DECKS, SKILLS } = YGOCards;
+  const { CARDS, DECKS, CLASSIC_DECKS, SKILLS } = YGOCards;
+  const { player: META_DECK, classicPlayer, upgradePlayer } = WaveDecks;
+  const additions = Object.values(CARDS).filter((c) => c.batch === '2.1').length;
   const { Duel, RULES } = YGOEngine;
   const AI = YGOAI;
   const V = YGOView;
@@ -77,21 +79,10 @@
   const loadDecks = () => {
     try {
       const saved = JSON.parse(storage.getItem('ygo-decks') || '[]');
-      return Array.isArray(saved) ? saved.filter((d) => d && typeof d.id === 'string' && Report.playableDeck(d)) : [];
+      return Array.isArray(saved) ? saved.filter((d) => d && typeof d.id === 'string' && Report.playableDeck(d)).map(upgradePlayer) : [];
     } catch (_) { return []; }
   };
   const saveDecks = (ds) => storage.setItem('ygo-decks', JSON.stringify(ds));
-  const META_DECK = {
-    id: 'builtin-resonance-control-v1', builtin: true, name: '共鸣控制同调', skill: 'kings_presence', ace: 'red_dragon',
-    note: '共鸣者与战士混合构筑，擅长快速同调和解场',
-    main: [
-      'red_resonator', 'red_resonator', 'red_resonator',
-      'mad_archfiend', 'mad_archfiend', 'mad_archfiend',
-      'red_sprinter', 'red_sprinter', 'dark_resonator', 'dark_resonator', 'vice_dragon', 'vice_dragon',
-      'p55144522', 'p55144522', 'p55144522', 'p12580477', 'p12580477', 'monster_reborn', 'mirror_force', 'p12607053',
-    ],
-    extra: ['goyo', 'brionac', 'exploder', 'thought_ruler', 'red_dragon', 'stardust'],
-  };
   function ensureMetaDeck() {
     const ds = loadDecks();
     if (!ds.some((d) => d.id === META_DECK.id)) { ds.unshift(META_DECK); saveDecks(ds); }
@@ -100,7 +91,7 @@
   function deckById(id) {
     if (DECKS[id]) return DECKS[id];
     const c = loadDecks().find((x) => x.id === id);
-    return c ? { name: c.name, main: c.main, extra: c.extra, skill: c.skill, ace: c.ace || c.extra.slice(-1)[0] || c.main[0], note: c.builtin ? META_DECK.note : c.note, builtin: c.builtin } : null;
+    return c ? { name: c.name, main: c.main, extra: c.extra, skill: c.skill, ace: c.ace || c.extra.slice(-1)[0] || c.main[0], note: c.note, builtin: c.builtin } : null;
   }
   function validateDeck(dk) {
     const errs = [];
@@ -150,7 +141,7 @@
     const profile = Progress.profile?.() || { level: 1, title: '新手', shards: 0 };
     const done = Progress.STORY.filter((c) => s.story[c.id]).length;
     const games = [
-      ['mFree', '自由对战', '自选卡组和对手', 'M4 4l16 16m0-16L4 20M4 4l5 1M4 4l1 5M20 4l-5 1m5-1l-1 5M14 19l5-5M5 14l5 5', freeScreen],
+      ['mFree', '自由对战', '10 套强化卡组 · 自选对手', 'M4 4l16 16m0-16L4 20M4 4l5 1M4 4l1 5M20 4l-5 1m5-1l-1 5M14 19l5-5M5 14l5 5', freeScreen],
       ['mArena', '骑乘竞技场', '高速决斗 · 连战 · 锦标赛', 'M3 16a9 9 0 1 1 18 0M5 17h14M12 14l6-7M12 7V5M6 10L4 8', () => YGOArena.open(ctx)],
       ['mOnline', '好友对战', '创建房间或输入邀请码', 'M9 14a5 5 0 1 1 6 0M5 21v-1c0-7 14-7 14 0v1M18 5a4 4 0 0 1 2 7m-16 0a4 4 0 0 1 2-7', () => YGOOnline.open(ctx)],
       ['mStory', '剧情模式', `主线进度 · ${done} / ${Progress.STORY.length}`, 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5Q17 3 12 6v14', storyScreen],
@@ -163,13 +154,13 @@
       ['mShop', '卡包商店', `${Progress.PACK_COST} 宝石 / 8 张`, shopScreen],
       ['mBuild', '组卡', `已保存 ${loadDecks().length} 套`, () => builder(null, { back: startScreen })],
       ['mLab', '卡组实验室', '自动构筑 · 同调路线', () => deckLab('yusei', { back: startScreen })],
-      ['mDex', '卡牌图鉴', `${Object.keys(CARDS).length} 种卡牌`, showDex],
+      ['mDex', '卡牌图鉴', `${Object.keys(CARDS).length} 种 · 新增可用 ${additions}`, showDex],
       ['mReports', '对局战报', `最近 ${Progress.replays().length} 局`, () => reportScreen()],
       ['mReview', '深度复盘', '逐步回放 · 胜率统计', () => YGOReview.open(ctx)],
       ['mPuzzle', '残局编辑器', '设计局面并试打', () => YGOPuzzle.open(ctx)],
     ];
     root.innerHTML = `<main class="hub">
-      <header class="hub-head"><div><small>SPEED DUEL　 /　 2.0</small><h1>游戏王 5D's <i>速度决斗</i></h1></div>
+      <header class="hub-head"><div><small>SPEED DUEL　 /　 2.1</small><h1>游戏王 5D's <i>速度决斗</i></h1></div>
         <button id="mSave">存档与同步 <span>↗</span></button></header>
       <div class="hub-profile"><strong>Lv. ${profile.level}　${V.esc(profile.title)}</strong><span>宝石 <b>${s.gems}</b></span>
         <span>碎片 <b>${profile.shards}</b></span><span>收藏 <b>${Object.keys(s.coll).length}</b></span></div>${saveNotice()}
@@ -245,6 +236,13 @@
     const customs = loadDecks();
     if (!deckById(pick.mine)) pick.mine = 'yusei';
     if (!DECKS[pick.opp] && pick.opp !== 'random') pick.opp = 'jack';
+    const strategy = (k) => {
+      const d = DECKS[k] || customs.find((c) => c.id === k && c.builtin);
+      if (!d?.plan) return '';
+      const n = new Set(d.main.concat(d.extra).filter((id) => CARDS[id].batch)).size;
+      return `<div class="deck-plan"><strong>${V.esc(d.name)} · 强化版</strong><span>${V.esc(d.plan)}</span>
+        <button data-plan="${V.esc(k)}">查看构筑 · ${n} 种新卡</button></div>`;
+    };
     const heroCard = (k, mine) => {
       const d = deckById(k); const ace = CARDS[d.ace] || CARDS[d.extra[d.extra.length - 1]] || CARDS[d.main[0]];
       const sel = (mine ? pick.mine : pick.opp) === k;
@@ -253,20 +251,30 @@
         <p>技能「${SKILLS[d.skill].name}」</p>${!mine && d.lp ? `<p class="elite-lp">❤ 对手 LP ${d.lp}</p>` : ''}${d.note ? `<p class="meta-note">🏆 ${V.esc(d.note)}</p>` : ''}${DECKS[k] ? '' : `<p><a href="#" data-edit="${V.esc(k)}">✏️ ${d.builtin ? '复制 / 调整' : '编辑'}</a></p>`}</div></div>`;
     };
     root.innerHTML = `<div class="start">${topBar('自由对战')}
-      <h3 class="sect">① 你的卡组</h3>
+      <h3 class="sect">① 你的卡组</h3>${strategy(pick.mine)}
       <div class="heroes">${PK().map((k) => heroCard(k, true)).join('')}${customs.map((c) => heroCard(c.id, true)).join('')}
         <div class="hero new" id="bNewDeck"><div style="margin:auto;text-align:center"><h2>＋ 组卡</h2><p>用全部 ${Object.keys(CARDS).length} 种卡自由搭配</p></div></div></div>
-      <h3 class="sect">② 对手</h3>
+      <h3 class="sect">② 对手</h3>${strategy(pick.opp)}
       <div class="heroes">${PK().map((k) => heroCard(k, false)).join('')}
         <div class="hero ${pick.opp === 'random' ? 'sel' : ''}" data-k="random" data-side="opp"><div style="margin:auto;text-align:center"><h2>🎲 随机</h2><p>随机一位对手</p></div></div></div>
       <div class="startbar"><div style="margin:0 0 10px">对手难度：
-        <label><input type="radio" name="lv" value="hard" ${AI.level !== 'greedy' ? 'checked' : ''}> 困难（模拟推演每一步）</label>
+        <label><input type="radio" name="lv" value="hard" ${AI.level !== 'greedy' ? 'checked' : ''}> 困难（推演同调、解场和反击）</label>
         <label style="margin-left:12px"><input type="radio" name="lv" value="greedy" ${AI.level === 'greedy' ? 'checked' : ''}> 普通</label></div>
       <p style="margin:0"><button class="primary" id="bStart" style="font-size:18px;padding:10px 36px">⚔️ 开始决斗</button></p></div>
     </div>`;
     bindTop();
+    root.querySelectorAll('[data-plan]').forEach((button) => button.onclick = () => {
+      const deck = deckById(button.dataset.plan);
+      builder(null, { draft: Report.snapshotDeck(deck), back: freeScreen });
+    });
+    root.querySelectorAll('input[name=lv]').forEach((radio) => radio.onchange = () => { AI.level = radio.value; });
     root.querySelectorAll('.hero[data-k]').forEach((el) => el.onclick = (e) => {
-      if (e.target.dataset.edit) { e.preventDefault(); return builder(e.target.dataset.edit, { back: freeScreen }); }
+      if (e.target.dataset.edit) {
+        e.preventDefault();
+        const id = e.target.dataset.edit, deck = deckById(id);
+        if (deck?.builtin) return builder(null, { draft: Report.snapshotDeck(deck), back: freeScreen });
+        return builder(id, { back: freeScreen });
+      }
       pick[el.dataset.side] = el.dataset.k;
       storage.setItem('ygo-' + el.dataset.side, el.dataset.k);
       freeScreen();
@@ -456,7 +464,7 @@
     const coll = loadColl();
     const pool = Object.values(CARDS).filter((c) => !c.id.startsWith('unknown'));
     const savedPoolMode = storage.getItem('ygo-pool-mode');
-    const flt = { kind: 'all', who: 'all', q: '', lv: '', attr: '', race: '', mode: ['ready', 'experimental', 'sandbox'].includes(savedPoolMode) ? savedPoolMode : 'ready', dl: false, own: false, page: 0, sort: 'type' };
+    const flt = { kind: 'all', who: 'all', q: '', lv: '', attr: '', race: '', mode: ['ready', 'experimental', 'sandbox'].includes(savedPoolMode) ? savedPoolMode : 'ready', fresh: false, dl: false, own: false, page: 0, sort: 'type' };
     const PER = 60;
     const count = (id) => dk.main.concat(dk.extra).filter((x) => x === id).length;
     const kindOf = (c) => c.kind !== 'monster' ? c.kind : c.mtype === 'synchro' ? 'synchro' : c.tuner ? 'tuner' : 'monster';
@@ -470,7 +478,10 @@
         <div class="bhead">
           ${browse ? '<b style="font-size:18px;color:var(--gold)">📖 卡牌图鉴</b>' : `<input id="dName" value="${V.esc(dk.name)}" maxlength="16">
           <label>技能 <select id="dSkill">${Object.entries(SKILLS).map(([k, s]) => `<option value="${k}" ${dk.skill === k ? 'selected' : ''}>${s.name}</option>`).join('')}</select></label>
-          <label>套用 <select id="dTpl"><option value="">—</option>${Object.entries(DECKS).map(([k, d]) => `<option value="${k}">${d.name}卡组</option>`).join('')}<option value="empty">清空</option></select></label>
+          <label>套用 <select id="dTpl"><option value="">—</option>
+            <optgroup label="强化版">${Object.entries({ ...DECKS, player: META_DECK }).map(([k, d]) => `<option value="${k}">${d.name}卡组</option>`).join('')}</optgroup>
+            <optgroup label="经典版">${Object.entries({ ...CLASSIC_DECKS, player: classicPlayer }).map(([k, d]) => `<option value="classic-${k}">${d.name} · 经典</option>`).join('')}</optgroup>
+            <option value="empty">清空</option></select></label>
           <button class="primary" id="dSave">💾 保存</button>
           <button id="dLab">🧪 实验室</button>
           ${existing ? '<button id="dDel">🗑 删除</button>' : ''}`}
@@ -479,6 +490,7 @@
         </div>
         <div class="bfilter">
           ${[['all', '全部'], ['monster', '怪兽'], ['tuner', '调整'], ['synchro', '同调'], ['spell', '魔法'], ['trap', '陷阱']].map(([k, n]) => `<button data-kind="${k}">${n}</button>`).join('')}
+          <button id="fFresh" aria-pressed="false">新增可用 · ${additions}</button>
           <span style="width:8px"></span>
           ${[['all', '全部来源']].concat(Object.entries(DECK_LABEL())).map(([k, n]) => `<button data-who="${k}">${n}</button>`).join('')}
         </div>
@@ -507,8 +519,8 @@
       const list = pool.filter((c) => (flt.kind === 'all' || kindOf(c) === flt.kind || (flt.kind === 'monster' && kindOf(c) === 'tuner'))
         && (flt.who === 'all' || (owner[c.id] && owner[c.id].has(flt.who)))
         && (!flt.lv || c.level === +flt.lv) && (!flt.attr || c.attr === flt.attr) && (!flt.race || c.race === flt.race)
-        && (!Lab.poolModeAllows(c, flt.mode) ? false : true) && (!flt.dl || c.dl || !c.pool) && (!flt.own || coll[c.id] || !c.pool)
-        && (!q || c.name.includes(q) || (c.text || '').includes(q)));
+        && Lab.poolModeAllows(c, flt.mode) && (!flt.fresh || c.batch === '2.1') && (!flt.dl || c.dl || !c.pool) && (!flt.own || coll[c.id] || !c.pool)
+        && (!q || c.name.includes(q) || (c.text || '').includes(q) || (c.official || '').includes(q)));
       if (flt.sort === 'atk') list.sort((a, b) => (b.atk || -1) - (a.atk || -1));
       else if (flt.sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name, 'zh'));
       else list.sort((a, b) => (order[kindOf(a)] - order[kindOf(b)]) || ((a.level || 0) - (b.level || 0)) || ((b.atk || 0) - (a.atk || 0)));
@@ -571,6 +583,12 @@
     $('#fLv').onchange = (e) => { flt.lv = e.target.value; re(); };
     $('#fAttr').onchange = (e) => { flt.attr = e.target.value; re(); };
     $('#fRace').onchange = (e) => { flt.race = e.target.value; re(); };
+    $('#fFresh').onclick = (e) => {
+      flt.fresh = !flt.fresh;
+      e.currentTarget.setAttribute('aria-pressed', String(flt.fresh));
+      e.currentTarget.classList.toggle('on', flt.fresh);
+      re(); $('#pool').scrollTop = 0;
+    };
     $('#fMode').value = flt.mode;
     $('#fMode').onchange = (e) => { flt.mode = e.target.value; storage.setItem('ygo-pool-mode', flt.mode); re(); };
     $('#fSort').onchange = (e) => { flt.sort = e.target.value; re(); };
@@ -584,7 +602,12 @@
       $('#dTpl').onchange = (e) => {
         const v = e.target.value; if (!v) return;
         if (v === 'empty') { dk.main = []; dk.extra = []; }
-        else { dk.main = DECKS[v].main.slice(); dk.extra = DECKS[v].extra.slice(); dk.skill = DECKS[v].skill; $('#dSkill').value = dk.skill; }
+        else {
+          const template = v === 'player' ? META_DECK : v === 'classic-player' ? classicPlayer
+            : v.startsWith('classic-') ? CLASSIC_DECKS[v.slice(8)] : DECKS[v];
+          dk.main = template.main.slice(); dk.extra = template.extra.slice(); dk.skill = template.skill;
+          $('#dSkill').value = dk.skill;
+        }
         e.target.value = ''; renderList(); renderPool();
       };
       $('#dSave').onclick = () => {
@@ -792,7 +815,7 @@
 
   function implHTML(d) {
     const im = d.impl || 'custom';
-    if (im === 'custom') return `<div class="impl custom">◆ 本作专门实现${d.official && d.official !== d.text ? '（有简化，下为官方原文）' : ''}</div>${d.official && d.official !== d.text ? `<div style="margin-top:4px;font-size:12px;color:var(--dim);white-space:pre-line">${V.esc(d.official)}</div>` : ''}`;
+    if (im === 'custom') return `<div class="impl custom">◆ ${d.batch ? 'v2.1 新增可用 · ' : ''}本作专门实现${d.official && d.official !== d.text ? '（有简化，下为官方原文）' : ''}</div>${d.official && d.official !== d.text ? `<div style="margin-top:4px;font-size:12px;color:var(--dim);white-space:pre-line">${V.esc(d.official)}</div>` : ''}`;
     const n = (d.notes || []).join('；');
     if (im === 'full') return `<div class="impl full">✔ 已按模板实现${n ? '：' + V.esc(n) : ''}（由官方效果文本自动识别，可能有简化）</div>`;
     if (im === 'partial') return `<div class="impl partial">◐ 部分实现：${V.esc(n)}。其余效果仅作说明</div>`;

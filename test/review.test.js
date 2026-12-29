@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Duel } = require('../src/engine');
-const { DECKS } = require('../src/cards');
+const { DECKS, CLASSIC_DECKS } = require('../src/cards');
 const Report = require('../src/report');
 const Review = require('../src/review');
 const Puzzle = require('../src/puzzle');
@@ -110,7 +110,7 @@ test('残局编排校验卡牌来源、同名数量、区域、生命值、额�
   check((p) => p.players[0].monsters.push({ id: 'stardust', pos: 'atk' }), /数量不足/);
   check((p) => { p.players[1].lp = 0; }, /LP/);
   check((p) => { p.goal = 'synchro'; }, /额外卡组/);
-  check((p) => { p.players[0].hand = DECKS.yusei.main.slice(); }, /预留/);
+  check((p) => { p.players[0].hand = CLASSIC_DECKS.yusei.main.slice(); }, /预留/);
   check((p) => { p.goal = 'damage'; p.threshold = 2400; }, /目标 LP/);
   check((p) => { p.turns = 0; }, /回合/);
 });
@@ -140,7 +140,7 @@ test('残局重载可恢复保存时的自组卡牌表，指定同调目标按�
   const { item } = Puzzle.save(puzzle);
   puzzle.players[0].deck.main.reverse();
   const stored = Puzzle.saved().find((x) => x.id === item.id);
-  assert.deepEqual(stored.players[0].deck.main, DECKS.yusei.main);
+  assert.deepEqual(stored.players[0].deck.main, CLASSIC_DECKS.yusei.main);
   const { config, d } = await setup(stored);
   assert.deepEqual(d.P(0).hand.map((c) => c.id), ['junk_synchron', 'mst']);
   await d.normalSummon(0, d.P(0).hand[0].uid);

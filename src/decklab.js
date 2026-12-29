@@ -13,7 +13,10 @@
   const isEngine = (c) => !!c && (textHas(c, /抽 [123一二三] 张|加入手牌|检索|特殊召唤|从卡组/) || /draw|search|ssFrom|selfSS|revive/.test(acts(c)));
   const canSpecial = (c) => !!c && (textHas(c, /特殊召唤/) || /ssFrom|selfSS|revive/.test(acts(c)));
 
-  const tunerFits = (t, sc) => !!t && t.tuner && Materials.tunerFits(t, sc);
+  // 实验室按效果有效、通常召唤登场的素材推演；实战还会检查效果无效与特殊召唤状态。
+  const tunerFits = (t, sc) => !!t && t.tuner && Materials.tunerFits(t, sc) &&
+    (t.id !== 'p55610595' || sc.arch === 'Blackwing');
+  const partners = (t, list) => t.id === 'p61777313' ? list.filter((x) => x.card.arch === 'Nordic') : list;
 
   function nonTunerCombos(cards, maxN, target, minN) {
     const out = [], list = cards.filter((x) => x.card.level > 0);
@@ -44,7 +47,7 @@
         const tunerLevel = Materials.level(tu.card, sc);
         const left = sc.level - tunerLevel;
         if (left <= 0) continue;
-        const combos = nonTunerCombos(legal, sc.maxNonTuners || 4, left, sc.minNonTuners || 1);
+        const combos = nonTunerCombos(partners(tu.card, legal), sc.maxNonTuners || 4, left, sc.minNonTuners || 1);
         for (const ns of combos) {
           const need = counts(ns.map((c) => c.id));
           const copyFloor = Math.min(tu.n, ...Object.keys(need).map((id) => Math.floor(cnt[id] / need[id])));
@@ -121,7 +124,7 @@
     let best = null, bestScore = -Infinity;
     for (const t of monsters.filter((c) => tunerFits(c, ace))) {
       const left = ace.level - Materials.level(t, ace);
-      const combos = nonTunerCombos(candidates, ace.maxNonTuners || 4, left, ace.minNonTuners || 1);
+      const combos = nonTunerCombos(partners(t, candidates), ace.maxNonTuners || 4, left, ace.minNonTuners || 1);
       for (const ns of combos) {
         const value = score(t) + ns.reduce((sum, c) => sum + score(c), 0) / ns.length - (ns.length - 1) * 65;
         if (value > bestScore) { bestScore = value; best = [t, ...ns]; }

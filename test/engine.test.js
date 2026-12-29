@@ -1,14 +1,15 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { DECKS, CARDS } = require('../src/cards.js');
+// 指定原版卡位的固定局面使用经典配方，随机对战和强度验证仍使用当前预设。
+const { DECKS, CLASSIC_DECKS, CARDS } = require('../src/cards.js');
 const { Duel, RULES } = require('../src/engine.js');
 const AI = require('../src/ai.js');
 AI.level = 'greedy';
 const emptyZones = () => Array(RULES.ZONES).fill(null);
 
 function newDuel(seed, first) {
-  return new Duel({ decks: [DECKS.yusei, DECKS.jack], seed: seed || 1, first: first || 0, controllers: [AI, AI] });
+  return new Duel({ decks: [CLASSIC_DECKS.yusei, CLASSIC_DECKS.jack], seed: seed || 1, first: first || 0, controllers: [AI, AI] });
 }
 // 把某张卡从卡组/额外移到手牌（测试用）
 function give(d, p, id) {
@@ -197,7 +198,7 @@ test('AI 对 AI：200 局都能正常结束', async () => {
   const wins = [0, 0];
   let synchros = 0;
   for (let s = 1; s <= 200; s++) {
-    const d = newDuel(s * 7919, s % 2);
+    const d = new Duel({ decks: [DECKS.yusei, DECKS.jack], seed: s * 7919, first: s % 2, controllers: [AI, AI] });
     d.onLog = (m) => { if (m.startsWith('✨ 同调召唤')) synchros++; };
     await d.start();
     let guard = 0;
@@ -381,7 +382,7 @@ test('困难 AI 明显强于普通 AI（推演不偷看对手手牌）', async (
 });
 
 // ---------- 鬼柳京介 ----------
-function kDuel(seed, first) { return new Duel({ decks: [DECKS.yusei, DECKS.kiryu], seed, first: first || 0, controllers: [AI, AI] }); }
+function kDuel(seed, first) { return new Duel({ decks: [CLASSIC_DECKS.yusei, CLASSIC_DECKS.kiryu], seed, first: first || 0, controllers: [AI, AI] }); }
 async function kStarted(seed, first) { const d = kDuel(seed, first); await d.start(); return d; }
 
 test('地缚神：不能被选为攻击对象，可以直接攻击，战斗破坏时烧血', async () => {
@@ -492,7 +493,7 @@ test('三套卡组 AI 对打都能正常结束', async () => {
 // ---------- v5：扩展卡池与通用效果 ----------
 const Progress = require('../src/progress.js');
 const byEn = (en) => Object.values(CARDS).find((c) => c.en === en).id;
-function poolDuel(seed) { return new Duel({ decks: [DECKS.yusei, DECKS.jack], seed, first: 0, controllers: [AI, AI] }); }
+function poolDuel(seed) { return new Duel({ decks: [CLASSIC_DECKS.yusei, CLASSIC_DECKS.jack], seed, first: 0, controllers: [AI, AI] }); }
 function inject(d, p, id, where) {
   const pl = d.P(p); const c = d.P(p).deck[0];
   const { CARDS: C } = require('../src/cards.js');
@@ -629,7 +630,7 @@ test('对象类效果：武装忍者反转破坏魔陷；电子龙·次型从手
 });
 
 test('墓地起动：喷气同调士丢 1 张手牌从墓地特召；作为同调素材时检索废品怪兽', async () => {
-  const d = new Duel({ decks: [DECKS.jack, DECKS.yusei], seed: 72, first: 0, controllers: [AI, AI] }); await d.start();
+  const d = new Duel({ decks: [CLASSIC_DECKS.jack, CLASSIC_DECKS.yusei], seed: 72, first: 0, controllers: [AI, AI] }); await d.start();
   const js = inject(d, 0, byEn('Jet Synchron'), 'gy');
   const ig = d.ignitions(0).find((x) => x.card === js);
   assert.ok(ig, '墓地效果可发动');
@@ -642,7 +643,7 @@ test('墓地起动：喷气同调士丢 1 张手牌从墓地特召；作为同�
   assert.ok((await d.synchroSummon(0, cat.uid)).ok, '★1 + ★4 = 灾亡 ★5');
   assert.ok(d.P(0).banished.includes(js), '复活的喷气同调士离场后除外，不进墓地，所以不触发检索');
   // 正常在场的喷气同调士作为素材 → 送墓 → 检索
-  const d2 = new Duel({ decks: [DECKS.jack, DECKS.yusei], seed: 74, first: 0, controllers: [AI, AI] }); await d2.start();
+  const d2 = new Duel({ decks: [CLASSIC_DECKS.jack, CLASSIC_DECKS.yusei], seed: 74, first: 0, controllers: [AI, AI] }); await d2.start();
   onField(d2, 0, byEn('Jet Synchron')); onField(d2, 0, 'mad_archfiend');
   inject(d2, 0, 'junk_synchron', 'deck');
   const cat2 = d2.P(0).extra.find((c) => c.id === 'catastor');

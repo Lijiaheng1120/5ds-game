@@ -382,6 +382,20 @@
 
   const Materials = (typeof module !== 'undefined' && module.exports) ? require('./materials.js') : root.YGOMaterials;
   Materials.configure(C);
-  const api = { CARDS: C, DECKS, SKILLS, Materials };
+  // 只标注从实验/沙盒晋升的卡，保留原始卡池与旧存档使用的 id。
+  const wave = typeof module !== 'undefined' && module.exports ? [
+    require('./wave-monsters.js'), require('./wave-tuners.js'), require('./wave-synchro.js'), require('./wave-spells.js'),
+  ] : [root.WaveMonsters, root.WaveTuners, root.WaveSynchro, root.WaveSpells];
+  const pending = Object.values(C).filter((d) => d.impl === 'none' || d.impl === 'partial');
+  for (const rules of wave) rules.configure(C);
+  for (const d of pending) if (d.impl === 'custom' || d.impl === 'full') d.batch = '2.1';
+  function installWave(Duel) {
+    for (const rules of wave) rules.install(Duel);
+  }
+  const CLASSIC_DECKS = Object.fromEntries(Object.entries(DECKS).map(([k, deck]) =>
+    [k, { ...deck, main: deck.main.slice(), extra: deck.extra.slice() }]));
+  const updatedDecks = typeof module !== 'undefined' && module.exports ? require('./wave-decks.js') : root.WaveDecks;
+  updatedDecks.configure(C, DECKS);
+  const api = { CARDS: C, DECKS, CLASSIC_DECKS, SKILLS, Materials, installWave };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.YGOCards = api;
 })(this);
