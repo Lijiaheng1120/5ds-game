@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const { roomHub, ApiError, check } = require('./rooms');
 const { saveStore } = require('./saves');
 const root = path.resolve(__dirname, '..');
-const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg' };
+const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png' };
 
 function json(res, status, obj) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -57,7 +57,7 @@ function createServer(options = {}) {
       return url === '/api/rooms' ? api(req, res, room, 16384) : api(req, res, saves, 8 * 1024 * 1024);
     }
     const file = url === '/' ? '/index.html' : url;
-    if (!['GET', 'HEAD'].includes(req.method) || !/^\/(index\.html|(?:style|career|arena|review|online)\.css|src\/[\w-]+\.js|art\/\d+\.jpg)$/.test(file)) {
+    if (!['GET', 'HEAD'].includes(req.method) || !/^\/(index\.html|(?:style|career|arena|review|online|battle)\.css|src\/[\w-]+\.js|art\/\d+\.jpg|covers\/atlas-[1-8]\.png|vendor\/three\.min\.js)$/.test(file)) {
       res.writeHead(404).end();
       return;
     }
@@ -66,7 +66,8 @@ function createServer(options = {}) {
       if (file === '/index.html') {
         contents = contents.toString().replace('<!-- local-art -->', '<script>window.YGO_ART_IDS=' + JSON.stringify(ids) + '</script>');
       }
-      res.writeHead(200, { 'Content-Type': mime[path.extname(file)], 'Cache-Control': 'no-cache' });
+      const cache = file.startsWith('/covers/') ? 'public, max-age=3600' : 'no-cache';
+      res.writeHead(200, { 'Content-Type': mime[path.extname(file)], 'Cache-Control': cache });
       res.end(contents);
     });
   });

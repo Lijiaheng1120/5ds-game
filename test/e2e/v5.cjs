@@ -57,8 +57,14 @@ async function mobile(browser, baseURL, width, height) {
         await page.tap('[data-slot="mine"]');
         await page.fill('#deckSearch', '蓝眼白龙');
         await page.tap('[data-k="blueEyes"][data-side="mine"]');
+        await page.fill('#deckSearch', '真红眼龙骑士');
+        await page.tap('[data-k="redEyesFusion"][data-side="opp"]');
+        await page.tap('#matchInfo summary');
+        assert.match(await page.innerText('[data-dragoon-tip]'), /灰流丽.*海龟坏兽/);
+        await fits(page, '对阵龙骑兵的提示');
         await page.fill('#deckSearch', '黑魔术师');
         await page.tap('[data-k="darkMagician"][data-side="opp"]');
+        assert.equal(await page.locator('[data-dragoon-tip]').count(), 0);
         await page.tap('[data-slot="mine"]');
         assert.equal(await page.inputValue('#deckSearch'), '蓝眼白龙');
         assert.equal(await page.locator('.hero.sel').count(), 1);
@@ -132,9 +138,12 @@ async function desktop(browser, baseURL) {
     await page.click('#fFresh');
     await page.click('.bfilter [data-kind="all"]');
     await page.fill('#dQ', '');
+    await page.click('#fCounters');
+    await page.waitForSelector('#pool .pc[data-id="p14558127"]');
+    assert.ok((await page.innerText('#pageBar')).includes('筛出 4 张'));
     await page.click('#fThemes');
     const classics = await page.evaluate(() => Object.values(YGOCards.CARDS).filter((c) => c.batch === '2.2').length);
-    assert.ok(classics >= 120);
+    assert.equal(classics, 158);
     await page.waitForFunction((n) => document.querySelector('#pageBar').innerText.includes('筛出 ' + n + ' 张'), classics);
     await page.selectOption('#fWho', 'blueEyes');
     await page.fill('#dQ', 'Blue Eyes Alternative');
@@ -244,10 +253,10 @@ async function main() {
   const baseURL = 'http://127.0.0.1:' + server.address().port;
   let browser;
   try {
-    browser = await chromium.launch();
+    browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
     await Promise.all([desktop(browser, baseURL), ...[[320, 640], [390, 844], [768, 1024]].map(([w, h]) => mobile(browser, baseURL, w, h))]);
     await recovery(browser, baseURL);
-    for (const suite of ['career', 'arena', 'review', 'online']) {
+    for (const suite of ['career', 'arena', 'review', 'online', 'battle3d']) {
       await require('./' + suite + '.cjs')(browser, baseURL);
       console.log('浏览器回归通过', suite);
     }

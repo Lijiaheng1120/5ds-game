@@ -14,10 +14,10 @@
 
 | 卡组 | 主 / 额外 | 可以先练的操作 | 参考资料 |
 | --- | ---: | --- | --- |
-| 青眼白龙 | 22 / 6 | 用旋律丢白石，找白龙和亚白龙。展示白龙让亚白龙上场，清掉怪兽后再同调精灵龙。 | [2016 世界赛冠军牌表](https://ygorganization.com/hiyama-shunsukes-deck-from-worlds-2016) |
+| 青眼白龙 | 24 / 6 | 用旋律丢白石，找白龙和亚白龙。展示白龙让亚白龙上场，清掉怪兽后再同调精灵龙。 | [2016 世界赛冠军牌表](https://ygorganization.com/hiyama-shunsukes-deck-from-worlds-2016) |
 | 黑魔导 | 24 / 4 | 先用杖找魔导阵，再用双魂送墓、复活黑魔导，触发魔导阵除外对方的卡。 | [黑之魔导阵](https://www.db.yugioh-card.com/yugiohdb/card_search.action?cid=12456&ope=2&request_locale=en) |
 | 真红眼黑龙 | 24 / 6 | 用洞悉把黑龙送墓，找灵魂或铠旋准备复活。手里有黑石也可直接叫出黑龙。 | [真红眼洞悉](https://www.db.yugioh-card.com/yugiohdb/card_search.action?cid=12650&ope=2&request_locale=en) |
-| 神鹰女郎 | 23 / 3 | 通灵者带出调香师，两只 4 星神鹰同调裂碎爪，再发动魔陷让对手怪兽回手。 | [神鹰通灵者](https://www.db.yugioh-card.com/yugiohdb/card_search.action?cid=10516&ope=2&request_locale=en) |
+| 神鹰女郎 | 24 / 3 | 通灵者带出调香师，两只 4 星神鹰同调裂碎爪，再发动魔陷让对手怪兽回手。 | [神鹰通灵者](https://www.db.yugioh-card.com/yugiohdb/card_search.action?cid=10516&ope=2&request_locale=en) |
 | 电子龙 | 24 / 6 | 召唤电子龙核，接机械复制术铺场。可以直接进攻，也可以用 3 星调整同调。 | [电子龙革命预组](https://www.yugioh-card.com/en/products/past_products/sdcr/) |
 | 艾克佐迪亚 | 22 / 0 | 用三眼怪和黑森林女巫找缺件，暗的量产工厂可回收手脚。五种部件需同时在手。 | [2012 世界赛牌表](https://yugiohtopdecks.com/deck/2107) · [获胜条件](https://www.db.yugioh-card.com/yugiohdb/card_search.action?cid=4027&ope=2) |
 
@@ -25,9 +25,9 @@
 
 | 卡组 | 主 / 额外 | 开局思路 |
 | --- | ---: | --- |
-| 磁石战士 | 22 / 0 | 用伊普西隆和磁石力场备齐三种材料，合体为磁铁女神。 |
-| 机甲小工具 | 22 / 0 | 三色小工具互相检索，丢弃合计至少 8 星的机械族让要塞出场。 |
-| 守墓一族 | 22 / 0 | 司令官找死灵谷，盖放侦察者，留召唤师给末裔解放。 |
+| 磁石战士 | 24 / 0 | 用伊普西隆和磁石力场备齐三种材料，合体为磁铁女神。 |
+| 机甲小工具 | 24 / 0 | 三色小工具互相检索，丢弃合计至少 8 星的机械族让要塞出场。 |
+| 守墓一族 | 24 / 0 | 司令官找死灵谷，盖放侦察者，留召唤师给末裔解放。 |
 | 元素英雄 | 24 / 0 | 大气人找次新宇侠，接二重电光和英雄炸裂。 |
 | 古代机械 | 24 / 0 | 空场时先开齿轮镇，用弹射器破坏齿轮镇，连续特召大型怪兽。 |
 | 暗黑界 | 24 / 0 | 用交易丢弃龙神破坏对方的卡，再把场上同伴收回手牌来复活龙神。 |
@@ -38,14 +38,14 @@
 
 | 卡组 | 主 / 额外 | 开局思路 | 参考资料 |
 | --- | ---: | --- | --- |
-| 六武众 | 22 / 6 | 开凝聚力，景清带出影武者，抽牌后同调紫炎。 | [赛事与打法](themes-synchro.md) |
+| 六武众 | 24 / 6 | 开凝聚力，景清带出影武者，抽牌后同调紫炎。 | [赛事与打法](themes-synchro.md) |
 | 光道 | 24 / 6 | 用光之援军堆墓，凑齐四种光道出裁决之龙，注意剩余牌数。 | [赛事与打法](themes-synchro.md) |
-| 废铁 | 22 / 6 | 用骤雨安排墓地，通常召唤客迈拉复活调整，接废铁龙。 | [赛事与打法](themes-synchro.md) |
-| X－军刀 | 22 / 6 | 让两只军刀站场，佛洛托尔登场后复活调整。 | [2010 年 YCS 牌表](https://yugiohblog.konami.com/2010/ycs/top-32-decklists/) |
-| 变形斗士 | 23 / 5 | 显微镜带出 4 星同伴，出动力工具龙找装备。滑板还可以让收录机直接攻击两次。 | [2010 年动力工具龙构筑](https://yugiohblog.konami.com/2010/ycs/deck-profile-malcom-dominguezs-power-tool-morphtronics/) |
-| 不死族同调 | 23 / 6 | 把带菌者送墓，用僵尸主宰者复活它，同调 6 星怪兽。 | [2009 年不死族构筑](https://yugiohblog.konami.com/2009/sjc/deck-profile-anthony-kellys-zombie-deck/) |
+| 废铁 | 24 / 6 | 用骤雨安排墓地，通常召唤客迈拉复活调整，接废铁龙。 | [赛事与打法](themes-synchro.md) |
+| X－军刀 | 24 / 6 | 让两只军刀站场，佛洛托尔登场后复活调整。 | [2010 年 YCS 牌表](https://yugiohblog.konami.com/2010/ycs/top-32-decklists/) |
+| 变形斗士 | 24 / 6 | 显微镜带出 4 星同伴，出动力工具龙找装备。滑板还可以让收录机直接攻击两次。 | [2010 年动力工具龙构筑](https://yugiohblog.konami.com/2010/ycs/deck-profile-malcom-dominguezs-power-tool-morphtronics/) |
+| 不死族同调 | 24 / 6 | 把带菌者送墓，用僵尸主宰者复活它，同调 6 星怪兽。 | [2009 年不死族构筑](https://yugiohblog.konami.com/2009/sjc/deck-profile-anthony-kellys-zombie-deck/) |
 | 极星与极神 | 24 / 6 | 用凡娜迪丝改变等级，配两只非调整凑出 10 星。 | [2011 年双极神构筑](https://yugiohblog.konami.com/2011/ycs/deck-profile-einherjar-jeff-jones-double-aesir-nordic-deck/) |
-| 魔轰神 | 22 / 6 | 用吉娃或野槌丢弃刻耳柏拉尔，手牌耗尽时出雷吉翁补牌。 | [2011 年魔轰神构筑](https://yugiohblog.konami.com/2011/ycs/11-06-providence/deck-profile-sorosh-saberians-fabled-tengu-deck/) |
+| 魔轰神 | 24 / 6 | 用吉娃或野槌丢弃刻耳柏拉尔，手牌耗尽时出雷吉翁补牌。 | [2011 年魔轰神构筑](https://yugiohblog.konami.com/2011/ycs/11-06-providence/deck-profile-sorosh-saberians-fabled-tengu-deck/) |
 
 ## 练习直攻
 

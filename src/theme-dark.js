@@ -10,9 +10,9 @@
       name: '黑魔导', ace: master, skill: 'security',
       plan: '用魔术师之杖找黑之魔导阵。魔术师双魂把黑魔导送墓再复活，配合魔导阵除外对方的卡。师徒羁绊请出黑魔导女孩并盖放爆裂破，永远之魂留给下个回合。',
       main: [
-        master, master, master, girl, rod, rod, souls, souls, apprentice, apprentice, 'p36107810',
-        circle, circle, servant, servant, bond, blast, salvation, 'p82404868', knives,
-        eternal, eternal, navigation, navigation,
+        master, master, girl, rod, rod, souls, souls, apprentice, apprentice, 'p36107810',
+        circle, circle, servant, servant, bond, blast, salvation, eternal, navigation,
+        'p55144522', 'p55144522', 'p55063751', 'p55063751', 'p83326048',
       ],
       extra: ['magical_android', 'catastor', 'thought_ruler', 'p76774528'],
     },

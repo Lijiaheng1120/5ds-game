@@ -379,6 +379,7 @@
     black_wind: { name: '黑旋风之翼', text: '每局 1 次（主要阶段）：从卡组把 1 只「黑羽」怪兽加入手牌，然后可以从手牌特殊召唤 1 只「黑羽」怪兽。' },
     rose_bloom: { name: '黑蔷薇的觉醒', text: '每局 1 次（主要阶段）：从卡组把 1 只植物族怪兽加入手牌，自己回复 500 LP。' },
     security: { name: '治安维持局', text: '每局 1 次（主要阶段）：从卡组把 1 张陷阱卡加入手牌。' },
+    fusion_training: { name: '融合特训', text: '每局 1 次，主要阶段展示额外卡组中指定全部素材卡名的 GX 融合怪兽。从卡组将其中 1 只记名素材和「融合」一起加入手牌。邪恶英雄改为加入「暗黑结合」。本回合首次融合召唤所展示的同名怪兽时，其攻击力本回合上升 1000。' },
   });
 
   const Materials = (typeof module !== 'undefined' && module.exports) ? require('./materials.js') : root.YGOMaterials;
@@ -394,9 +395,11 @@
   const themes = typeof module !== 'undefined' && module.exports ? [
     require('./theme-blue.js'), require('./theme-dark.js'), require('./theme-red.js'), require('./theme-classics.js'),
     require('./theme-dm.js'), require('./theme-gx.js'), require('./theme-synchro.js'), require('./theme-history.js'),
-    fusion, require('./theme-gx-fusion.js'), require('./dragoon.js'),
+    fusion, require('./theme-gx-fusion.js'), require('./dragoon.js'), require('./theme-kaiju.js'), require('./theme-ruler.js'),
+    require('./theme-ash.js'),
+    require('./theme-barrier.js'),
   ] : [root.ThemeBlue, root.ThemeDark, root.ThemeRed, root.ThemeClassics,
-    root.ThemeDM, root.ThemeGX, root.ThemeSynchro, root.ThemeHistory, fusion, root.ThemeGXFusion, root.Dragoon];
+    root.ThemeDM, root.ThemeGX, root.ThemeSynchro, root.ThemeHistory, fusion, root.ThemeGXFusion, root.Dragoon, root.ThemeKaiju, root.ThemeRuler, root.ThemeAsh, root.ThemeBarrier];
   const THEME_DECKS = {};
   for (const theme of themes) {
     theme.configure(C);

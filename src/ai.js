@@ -1,6 +1,7 @@
 (function (root) {
   'use strict';
   const { isExtra } = typeof module !== 'undefined' && module.exports ? require('./cards') : root.YGOCards;
+  const { searchBonus } = typeof module !== 'undefined' && module.exports ? require('./theme-gx-fusion') : root.ThemeGXFusion;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // 隐藏信息：AI 推演时看不到对手的手牌、里侧卡和卡组顺序
@@ -76,6 +77,32 @@
     return best;
   }
   function monValue(d, c) { return d.atk(c) + (isExtra(c.def) ? 800 : 0); }
+  function boss(d, c) {
+    return c.faceUp && (d.effectImmune(c) || d.gHas(c, 'dragoonCounter') || d.gHas(c, 'negate'));
+  }
+  // 异次元战士和高能锤头龙可用战斗后的非破坏效果换掉强敌。战斗伤害先结算。
+  function canTrade(d, p, a, t) {
+    if (a.negTurn === d.turn || !['p7572887', 'p37043180', 'p2671330'].includes(a.id) || !t.faceUp) return false;
+    const loss = (t.pos === 'atk' ? d.atk(t) : d.defv(t)) - d.atk(a);
+    return loss < d.P(p).lp && (boss(d, t) || isExtra(t.def) || d.atk(t) >= 2400);
+  }
+  function searchValue(d, p, c) {
+    const pl = d.P(p);
+    let v = cardValue(d, c) + sealValue(pl, c) + searchBonus(d, p, c);
+    if (d.turn <= 2 && ['p77538567', 'p77414722'].includes(c.id) && !pl.hand.concat(pl.st).some(x => x?.id === c.id)) v += 900;
+    if (c.id === 'p83326048' && !pl.hand.concat(pl.st).some(x => x?.id === c.id)) v += 1200;
+    if (c.id === 'p14558127' && !pl.hand.some(x => x.id === c.id) &&
+        (pl.hand.some(x => x.def.tuner) || (d.turn === 1 && d.faceUpMonsters(p).length))) v += 2350;
+    if (d.turn > 1 && d.faceUpMonsters(d.opp(p)).some(t => canTrade(d, p, c, t))) v += 2100;
+    return v;
+  }
+  function barrierType(d, p, ctx) {
+    if (ctx?.link?.p === d.opp(p) && ctx.link.acts?.some(x => x.a === 'fusion')) return 'fusion';
+    const threat = ctx?.link?.card || ctx?.card || ctx?.attacker;
+    if (threat?.faceUp && isExtra(threat.def) && d.controllerOf(threat) === d.opp(p)) return threat.def.mtype;
+    const targets = d.faceUpMonsters(d.opp(p)).filter(m => isExtra(m.def) && m.negTurn !== d.turn);
+    return targets.sort((a, b) => monVal(d, b, false) - monVal(d, a, false))[0]?.def.mtype;
+  }
   function oppBestAtk(d, p) {
     const ms = d.faceUpMonsters(d.opp(p));
     return ms.length ? Math.max(...ms.map((x) => d.atk(x))) : 0;
@@ -90,6 +117,7 @@
     if (isExtra(c.def)) v += 350;
     if (c.faceUp && c.negTurn !== d.turn) {
       if (d.gHas(c, 'negate')) v += 650;
+      if (d.gHas(c, 'dragoonCounter')) v += 1700;
       if (d.gHas(c, 'noBattleDestroy')) v += 400;
       if (d.gHas(c, 'twice')) v += Math.floor(atk * 0.6);
     }
@@ -109,6 +137,9 @@
     if (me.hand.some((x) => x.def.seal)) s += 1800 * new Set(me.hand.filter((x) => x.def.seal).map((x) => x.id)).size;
     if (infDeck(me) && me.hand.length === 0) s += AI.W.zero;
     s += me.st.filter((x) => x && !x.faceUp).length * 420 - op.st.filter((x) => x && !x.faceUp).length * 420;
+    // 模拟时对手手牌均为未知卡，无法主动演出需要连锁的场面。手里的反击陷阱必须先盖一回合。
+    for (const x of me.st) if (x && !x.faceUp && (x.def.sub === 'Counter' || x.id === 'p83326048')) s += 520;
+    if (me.hand.some(x => x.id === 'p14558127')) s += 1100;
     for (const r of d.pendingReturn) s += r.card.owner === p ? 2400 : -2400;
     for (const r of d.tempBanish) s += r.card.owner === p ? 1800 : -1800;
     // 对手下回合的威胁
@@ -168,16 +199,37 @@
         const value = ({ card }) => card.def.atk + (card.id === 'p37818794' ? 4000 : card.id === 'p74157028' ? 1800 : 0);
         return [opts.slice().sort((a, b) => value(b) - value(a))[0].value];
       }
+      if (req.kind === 'fusionTraining') {
+        // 只把两张候选临时移入自己的手牌，按实际融合入口检查场地、素材和魔法限制。
+        const pl = d.P(p), view = Object.create(d);
+        view.players = d.players.slice();
+        const scores = opts.map(({ card, material, spell }) => {
+          const hand = pl.hand.concat(material, spell);
+          view.players[p] = { ...pl, hand, deck: pl.deck.filter(c => c !== material && c !== spell) };
+          const ready = view.fusionOptions(p, spell.id).some(x => x.sc.id === card.id);
+          const duplicate = pl.hand.some(x => x.id === material.id);
+          return (ready ? 10000 : 0) + card.def.atk + (duplicate ? 0 : 500);
+        });
+        return [opts[scores.indexOf(Math.max(...scores))].value];
+      }
       if (req.kind === 'discardN') return opts.slice(0, req.max).map((o) => o.value);
       if (req.kind === 'chainResp') return AI.chainPick(d, p, req);
-      if (req.kind === 'summonTrap') return d.atk(req.target) >= 1500 || isExtra(req.target.def) ? [opts[0].value] : [];
+      if (req.kind === 'barrier') return [barrierType(d, p, req.ctx) || opts[0].value];
+      if (req.kind === 'kaijuTribute') {
+        const value = ({ card }) => card?.faceUp ? monValue(d, card) + (boss(d, card) ? 3000 : 0) : 0;
+        return [opts.slice().sort((a, b) => value(b) - value(a))[0].value];
+      }
+      if (req.kind === 'summonTrap') {
+        const trap = d.effectImmune(req.target) ? opts.find(o => o.card?.def.fx?.some(f => f.t === 'onSummon' && f.bounce)) : opts[0];
+        return trap && (d.atk(req.target) >= 1500 || isExtra(req.target.def)) ? [trap.value] : [];
+      }
       if (req.kind === 'equip') {
         const mine = opts.filter((o) => o.card && d.controllerOf(o.card) === p).sort((x, y) => d.atk(y.card) - d.atk(x.card));
         return [(mine[0] || opts[0]).value];
       }
       if (req.kind === 'search' || req.kind === 'revive') {
         const wc = opts.filter((o) => o.card);
-        const scores = new Map(wc.map((x) => [x, req.kind === 'revive' ? summonValue(d, p, x.card) : cardValue(d, x.card) + sealValue(d.P(p), x.card)]));
+        const scores = new Map(wc.map((x) => [x, req.kind === 'revive' ? summonValue(d, p, x.card) : searchValue(d, p, x.card)]));
         wc.sort((x, y) => scores.get(y) - scores.get(x));
         return wc.length ? wc.slice(0, req.max || 1).map((x) => x.value) : (req.optional ? [] : [opts[0].value]);
       }
@@ -188,8 +240,10 @@
         const threat = !mine.length ? av >= 800 : av >= 1500 || mine.some((m) => m.faceUp && (m.pos === 'atk' ? d.atk(m) : d.defv(m)) < av);
         if (!threat) return [];
         const oppAtkCount = d.allMonsters(d.opp(p)).filter((m) => m.faceUp && m.pos === 'atk').length;
-        const pref = oppAtkCount >= 2 ? ['mirror_force', 'sakuretsu', 'threatening_roar', 'scrap_iron', 'defense_draw'] : ['sakuretsu', 'mirror_force', 'threatening_roar', 'scrap_iron', 'defense_draw'];
+        const pref = d.effectImmune(a) ? ['threatening_roar', 'scrap_iron', 'defense_draw', 'mirror_force']
+          : oppAtkCount >= 2 ? ['mirror_force', 'sakuretsu', 'threatening_roar', 'scrap_iron', 'defense_draw'] : ['sakuretsu', 'mirror_force', 'threatening_roar', 'scrap_iron', 'defense_draw'];
         for (const id of pref) {
+          if (id === 'mirror_force' && d.effectImmune(a) && !d.faceUpMonsters(d.opp(p)).some(m => m.pos === 'atk' && !d.effectImmune(m))) continue;
           const o = opts.find((x) => x.card && x.card.id === id);
           if (o) return [o.value];
         }
@@ -199,6 +253,7 @@
       const withCard = opts.filter((o) => o.card);
       if (req.kind === 'tribute' || req.kind === 'discard') {
         const cost = (x) => cardValue(d, x.card) + (req.kind === 'discard' ? sealValue(d.P(p), x.card) : 0)
+          + (x.card.id === 'p14558127' ? 2100 : 0)
           - (x.card.id === 'quillbolt' ? 600 : 0);
         const sorted = withCard.slice().sort((x, y) => cost(x) - cost(y));
         return sorted.slice(0, req.min || 1).map((o) => o.value);
@@ -235,6 +290,10 @@
     // ---------- 连锁 / 响应窗口 ----------
     linkThreat(d, p, lk) {
       if (!lk || lk.p === p) return 0;
+      // 只用已公开的发动卡估值，不查看对方额外卡组或融合素材。
+      if (lk.acts?.some(a => a.a === 'fusion')) return ['p6172122', 'p37630732'].includes(lk.card?.id) ? 3400 : 1900;
+      if (lk.acts?.some(a => a.a === 'darkRuler')) return d.faceUpMonsters(p).some(m => boss(d, m)) ? 2600 : 800;
+      if (lk.acts?.some(a => a.a === 'barrier')) return 2100;
       const HARM = { destroy: 1000, destroyAll: 1600, bounce: 800, banish: 1000, steal: 1200, negateMon: 600, faceDown: 500, weaken: 400, halve: 500,
         burn: 500, flipPos: 300, negateLink: 1200, killAttacker: 1000, killAllAtk: 1600, killAllOpp: 1800 };
       const GAIN = { ssFrom: 600, deckSS: 600, revive: 700, handSS: 500, search: 400, salvage: 300, draw: 400, selfSS: 500, pumpAll: 400, pump: 300 };
@@ -245,8 +304,23 @@
     },
     respValue(d, p, op, ctx) {
       const o = d.opp(p), ev = ctx.event;
+      if (op.card?.id === 'p83326048') {
+        const type = barrierType(d, p, ctx);
+        if (!type || d.barrierActive(type)) return -1;
+        if (ctx.link?.p === o && ctx.link.acts?.some(x => x.a === 'fusion')) return 3800;
+        if (ctx.link?.p === o && ctx.link.card?.def.mtype === type) return 1400;
+        if (ev === 'summon' && ctx.card?.def.mtype === type && boss(d, ctx.card)) return 900;
+        return ev === 'attack' && ctx.attacker?.def.mtype === type ? 500 : -1;
+      }
+      if (op.ash) {
+        if (ctx.link?.p !== o) return -1;
+        if (ctx.link.card?.id === 'p6172122') return 3600;
+        return Math.max(250, AI.linkThreat(d, p, ctx.link) - 250);
+      }
       if (op.type === 'negate') {
         let v = AI.linkThreat(d, p, ctx.link) - 300;
+        // 让对方抽一张的反击陷阱应留给关键魔法，避免浪费在普通检索上。
+        if (op.card?.id === 'p77538567') v -= 500;
         if (op.f.cost && op.f.cost.lp) v -= op.f.cost.lp / 3;
         if (op.f.cost && op.f.cost.halfLP) v -= d.P(p).lp / 4;
         if (op.f.cost && (op.f.cost.discard || op.f.cost.discardSelf)) v -= 200;
@@ -287,7 +361,8 @@
       for (const a of acts) {
         if (a.a === 'destroyAll') {
           const mine = d.allMonsters(p).length + (a.what !== 'mon' ? d.P(p).st.filter((x) => x && x !== src).length : 0);
-          const theirs = d.allMonsters(o).length + (a.what !== 'mon' ? d.P(o).st.filter(Boolean).length : 0);
+          const theirs = d.allMonsters(o).filter(m => !m.faceUp || !d.effectImmune(m)).length + (a.what !== 'mon' ? d.P(o).st.filter(Boolean).length : 0);
+          if (a.who === 'opp' && !theirs) return false;
           if (a.who === 'all' && mine >= theirs) return false;
         }
         if ((a.a === 'destroy' || a.a === 'bounce' || a.a === 'weaken' || a.a === 'flipPos') && a.side !== 'me') {
@@ -298,6 +373,7 @@
       return true;
     },
     poolSpellGood(d, p, c) {
+      if (c.id === 'p54693926') return d.faceUpMonsters(d.opp(p)).some(m => boss(d, m) || d.gHas(m, 'noBattleDestroy'));
       const f = (c.def.fx || []).find((x) => x.t === 'act');
       if (f) return AI.actsGood(d, p, f.acts, c);
       const e = (c.def.fx || []).find((x) => x.t === 'equip');
@@ -305,6 +381,9 @@
       return (c.def.fx || []).some((x) => x.t === 'aura' && d.allMonsters(p).some((m) => m.faceUp && d.gMatch(m, x.f)) === (x.atk > 0));
     },
     poolIgniteGood(d, p, ig) {
+      if (ig.card.id === 'p83326048') return false;
+      if (ig.key === 'g:kaiju:self') return true;
+      if (ig.key === 'g:kaiju:offer') return d.kaijuTributes(p).some(m => m.faceUp && (boss(d, m) || d.atk(m) > ig.card.def.atk));
       if (ig.key === 'g:handSS') return true;
       const c = ig.card;
       if (ig.key.startsWith('g:tuner:')) return true;
@@ -325,24 +404,36 @@
     async step(d, fn) { const r = await fn(); if (AI.delay && !d.sim) await wait(AI.delay); return r; },
 
     // ---------- 贪心策略（普通难度 / 推演用） ----------
+    // 若已有不怕怪兽反制的突破手段，在抽卡或清场魔法前使用。双手段时优先解放，保留战斗伤害。
+    openingAnswer(d, p) {
+      const hand = d.P(p).hand;
+      if (hand.some(c => c.id === 'p55063751')) {
+        const ig = d.ignitions(p).find(x => x.key === 'g:kaiju:offer' && AI.poolIgniteGood(d, p, x));
+        if (ig) return { t: 'hand', key: 'ig:' + ig.key, uid: ig.card.uid };
+      }
+      const ruler = hand.find(c => c.id === 'p54693926' && AI.poolSpellGood(d, p, c) && d.canActivateSpell(p, c));
+      if (ruler) return { t: 'hand', key: 'activate', uid: ruler.uid };
+    },
     async greedyMain(d, p) {
       const pl = d.P(p);
       for (let guard = 0; guard < 30 && !d.over() && d.phase === 'main'; guard++) {
         let acted = false;
         const hand = pl.hand.slice();
+        const answer = AI.openingAnswer(d, p);
+        if (answer) { await AI.step(d, () => AI.apply(d, p, answer)); continue; }
         if (d.canUseSkill(p)) {
           const hasTuner = hand.some((c) => c.def.tuner) || d.faceUpMonsters(p).some((c) => c.def.tuner);
           const ob0 = oppBestAtk(d, p);
           const kingsUseful = pl.skill === 'kings_presence' && d.allMonsters(p).length === 0
             && hand.some((c) => c.def.kind === 'monster' && d.level(c) >= 5 && c.def.atk >= ob0);
           const voidUseful = pl.skill === 'infernity_soul' && pl.hand.length <= 3 && pl.gy.some((x) => x.def.archetype === 'infernity' && x.def.kind === 'monster');
-          if ((pl.skill === 'gather_stars' && !hasTuner) || kingsUseful || voidUseful || ['black_wind', 'rose_bloom', 'security', 'delta_accel', 'fleur_legacy', 'sun_moon', 'meklord_despair'].includes(pl.skill)) { await AI.step(d, () => d.useSkill(p)); continue; }
+          if ((pl.skill === 'gather_stars' && !hasTuner) || kingsUseful || voidUseful || ['black_wind', 'rose_bloom', 'security', 'fusion_training', 'delta_accel', 'fleur_legacy', 'sun_moon', 'meklord_despair'].includes(pl.skill)) { await AI.step(d, () => d.useSkill(p)); continue; }
         }
         for (const c of hand) {
           if (c.def.kind !== 'spell' || !d.canActivateSpell(p, c)) continue;
           let go = false;
           if (c.id === 'tuning') go = !hand.some((x) => x.id === 'junk_synchron');
-          if (c.id === 'fissure') go = true;
+          if (c.id === 'fissure') go = d.faceUpMonsters(d.opp(p)).some(m => !d.effectImmune(m));
           if (c.id === 'into_the_void' || c.id === 'infernity_launcher') go = true;
           if (c.def.pool) go = AI.poolSpellGood(d, p, c);
           if (c.id === 'mst') go = d.P(d.opp(p)).st.some((x) => x && !x.faceUp);
@@ -375,13 +466,19 @@
               sc = c.def.atk - fodder;
               if (sc < 300) continue;
             }
-            if (c.def.tuner) { const pot = synchroPotential(d, p, c); if (pot) sc = pot + 500; }
+            if (c.def.tuner) {
+              const pot = synchroPotential(d, p, c);
+              if (pot) sc = pot + 500;
+              else if (c.id === 'p14558127') continue;
+            }
+            if (d.turn > 1 && d.faceUpMonsters(d.opp(p)).some(t => canTrade(d, p, c, t))) sc += 2700;
             if (c.id === 'chain_resonator' && d.faceUpMonsters(p).some((x) => x.def.mtype === 'synchro')) sc += 1500;
             if (sc > bestScore) { bestScore = sc; best = c; }
           }
           if (best) {
             const ob = oppBestAtk(d, p);
-            const usefulFaceUp = best.def.tuner && synchroPotential(d, p, best) > 0;
+            const usefulFaceUp = (best.def.tuner && synchroPotential(d, p, best) > 0)
+              || (d.turn > 1 && d.faceUpMonsters(d.opp(p)).some(t => canTrade(d, p, best, t)));
             const set = !usefulFaceUp && best.def.atk < ob && best.def.def >= best.def.atk && !pl.noTribute;
             await AI.step(d, () => d.normalSummon(p, best.uid, { set }));
             continue;
@@ -414,11 +511,12 @@
         else if (t.pos === 'atk') {
           const tv = d.atk(t);
           if (av > tv) sc = 1000 + tv + (av - tv);
-          else if (av === tv && cardValue(d, t) > cardValue(d, a)) sc = 300;
+          else if (av === tv && (cardValue(d, t) > cardValue(d, a) || d.gHas(a, 'noBattleDestroy'))) sc = 300;
         } else {
           const dv = d.defv(t);
           if (av > dv) sc = 800 + t.def.atk + (a.def.pierce ? av - dv : 0) + (a.id === 'red_dragon' ? 1500 : 0);
         }
+        if (canTrade(d, p, a, t)) sc = 2500 + monValue(d, t);
         if (a.id === 'exploder' && t.faceUp && d.atk(t) <= av) sc = 3000 + d.atk(t);
         if (a.id === 'catastor' && t.faceUp && t.def.attr !== '暗') sc = 2500 + t.def.atk;
         if (t.faceUp && (t.id === 'infernity_guardian' || t.id === 'dark_resonator') && sc > 0 && t.pos === 'def') sc = 50;
@@ -531,11 +629,23 @@
       for (let step = 0; step < 14 && !d.over() && d.phase === 'main' && d.current === p; step++) {
         const stopVal = await AI.evalAction(d, p, null);
         let best = null, bestVal = stopVal + 1;
+        const answer = AI.openingAnswer(d, p);
         for (const a of AI.mainActions(d, p)) {
+          if (answer && a.key === 'activate' && a.uid !== answer.uid && d.faceUpMonsters(d.opp(p)).some(m => d.gHas(m, 'dragoonCounter'))) continue;
           const v = await AI.evalAction(d, p, a);
           if (v > bestVal) { bestVal = v; best = a; }
         }
-        if (!best) break;
+        if (!best) {
+          // 完整推演还会顺带执行其余手牌。即使那些动作不划算，也要把需要准备一回合的反制盖下。
+          const pl = d.P(p);
+          if (pl.skill === 'security' && d.canUseSkill(p) && pl.deck.some(c => c.id === 'p83326048') && d.freeZone(p, 'st') >= 0) {
+            await AI.step(d, () => d.useSkill(p));
+            continue;
+          }
+          const trap = d.P(p).hand.find(c => c.def.kind === 'trap' && (c.def.sub === 'Counter' || c.id === 'p83326048'));
+          if (!trap || d.freeZone(p, 'st') < 0) break;
+          best = { t: 'hand', uid: trap.uid, key: 'setST' };
+        }
         await AI.step(d, () => AI.apply(d, p, best));
       }
     },

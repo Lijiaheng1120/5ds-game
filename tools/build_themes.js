@@ -2,7 +2,7 @@
 'use strict';
 const fs = require('node:fs'), path = require('node:path');
 const { POOL, CUSTOM_PID } = require('../src/cardpool');
-const themes = ['blue', 'dark', 'red', 'classics', 'dm', 'gx', 'synchro', 'history', 'fusion', 'gx-fusion'].map((name) => require('../src/theme-' + name));
+const themes = ['blue', 'dark', 'red', 'classics', 'dm', 'gx', 'synchro', 'history', 'fusion', 'gx-fusion', 'ruler', 'kaiju', 'ash', 'barrier'].map((name) => require('../src/theme-' + name));
 const existing = new Set(POOL.concat(Object.values(CUSTOM_PID)).map((c) => c.pid));
 const dl = require('./cache/dl.json').data, dlIds = new Set(dl.map((c) => c.id));
 const all = new Map(require('./cache/md.json').data.concat(dl).map((c) => [c.id, c]));

@@ -7,25 +7,26 @@
   const town = 'p37694547', catapult = 'p44052074';
   const grapha = 'p34230233', snoww = 'p60228941', beiige = 'p33731070', gren = 'p51232472';
   const goldd = 'p78004197', broww = 'p79126789', dealings = 'p74117290', gates = 'p33017655';
+  const pot = 'p55144522', turtle = 'p55063751', ash = 'p14558127', barrier = 'p83326048';
   const decks = {
     elementalHero: {
       name: '元素英雄', ace: stratos, skill: 'security', extra: [],
       plan: '先用大气人（天空侠）检索次新宇侠，固态人可带另一位英雄登场。让次新宇侠支付二重电光的代价，再用英雄炸裂回收。摩天楼适合以小打大。',
-      main: [stratos, stratos, stratos, alius, alius, alius, bubble, solid, solid, 'p20721928',
-        spark, blast, 'p213326', sky, 'p8949584', 'p63703130', 'p40619825', 'p40619825',
-        'mirror_force', 'mirror_force', 'p97169186', 'mst', 'monster_reborn', 'p8949584'],
+      main: [stratos, stratos, stratos, alius, alius, alius, bubble, solid, solid, 'p7572887', 'p7572887',
+        spark, blast, 'p213326', sky, 'p8949584', 'p40619825', 'p32807846',
+        pot, pot, pot, barrier, turtle, 'monster_reborn'],
     },
     ancientGear: {
       name: '古代机械', ace: golem, skill: 'kings_presence', extra: [],
       plan: '空场先开齿轮镇，再用弹射器破坏它，让两次特殊召唤接力。巨人可以靠弹射器或技能登场，热核反应机龙攻击后还能破坏魔陷。',
-      main: [golem, golem, golem, reactor, reactor, reactor, wyvern, wyvern, wyvern, soldier, soldier, frame, frame,
-        town, town, town, catapult, catapult, catapult, 'mst', 'mst', 'monster_reborn', 'mirror_force', 'defense_draw'],
+      main: [golem, golem, golem, reactor, reactor, reactor, wyvern, wyvern, wyvern, soldier, frame, frame,
+        town, town, catapult, catapult, catapult, 'mst', 'monster_reborn', pot, pot, turtle, turtle, barrier],
     },
     darkWorld: {
       name: '暗黑界', ace: grapha, skill: 'kings_presence', extra: [],
       plan: '用暗黑界的交易丢弃棕布劳补牌，或丢弃龙神破坏对方的卡。暗黑界之门让恶魔族变强，还能继续弃牌。把场上另一只暗黑界怪兽收回手牌，让龙神从墓地登场。',
-      main: [grapha, grapha, goldd, goldd, broww, broww, broww, snoww, snoww, beiige, beiige, gren, 'p6214884',
-        dealings, dealings, dealings, gates, gates, gates, 'p16435215', 'p16435215', 'p1475311', 'monster_reborn', 'mirror_force'],
+      main: [grapha, grapha, goldd, goldd, broww, broww, broww, snoww, snoww, beiige, beiige, gren, ash,
+        dealings, dealings, dealings, gates, gates, pot, pot, turtle, 'p79571449', 'p79571449', 'p77414722'],
     },
   };
   const acts = (gx, label, a = 'search') => [{ a, gx, label, what: 'card' }];

@@ -1,33 +1,36 @@
 (function (root) {
   'use strict';
+  const { groupFits } = typeof module !== 'undefined' && module.exports ? require('./materials') : root.YGOMaterials;
   const add = [29981921, 72345736, 57774843, 58996430, 96235275];
   const shi = 'p29981921', united = 'p72345736', kage = 'p1498130', kageki = 'p2511717', kizan = 'p49721904', master = 'p83039729';
   const jd = 'p57774843', wolf = 'p58996430', jain = 'p96235275', lyla = 'p22624373', lumina = 'p95503687', ryko = 'p21502796';
   const solar = 'p691925', charge = 'p94886282', raiden = 'p77558536', michael = 'p4779823';
   const beast = 'p19139516', goblin = 'p83135907', chimera = 'p56746202', golem = 'p82012319', storm = 'p48445393';
   const scrapDragon = 'p76774528', twin = 'p50278554', yard = 'p1050684', archfiend = 'p45815891';
-  const reborn = 'monster_reborn', mirror = 'mirror_force', bolt = 'p12580477';
+  const reborn = 'monster_reborn', bolt = 'p12580477', ash = 'p14558127', turtle = 'p55063751';
   const decks = {
     sixSamurai: {
       name: '六武众', ace: shi, skill: 'gather_stars',
       plan: '先发动凝聚力，再通常召唤景清带出影武者。两枚指示物换两张牌，接着同调紫炎，留下机山保护紫炎。',
       main: [kageki, kageki, kageki, kage, kage, kage, kizan, kizan, kizan, master, master,
-        'p61737116', 'p61737116', 'p54031490', 'p54031490', 'p32807846', united, united, reborn, mirror, bolt, 'p46874015'],
-      extra: [shi, shi, 'catastor', 'brionac', 'goyo', 'p73580471'],
+        'p61737116', 'p54031490', 'p32807846', 'p32807846', united, united, reborn, bolt,
+        'p7572887', ash, turtle, 'p55144522', 'p55144522'],
+      extra: [shi, shi, 'catastor', 'brionac', 'goyo', 'p52687916'],
     },
     lightsworn: {
       name: '光道', ace: jd, skill: 'gather_stars',
       plan: '用光之援军和太阳能转换堆墓，沃尔夫从卡组送墓后登场。露米娜丝复活莱丁同调麦可尔，墓地凑齐四种光道后出裁决之龙。留意卡组余量。',
-      main: [jd, jd, wolf, wolf, jain, jain, lumina, lumina, lyla, ryko,
-        raiden, raiden, raiden, charge, solar, 'p67169062', reborn, bolt, mirror,
-        mirror, 'p67169062', 'p77538567', jd, bolt],
-      extra: [michael, michael, 'brionac', 'stardust', 'thought_ruler', scrapDragon],
+      main: [jd, jd, wolf, wolf, jain, ash, lumina, lumina, lyla, ryko,
+        raiden, raiden, raiden, charge, solar, 'p67169062', reborn, bolt, turtle,
+        'p79571449', 'p83326048', 'p77538567', jd, bolt],
+      extra: [michael, michael, 'brionac', 'stardust', 'p84815190', scrapDragon],
     },
     scrap: {
       name: '废铁', ace: scrapDragon, skill: 'gather_stars',
       plan: '骤雨送墓客迈拉，破坏己方废铁调整来回收客迈拉。下回合通常召唤客迈拉复活调整，同调废铁龙，以己方废铁换掉对手关键卡。',
       main: [beast, beast, beast, goblin, goblin, chimera, chimera, chimera, golem, 'p14778250',
-        'p70095154', yard, storm, storm, 'p81439173', reborn, mirror, bolt, mirror, bolt, 'p55144522', 'p77538567'],
+        'p70095154', yard, storm, 'p81439173', reborn, bolt, bolt, 'p55144522', 'p55144522',
+        'p54693926', 'p54693926', 'p55144522', ash, 'p79571449'],
       extra: [scrapDragon, scrapDragon, archfiend, twin, 'stardust', 'thought_ruler'],
     },
   };
@@ -197,7 +200,7 @@
       return base.gHandSSOk.call(this, p, c, f);
     };
     D.synchroCombos = function (p, sc) {
-      return base.synchroCombos.call(this, p, sc).filter(group => !group.some(x => x.id === chimera) || (scrap(sc) && group.every(scrap)));
+      return base.synchroCombos.call(this, p, sc).filter(group => groupFits(group.map(x => x.def), sc.def));
     };
     D.gAtkBonus = function (c, stat) {
       let n = base.gAtkBonus.call(this, c, stat);

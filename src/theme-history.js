@@ -2,7 +2,7 @@
   'use strict';
   const add = [51808422, 13504844, 52352005, 93542102, 92826944, 2204140, 6021033, 5309481];
   const x2 = (id) => [id, id], x3 = (id) => [id, id, id];
-  const pot = 'p55144522', bolt = 'p12580477', reborn = 'monster_reborn', mirror = 'mirror_force';
+  const pot = 'p55144522', bolt = 'p12580477', reborn = 'monster_reborn', ash = 'p14558127', turtle = 'p55063751';
   const fault = 'p51808422', call = 'p13504844', gottoms = 'p52352005', phone = 'p93542102';
   const mezuki = 'p92826944', book = 'p2204140', plague = 'p33420078', kaiser = 'p6021033', hades = 'p5309481';
   const odin = 'p93483212', thor = 'p30604579', vanadis = 'p61777313', guldfaxe = 'p41788781';
@@ -11,36 +11,37 @@
     xSaber: {
       name: 'X－军刀', ace: gottoms, skill: 'gather_stars',
       plan: '波加特骑士从手牌带出低星军刀。留两只军刀让佛洛托尔登场，复活 3 星调整，同调加特姆士。紧急指令可以再把两只军刀拉回场上。',
-      main: [...x3('p5998840'), ...x2('p31383545'), ...x2('p42737833'), ...x2('p78422252'), ...x2('p90508760'),
-        'p23093604', ...x2(fault), 'p87292536', ...x2(call), ...x2(pot), reborn, bolt, mirror],
-      extra: [gottoms, 'p2203790', 'p2203790', 'p83810690', 'p80108118', 'brionac'],
+      main: [...x3('p5998840'), ...x2('p31383545'), ...x2('p42737833'), ...x2('p78422252'), 'p90508760',
+        'p23093604', ...x2(fault), 'p87292536', call, ...x2(pot), reborn, bolt, ash,
+        'p7572887', 'p32807846', pot, turtle],
+      extra: [gottoms, 'p2203790', 'p84815190', 'p83810690', 'p80108118', 'brionac'],
     },
     morphtronic: {
       name: '变形斗士', ace: 'p2403771', skill: 'gather_stars',
       plan: '显微镜在攻击表示时带出手牌的 4 星变形斗士，同调动力工具龙，检索装备。也可用滑板让收录机绕过怪兽直接攻击两次。',
-      main: [...x3('p10591919'), ...x2(phone), ...x2('p57108202'), ...x2('p48381268'), ...x2('p55119278'),
-        ...x2('p92720564'), 'p2250266', ...x2('p37745919'), 'p44424095', ...x2('p56747793'), 'p83746708', pot, reborn, mirror],
-      extra: ['p2403771', 'p2403771', 'brionac', 'goyo', 'p73580471'],
+      main: [...x3('p10591919'), ...x2(phone), ...x2('p57108202'), ...x2('p48381268'), 'p55119278',
+        'p92720564', ...x2('p37745919'), 'p44424095', ...x2('p56747793'), 'p79571449', ...x3(pot), reborn, ash, turtle, turtle],
+      extra: ['p2403771', 'p2403771', 'brionac', 'goyo', 'p73580471', 'p52687916'],
     },
     zombies: {
       name: '不死族同调', ace: hades, skill: 'gather_stars',
       plan: '用愚蠢埋葬把马头鬼或僵尸带菌者送墓。僵尸主宰者复活带菌者，同调哈迪斯或死亡凯萨龙。对方墓地有怪兽时再发动生者之书。',
-      main: [...x3(plague), ...x3('p17259470'), ...x3(mezuki), ...x3('p63665875'), ...x2('p77044671'),
-        ...x2(book), ...x2('p81439173'), ...x2(pot), reborn, bolt, mirror],
-      extra: [hades, kaiser, 'brionac', 'goyo', hades, 'p8763963'],
+      main: [...x3(plague), ...x3('p17259470'), ...x3(mezuki), ...x3('p63665875'), 'p77044671',
+        ...x2(book), 'p81439173', ...x2(pot), reborn, bolt, ...x2(ash), 'p79571449', 'p79571449'],
+      extra: [hades, kaiser, 'brionac', 'goyo', 'p84815190', 'p8763963'],
     },
     nordic: {
       name: '极星与极神', ace: odin, skill: 'gather_stars',
       plan: '金毛猪带出同伴，力矮人从手牌特召。凡娜迪丝可送墓极星改变自身等级，用 1 只调整与 2 只非调整凑到 10 星，呼唤奥丁或索尔。',
-      main: [...x3(vanadis), ...x2(guldfaxe), ...x3('p65626958'), ...x3('p91011603'), ...x2('p40666140'),
-        ...x3('p14677495'), 'p14464864', 'p89792713', ...x2(pot), reborn, 'double_summon', bolt, mirror],
-      extra: [odin, thor, 'stardust', 'red_dragon', 'p73580471', 'p84815190'],
+      main: [...x3(vanadis), ...x2(guldfaxe), ...x2('p65626958'), ...x3('p91011603'), ...x2('p40666140'),
+        ...x2('p14677495'), 'p14464864', ...x3(pot), reborn, 'double_summon', bolt, ash, turtle, 'p83326048'],
+      extra: [odin, thor, 'stardust', 'p34408491', 'p73580471', 'p84815190'],
     },
     fabled: {
       name: '魔轰神', ace: 'p47395382', skill: 'gather_stars',
       plan: '用吉娃或野槌丢弃刻耳柏拉尔使两只怪兽一起登场，丢弃凯西则能拆表侧卡。手牌用尽后同调雷吉翁补牌，再接续展开。',
       main: [...x2(chawa), ...x3(cerb), ...x2(catsith), ...x3(noz), ...x2('p24040093'), 'p97439806',
-        'p26704411', ...x2('p60434101'), ...x2('p79571449'), pot, reborn, bolt, mirror],
+        'p26704411', 'p60434101', ...x2('p79571449'), ...x2(pot), reborn, bolt, ash, 'p77414722', 'p83326048'],
       extra: ['p47395382', 'p47395382', 'p89194103', 'p9061682', 'brionac', 'p54048462'],
     },
   };

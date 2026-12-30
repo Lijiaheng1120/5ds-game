@@ -3,7 +3,7 @@
   const { CARDS, DECKS: ROLES, PLAY_DECKS: OPPONENTS, PLAYER_DECKS: DECKS, THEME_DECKS, CLASSIC_DECKS, SKILLS, isExtra } = YGOCards;
   const { player: META_DECK, recommended, classicPlayer, upgradePlayer } = WaveDecks;
   const batchCount = (batch) => Object.values(CARDS).filter((c) => c.batch === batch).length;
-  const additions = batchCount('2.2');
+  const additions = batchCount('2.3');
   const groups = [
     ['人气经典', ['blueEyes', 'darkMagician', 'redEyes', 'redEyesFusion', 'harpie', 'cyberDragon', 'exodia']],
     ['初代主题', Object.keys(ThemeDM.decks)],
@@ -131,6 +131,7 @@
 
   const ctx = {
     root, home: startScreen, topBar, bindTop, report: reportScreen,
+    animationSpeed: () => SPEEDS[speedKey],
     decks: () => PK().concat(loadDecks().map((d) => d.id)).map((key) => ({ key, deck: deckById(key) })),
     start(config) {
       const { mine, opp, hard, myKey, oppKey, ...options } = config;
@@ -168,7 +169,7 @@
       ['mPuzzle', '残局编辑器', '设计局面并试打', () => YGOPuzzle.open(ctx)],
     ];
     root.innerHTML = `<main class="hub">
-      <header class="hub-head"><div><small>SPEED DUEL　 /　 2.2</small><h1>游戏王 5D's <i>速度决斗</i></h1></div>
+      <header class="hub-head"><div><small>SPEED DUEL　 /　 2.3</small><h1>游戏王 5D's <i>速度决斗</i></h1></div>
         <button id="mSave">存档与同步 <span>↗</span></button></header>
       <div class="hub-profile"><strong>Lv. ${profile.level}　${V.esc(profile.title)}</strong><span>宝石 <b>${s.gems}</b></span>
         <span>碎片 <b>${profile.shards}</b></span><span>收藏 <b>${Object.keys(s.coll).length}</b></span></div>${saveNotice()}
@@ -258,8 +259,7 @@
     const aceOf = (d) => CARDS[d.ace] || CARDS[d.extra.at(-1)] || CARDS[d.main[0]];
     const covers = (d) => {
       const ace = aceOf(d);
-      const cover = V.hasArt(ace) ? ace : d.main.map((id) => CARDS[id]).find(V.hasArt);
-      return V.defHTML(cover || ace, 'sm');
+      return V.defHTML(ace, 'sm');
     };
     const entries = groups.flatMap(([label, keys], i) => keys.map((k) => ({ k, label, i })))
       .concat(customs.map((c) => ({ k: c.id, label: '自组', i: groups.length })));
@@ -275,7 +275,7 @@
         <div class="match-actions"><div class="levels" role="group" aria-label="对手难度">
           <label><input type="radio" name="lv" value="greedy" ${AI.level === 'greedy' ? 'checked' : ''}>普通</label>
           <label><input type="radio" name="lv" value="hard" ${AI.level !== 'greedy' ? 'checked' : ''}>困难</label>
-        </div><button class="primary" id="bStart">开始决斗</button></div>
+        </div><button id="bPreview3D" title="预览双方王牌的战斗，不计入战绩">3D 预览</button><button class="primary" id="bStart">开始决斗</button></div>
       </div>
       <div id="matchInfo"></div>
       <div class="deck-tools"><div id="deckTabs" class="deck-tabs"></div>
@@ -288,6 +288,23 @@
     </main>`;
     bindTop();
     const search = $('#deckSearch'), order = $('#deckOrder');
+    $('#bPreview3D').onclick = async (e) => {
+      const button = e.currentTarget;
+      const ace = (k) => {
+        const d = byKey(k);
+        if (!d) return null;
+        return [aceOf(d), ...d.extra.map(id => CARDS[id]), ...d.main.map(id => CARDS[id])]
+          .find(c => c?.kind === 'monster');
+      };
+      const attacker = ace(pick.mine), target = ace(pick.opp);
+      if (!attacker) return infoModal('3D 预览', '请先选一套包含怪兽的我方卡组。');
+      button.disabled = true;
+      const played = await Duel3D.play({ preview: true, attacker, target, mine: true, speed: 1, av: attacker.atk, tv: target?.atk ?? RULES.LP });
+      button.disabled = false;
+      if (!played && button.isConnected) {
+        infoModal('3D 预览', '当前浏览器未能启动 3D 场景。请检查 WebGL 和硬件加速是否开启。对局仍可使用卡片战斗动画。');
+      }
+    };
     const renderList = () => {
       const mine = side === 'mine', { group, q } = filters[side], term = normalizeQuery(q);
       const items = entries.filter((e) => (mine || Object.hasOwn(OPPONENTS, e.k)) && (group < 0 || group === e.i) && e.match.includes(term));
@@ -315,10 +332,24 @@
         ${d ? `<button class="slot-detail" data-plan="${V.esc(k)}">${d.builtin || DECKS[k] ? '查看构筑' : '编辑'}</button>` : ''}
       </div>`;
     };
+    // 按自己的构筑提示可用手段，切换对手后不占用列表空间。
+    const dragoonAdvice = () => {
+      if (pick.opp !== 'redEyesFusion') return '';
+      const main = byKey(pick.mine)?.main || [];
+      const early = main.includes('p83326048') ? '先盖好次元障壁，连锁真红眼结合时宣言「融合」。'
+        : main.includes('p14558127') ? '把灰流丽留在手里，等真红眼结合发动时再丢弃。'
+        : main.includes('p77538567') ? '提前盖好魔宫的贿赂，等真红眼结合发动时再反击。' : '';
+      const late = main.includes('p55063751') ? '龙骑兵登场后，用海龟坏兽解放它，再处理留下的 2200 攻怪兽。'
+        : main.includes('p54693926') ? '先开冥王结界波再清场。这回合对手不受伤害。'
+        : main.includes('p7572887') ? '先骗出无效，再用异次元女战士战斗除外。注意保留足够的生命值。'
+        : '龙骑兵不能被指定或被效果破坏。趁它还没加攻，用高攻怪兽战斗突破。';
+      return `<p data-dragoon-tip><strong>我方应对</strong>　${early}${late}</p>`;
+    };
     const renderPicker = () => {
       const mine = side === 'mine', d = byKey(pick[side]);
       $('#matchSlots').innerHTML = slot('mine') + '<i>VS</i>' + slot('opp');
-      $('#matchInfo').innerHTML = d ? `<details><summary>打法与技能 · ${V.esc(d.name)}</summary>
+      const advice = dragoonAdvice();
+      $('#matchInfo').innerHTML = d ? `<details><summary>打法与技能 · ${V.esc(d.name)}${advice ? ' · 龙骑兵对策' : ''}</summary>${advice}
         <p>${V.esc(d.plan || d.note || '')}</p><p>主卡组 ${d.main.length}　额外 ${d.extra.length}　技能「${V.esc(SKILLS[d.skill].name)}」 ${V.esc(SKILLS[d.skill].text)}</p></details>` : '开局时从全部预设中随机选择';
       const tabs = ['全部', ...groups.map(([name]) => name)];
       if (mine) tabs.push('自组');
@@ -604,7 +635,8 @@
         </div>
         <div class="bfilter">
           ${[['all', '全部'], ['monster', '怪兽'], ['tuner', '调整'], ['synchro', '同调'], ['fusion', '融合'], ['spell', '魔法'], ['trap', '陷阱']].map(([k, n]) => `<button data-kind="${k}">${n}</button>`).join('')}
-          <button id="fThemes" data-batch="2.2" aria-pressed="false">v2.2 新增可用 · ${additions}</button>
+          <button id="fCounters" data-batch="2.3" aria-pressed="false">v2.3 新增可用 · ${additions}</button>
+          <button id="fThemes" data-batch="2.2" aria-pressed="false">v2.2 · ${batchCount('2.2')}</button>
           <button id="fFresh" data-batch="2.1" aria-pressed="false">v2.1 · ${batchCount('2.1')}</button>
           <select id="fWho" aria-label="按预设卡组筛选"><option value="all">全部来源</option>
             <option value="${recommended.id}">★ 玩家推荐 · ${recommended.name}</option>
@@ -815,7 +847,7 @@
         ${gameOpt.tutorial ? '<div id="tutorialGuide"></div>' : ''}
         <div id="preview"><div class="hint">鼠标移到任意卡上<br>这里显示大图和完整效果</div></div>
         <div class="sidebtns"><button id="bDex">📖 图鉴</button><button id="bRules">📜 规则</button>
-          <span class="speedsel">动画 <select id="speed"><option value="normal">正常</option><option value="fast">快速</option><option value="off">关闭</option></select></span>
+          <span class="speedsel">动画 <select id="speed"><option value="normal">3D 正常</option><option value="fast">3D 快速</option><option value="off">关闭</option></select></span>
           <span class="speedsel" title="对方回合 / 连锁时要不要弹窗问你">连锁询问 <select id="chainAsk"><option value="all">每次都问</option><option value="key">只问关键时刻</option><option value="auto">AI 帮我决定</option><option value="off">从不询问</option></select></span></div>
         <div id="log"></div>
         <button id="bQuit">${gameOpt.tutorial ? '退出教程' : '退出对局'}</button>
@@ -1252,6 +1284,12 @@
   const query = new URLSearchParams(location.search);
   const tutorialParam = query.get('tutorial');
   if (query.has('room')) YGOOnline.open(ctx, query.get('room'));
+  else if (query.has('battle3d')) {
+    // A preview link temporarily selects two aces without changing stored deck choices.
+    pick = { mine: recommended.id, opp: 'redEyesFusion' };
+    freeScreen();
+    $('#bPreview3D').click();
+  }
   else if (query.has('report')) reportScreen(query.get('report') === 'demo' ? Report.demo() : query.get('report'));
   else if (query.has('reports')) reportScreen();
   else if (query.has('lab')) deckLab(query.get('lab') || 'yusei', { back: startScreen });

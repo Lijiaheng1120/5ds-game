@@ -255,6 +255,10 @@
 
       async clash(ev) {
         const d = ev.d, a = ev.attacker, tgt = ev.target;
+        if (root.Duel3D && await root.Duel3D.play({
+          attacker: a.def, target: tgt?.def, mine: env.isMine(ev.p), speed: S(),
+          av: ev.av, tv: ev.tv, defending: ev.defending,
+        })) return;
         const ael = env.getEl(a.uid); if (!ael) return;
         const ar = ael.getBoundingClientRect(), ap = center(ar);
         const tel = tgt ? env.getEl(tgt.uid) : null;
@@ -269,7 +273,7 @@
           { transform: `perspective(800px) translate(${dx}px,${dy}px) translateZ(120px) rotateX(6deg) scale(1.2)` }], 420, { easing: 'ease-in' });
         burst(tp.x, tp.y, 240, '#ffd56a'); sparks(tp.x, tp.y, 16, '#ffb04a', 140); shake(tgt ? 8 : 12);
         if (tgt) {
-          const tv = tgt.pos === 'atk' ? d.atk(tgt) : d.defv(tgt);
+          const tv = ev.tv ?? (tgt.pos === 'atk' ? d.atk(tgt) : d.defv(tgt));
           const vs = add('fx-vs', `<b>${ev.av != null ? ev.av : d.atk(a)}</b><i>VS</i><b style="color:${tgt.pos === 'atk' ? '#ffcf5a' : '#7fd4ff'}">${tv}</b><small style="font-size:14px">${tgt.pos === 'atk' ? 'ATK' : 'DEF'}</small>`,
             { left: ((ap.x + tp.x) / 2) + 'px', top: ((ap.y + tp.y) / 2) + 'px' });
           A(vs, [{ opacity: 0, transform: 'translate(-50%,-50%) scale(.5)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1.15)', offset: 0.2 }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: 0.8 }, { opacity: 0, transform: 'translate(-50%,-50%) scale(1)' }], 1000).then(() => vs.remove());

@@ -93,7 +93,7 @@ class Room {
   note(text) { this.log = this.log.slice(-23).concat(text); }
   get actor() { return this.pending?.p ?? this.duel?.current; }
   begin() {
-    this.round++; this.ready.clear(); this.log = [];
+    this.round++; this.ready.clear(); this.log = []; this.clash = null;
     const ctl = { choose: (d, p, req) => {
       if (d !== this.duel || d.over() || !req.options.length) return [];
       return new Promise((resolve, reject) => {
@@ -102,8 +102,17 @@ class Room {
       });
     } };
     const { seed, first } = this.deal();
+    // 只记录伤害计算时已公开的卡。动画由客户端播放，不等客户端确认。
+    const onFx = (ev, duel) => {
+      if (ev.type !== 'clash' || duel !== this.duel) return;
+      const { p, attacker, target, av, tv, defending } = ev;
+      if (!attacker?.faceUp || !duel.P(p).monsters.includes(attacker)) return;
+      if (target !== null && (!target?.faceUp || !duel.P(1 - p).monsters.includes(target))) return;
+      this.clash = { seq: (this.clash?.seq || 0) + 1, p, attacker: attacker.id, target: target?.id ?? null, av, tv, defending };
+      this.touch();
+    };
     const d = this.duel = new Duel({ decks: this.seats.map((s) => s.deck), riding: this.riding,
-      controllers: [ctl, ctl], seed, first });
+      controllers: [ctl, ctl], seed, first, onFx });
     this.note('第 ' + this.round + ' 局 · ' + d.P(d.current).name + ' 先攻');
     this.execute(() => d.start());
   }
@@ -170,6 +179,7 @@ class Room {
     const data = { code: this.code, me: p, names: this.seats.map((s) => s.name), revision: this.revision, riding: this.riding,
       status: this.stopped ? 'closed' : !d ? 'waiting' : d.over() ? 'over' : 'playing', round: this.round };
     if (!d || this.stopped) return data;
+    if (this.clash) data.clash = { ...this.clash };
     Object.assign(data, { turn: d.turn, current: d.current, phase: d.phase, actor: this.actor, log: this.log,
       seconds: Math.max(0, Math.ceil((this.last + turnLimit - this.now()) / 1000)),
       players: d.players.map((pl) => playerView(d, pl, p)), winner: d.winner, reason: d.endReason,

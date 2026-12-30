@@ -50,6 +50,7 @@
         const rest = tu.card.tuner ? legal : legal.map((x) => x === tu ? { ...x, n: x.n - 1 } : x);
         const combos = nonTunerCombos(partners(tu.card, rest), sc.maxNonTuners || 4, left, sc.minNonTuners || 1);
         for (const ns of combos) {
+          if (!Materials.groupFits([tu.card, ...ns], sc)) continue;
           const need = counts([tu.card, ...ns].map((c) => c.id));
           const copyFloor = Math.min(...Object.keys(need).map((id) => Math.floor(cnt[id] / need[id])));
           const special = canSpecial(tu.card) || ns.some(canSpecial);
@@ -183,6 +184,7 @@
       const choices = legal === eligible ? candidates : shortList(legal);
       const combos = nonTunerCombos(choices, ace.maxNonTuners || 4, left, ace.minNonTuners || 1);
       for (const ns of combos) {
+        if (!Materials.groupFits([t, ...ns], ace)) continue;
         const value = score(t) + ns.reduce((sum, c) => sum + score(c), 0) / ns.length - (ns.length - 1) * 65;
         if (value > bestScore) { bestScore = value; best = [t, ...ns]; }
       }

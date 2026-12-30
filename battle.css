@@ -1,0 +1,113 @@
+.match-actions #bPreview3D {
+  border:1px solid #4e7494; color:#acddff; font-weight:650; white-space:nowrap;
+  padding:10px 13px; background:linear-gradient(130deg,#20385a,#15243f);
+}
+#bPreview3D:hover { background:#294667; color:white; }
+@media (min-width:981px) and (max-width:1170px) {
+  .match-dock,.match-actions { gap:9px; }
+  .match-slot .slot-detail { margin:0; padding:5px; }
+  .match-slot [data-slot] { gap:6px; padding:10px; }
+  .match-slot strong { font-size:15px; }
+}
+@media (max-width:450px) {
+  .match-actions { gap:4px; }
+  .match-actions .levels label { padding:7px 8px; font-size:13px; }
+  .match-actions #bPreview3D { padding:9px; font-size:13px; }
+  .duel-select #bStart { padding:9px 14px; font-size:14px; }
+}
+@media (max-width:355px) {
+  .match-actions .levels label { padding:7px 5px; }
+  .duel-select #bStart { padding:9px; }
+}
+body:has(.battle3d[open]) { overflow:hidden; }
+dialog.battle3d {
+  --gold:#f9dea5; --silver:#c2d3eb;
+  position:fixed; inset:0; width:100%; height:100%; margin:0; padding:0;
+  max-width:none; max-height:none; overflow:hidden; color:white;
+  border:none; background:#0d172e; user-select:none; isolation:isolate;
+  font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif;
+}
+.battle3d::backdrop { background:#070e21; }
+.battle3d canvas { display:block; width:100%; height:100%; touch-action:none; }
+.battle3d:has(.d3-controls) canvas { cursor:grab; }
+.battle3d:has(.d3-controls) canvas:active { cursor:grabbing; }
+.d3-glass {
+  position:absolute; inset:0; pointer-events:none;
+  background:radial-gradient(ellipse at center,transparent 48%,#01041866 96%),
+    linear-gradient(180deg,#060c2096,transparent 21%, transparent 67%,#03091ced);
+}
+.d3-heading {
+  position:absolute; top:max(5%,env(safe-area-inset-top)); left:50%; transform:translateX(-50%);
+  display:flex; align-items:center; gap:1.15em; white-space:nowrap; pointer-events:none;
+  font-size:clamp(13px,1.4vw,22px); font-weight:700; color:var(--gold); text-shadow:0 2px 4px #000;
+}
+.d3-heading span { letter-spacing:.32em; margin-right:-.32em; }
+.d3-heading::before,.d3-heading::after {
+  content:""; display:block; width:min(12vw,160px); height:1px;
+  background:linear-gradient(90deg,transparent,#f1cc88);
+}
+.d3-heading::after { transform:rotate(180deg); }
+.d3-close,.d3-controls button {
+  cursor:pointer; line-height:1; background:#0b162bbd; border:1px solid #adcef054; color:#d6e7ff;
+  font-weight:500; font-size:14px; padding:11px 18px; border-radius:30px;
+}
+.d3-close { position:absolute; top:max(4%,env(safe-area-inset-top)); right:4%; }
+.d3-hint {
+  position:absolute; left:4%; top:max(5%,env(safe-area-inset-top)); color:#c7d7f2;
+  pointer-events:none; font-size:13px; letter-spacing:.05em; text-shadow:0 1px 5px #030713;
+}
+.battle3d button:hover { background:#294463; border-color:#98cdfa; }
+.battle3d button:focus-visible { outline:2px solid #fecc7b; outline-offset:3px; }
+.d3-vitals {
+  position:absolute; display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+  align-items:center; width:min(90%,1024px); bottom:max(6%,env(safe-area-inset-bottom));
+  left:50%; transform:translateX(-50%); gap:clamp(10px,3vw,42px); pointer-events:none;
+  color:white; text-shadow:0 2px 3px #040917,0 0 12px #040917;
+}
+.battle3d:has(.d3-controls) .d3-vitals { bottom:max(13%,80px); }
+.d3-panel { --color:#7be5ff; text-align:left; min-width:0; }
+.d3-panel.foe { --color:#ff9773; }
+.d3-panel:last-child { text-align:right; }
+.d3-panel small {
+  display:flex; gap:.6em; align-items:center; color:var(--color);
+  font-size:clamp(12px,1.05vw,16px); letter-spacing:.08em; font-weight:700;
+}
+.d3-panel:last-child small { flex-direction:row-reverse; }
+.d3-panel i { height:1px; flex:1; background:linear-gradient(90deg,var(--color),transparent); }
+.d3-panel:last-child i { transform:rotate(180deg); }
+.d3-panel b {
+  font:italic 900 clamp(23px,3.2vw,46px)/1 "Arial",sans-serif;
+  letter-spacing:-.04em; color:#fff; text-shadow:0 0 .6em var(--color),0 2px 5px #000;
+}
+.d3-panel strong {
+  display:block; font-size:clamp(14px,2vw,26px); letter-spacing:.05em;
+  line-height:1.3; padding-top:.45em; border-top:2px solid var(--color); margin-top:.28em;
+}
+.d3-vitals em { font:italic 900 clamp(19px,3vw,40px)/1 Georgia,serif; color:var(--gold); }
+.d3-controls {
+  display:flex; gap:12px; align-items:center; position:absolute; left:50%;
+  width:min(440px,90%); transform:translateX(-50%); bottom:max(3%,env(safe-area-inset-bottom));
+}
+.d3-controls input { accent-color:var(--gold); min-width:50px; flex:1; padding:0; cursor:pointer; }
+.d3-controls button { font-size:13px; padding:9px 16px; }
+@media (max-width:600px) {
+  .d3-hint { left:0; right:0; top:10%; font-size:12px; text-align:center; }
+  .d3-close { font-size:12px; padding:10px 13px; }
+  .d3-heading::before,.d3-heading::after { width:7vw; }
+  .d3-panel small { gap:.35em; letter-spacing:0; }
+  .d3-panel strong { min-height:3.4em; letter-spacing:0; }
+  .d3-vitals { width:92%; align-items:flex-start; }
+  .d3-vitals em { margin-top:.9em; }
+}
+@media (max-height:530px) {
+  .d3-hint { display:none; }
+  .battle3d:has(.d3-controls) .d3-vitals,.d3-vitals { bottom:3%; width:93%; gap:22vw; }
+  .d3-vitals em { display:none; }
+  .d3-vitals { grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+  .d3-controls { bottom:2%; width:30vw; gap:5px; }
+  .d3-controls button { flex:none; padding:8px; font-size:12px; }
+  .d3-panel strong { font-size:13px; min-height:0; }
+  .d3-panel b { font-size:21px; }
+  .d3-panel small { font-size:12px; }
+  .d3-close { top:3%; padding:8px 15px; }
+}

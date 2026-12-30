@@ -7,22 +7,22 @@
   const gadgets = ['p41172955', 'p86445415', 'p13839120'];
   const valley = 'p47355498', recruiter = 'p93023479', stele = 'p99523325', ritual = 'p72405967';
   const command = 'p17393207', spy = 'p24317029', descendant = 'p30213599', assassin = 'p25262697';
-  const pot = 'p55144522', bolt = 'p12580477', mirror = 'mirror_force';
+  const pot = 'p55144522', bolt = 'p12580477', barrier = 'p83326048', turtle = 'p55063751';
   const decks = {
     magnetWarriors: {
       name: '磁石战士', ace: valkyrion, skill: 'security',
       plan: '伊普西隆能把磁石战士送墓并复活。用磁石力场补齐阿尔法、贝塔、伽玛，从手牌和场上解放三者，合体为攻击力 3500 的磁铁女神。',
       main: [
         ...trio, ...trio, delta, delta, delta, epsilon, epsilon, epsilon, valkyrion, valkyrion,
-        magnetic, magnetic, 'monster_reborn', pot, pot, bolt, mirror, mirror,
+        magnetic, magnetic, 'monster_reborn', pot, pot, pot, bolt, turtle, barrier, barrier,
       ], extra: [],
     },
     machinaGadgets: {
       name: '机甲小工具', ace: fortress, skill: 'security',
       plan: '绿色找红色、红色找黄色、黄色再找绿色。用金银小工具加速登场，机甲齿轮传动架检索要塞。丢弃合计至少 8 星的机械族，即可从手牌或墓地出动要塞。',
       main: [
-        ...gadgets, ...gadgets, gold, gold, silver, silver, frame, frame, frame, fortress, fortress, fortress,
-        'monster_reborn', pot, pot, bolt, mirror, mirror,
+        ...gadgets, ...gadgets, gold, silver, silver, frame, frame, frame, fortress, fortress, fortress,
+        'monster_reborn', pot, pot, pot, bolt, turtle, turtle, barrier, 'p77414722',
       ], extra: [],
     },
     gravekeepers: {
@@ -30,7 +30,7 @@
       plan: '司令官换取死灵谷，强化守墓怪兽并限制墓地起动。盖放侦察者展开，末裔解放召唤师破坏对方卡片并补手。先用王家的牲祭清空手牌怪兽，再用石板回收。',
       main: [
         command, command, spy, spy, spy, recruiter, recruiter, recruiter, descendant, descendant, assassin,
-        'p21663205', 'p21663205', valley, valley, ritual, stele, pot, pot, bolt, mirror, mirror,
+        'p21663205', valley, valley, ritual, stele, pot, pot, pot, bolt, bolt, 'p54693926', barrier, barrier,
       ], extra: [],
     },
   };

@@ -17,8 +17,9 @@
       name: '神鹰女郎', ace: slash, skill: 'security',
       plan: '通灵者丢弃神鹰卡，特召调香师找万华镜。两只 4 星神鹰就能同调裂碎爪，再发动魔陷让对方怪兽回手。',
       main: [
-        ...x3('p90238142'), ...x3('p39392286'), ...x2('p75064463'), ...x2('p91932350'), 'p76812113',
-        sisters, 'p56585883', ...x2(mirror), ...x2(hunting), 'p18144507', ...x2('p55144522'), 'monster_reborn', ...x2('mirror_force'),
+        ...x3('p90238142'), ...x3('p39392286'), ...x2('p75064463'), 'p91932350', 'p76812113',
+        sisters, 'p56585883', ...x2(mirror), ...x2(hunting), 'p18144507', ...x2('p55144522'), 'monster_reborn',
+        ...x2('p55063751'), 'p83326048', 'p77414722',
       ],
       extra: [slash, slash, slash],
     },
@@ -26,17 +27,17 @@
       name: '电子龙', ace: cyber, skill: 'gather_stars',
       plan: '通常召唤电子龙核检索魔陷，机械复制术可再叫出两只电子龙。用次代复活电子龙，与 3 星调整同调，或保留多只怪兽进攻。',
       main: [
-        ...x3(cyber), ...x3(core), ...x2(next), ...x2(herz), vier, ...x2('p41431329'),
-        ...x2('p60600126'), ...x2('p63995093'), 'p33041277', 'p86686671', 'p82428674', ...x2('p55144522'), 'mirror_force', 'p12580477',
+        ...x3(cyber), ...x3(core), next, ...x2(herz), vier, 'p41431329', 'p14558127',
+        ...x2('p60600126'), ...x3('p63995093'), 'p33041277', ...x3('p55144522'), ...x2('p55063751'), 'p12580477',
       ],
-      extra: ['catastor', 'magical_android', 'stardust', 'red_dragon', 'thought_ruler', 'p84815190'],
+      extra: ['catastor', 'p52687916', 'stardust', 'red_dragon', 'thought_ruler', 'p84815190'],
     },
     exodia: {
       name: '艾克佐迪亚', ace: seals[0], skill: 'security',
       plan: '把五种被封印部件同时留在手中即可获胜。用三眼怪和黑森林女巫找缺件，魔神火炎炮把手脚送墓后，用暗的量产工厂成对回收。',
       main: [
         seals[0], 'p26202165', 'p78010363', ...x3('p55144522'), ...seals.slice(1), 'p26202165', 'p78010363',
-        ...x2('p79571449'), ...x2('p70368879'), ...x2('p90928333'), blaze, incarnate, 'threatening_roar', 'mirror_force',
+        ...x2('p79571449'), ...x2('p70368879'), ...x2('p90928333'), blaze, incarnate, 'threatening_roar', 'p83326048',
       ],
       extra: [],
     },

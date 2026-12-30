@@ -12,14 +12,18 @@ const { setup } = require('../src/tutorial');
 test('主题卡池无重复卡号，新增卡及晋升卡均可直接使用', () => {
   const prior = new Map(require('../src/cardpool').POOL.map((c) => [c.id, c]));
   const added = require('../src/theme-pool');
+  const counters = new Set([14558127, 83326048, 54693926, 55063751]);
   assert.ok(added.length >= 57);
   assert.equal(new Set(added.map((x) => x.pid)).size, added.length);
   for (const { id, pid, text } of added) {
     assert.ok(!prior.has(id) && id === 'p' + pid);
     assert.equal(CARDS[id].official, text);
-    assert.equal(CARDS[id].batch, '2.2');
+    assert.equal(CARDS[id].batch, counters.has(pid) ? '2.3' : '2.2');
   }
-  for (const c of Object.values(CARDS).filter((x) => x.batch === '2.2')) {
+  const cards = Object.values(CARDS);
+  assert.equal(cards.filter((c) => c.batch === '2.2').length, 158);
+  assert.deepEqual(new Set(cards.filter((c) => c.batch === '2.3').map((c) => c.pid)), counters);
+  for (const c of cards.filter((x) => ['2.2', '2.3'].includes(x.batch))) {
     assert.ok(implemented(c) && c.text && c.short && !c.short.includes('未实现'), c.name);
     if (prior.has(c.id)) assert.ok(['partial', 'none'].includes(prior.get(c.id).impl));
   }

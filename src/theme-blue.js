@@ -10,10 +10,10 @@
       name: '青眼白龙', ace: white, skill: 'gather_stars',
       plan: '旋律丢弃白石，检索青眼白龙和亚白龙。展示白龙特召亚白龙，破坏怪兽后与调整同调，精灵龙可换出苍眼银龙。',
       main: [
-        white, white, white, alternative, alternative, spirit,
+        white, white, white, alternative, alternative, alternative, spirit,
         sage, sage, ancients, ancients, legend,
-        melody, melody, roar, shrine, 'p6853254', 'mirror_force',
-        burst, 'p38120068', 'p39701395', 'p87025064', legend,
+        melody, melody, melody, roar, shrine, 'p6853254',
+        'p55144522', 'p55144522', 'p55144522', 'p14558127', 'p55063751', 'p55063751',
       ],
       extra: [azure, azure, silver, silver, 'p66698383', 'p9348522'],
     },

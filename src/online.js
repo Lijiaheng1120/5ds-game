@@ -79,7 +79,7 @@
   }
   function table(ctx, ticket, first) {
     const { root: el } = ctx;
-    let state = first, timer, pending = false, stopped = false, clock;
+    let state = first, timer, pending = false, stopped = false, clock, reconnecting = false;
     const $ = (sel) => el.querySelector(sel);
     const home = () => { stopped = true; clearTimeout(timer); clearInterval(clock); open(ctx); };
     const info = (msg) => { if ($('#netInfo')) $('#netInfo').textContent = msg; };
@@ -87,6 +87,18 @@
       clearTimeout(timer);
       if (!stopped) timer = setTimeout(() => submit('state'), document.hidden ? 2300 : 750);
     };
+    async function playClash(previous, next) {
+      const clash = next.clash;
+      if (!clash || !root.Duel3D?.play || (previous.round === next.round && clash.seq <= (previous.clash?.seq || 0))) return;
+      const speed = ctx.animationSpeed?.();
+      if (!(speed > 0)) return;
+      const attacker = CARDS[clash.attacker], target = clash.target === null ? null : CARDS[clash.target];
+      if (!attacker || target === undefined) return;
+      try {
+        await root.Duel3D.play({ attacker, target, av: clash.av, tv: clash.tv, defending: clash.defending,
+          mine: clash.p === next.me, speed });
+      } catch (_) { /* 动画不可用时，联机局面和后续轮询不受影响。 */ }
+    }
     async function submit(op, input = {}) {
       if (stopped || (pending && op !== 'state')) return;
       if (pending) { schedule(); return; }
@@ -96,10 +108,17 @@
         const next = await request({ op, ...ticket, revision: version, since: op === 'state' ? version : undefined, ...input });
         if (stopped || (op === 'state' && (pending || state.revision !== version))) return;
         if (next.closed || op === 'leave') { session.put(null); return home(); }
+        const resumed = reconnecting;
+        reconnecting = false;
         if (next.same) { info(''); return; }
+        if (next.revision <= state.revision) return;
+        const previous = state;
         state = next; render();
+        // 进入房间和断线恢复时只同步最新画面。先更新版本，重复轮询不会重播。
+        if (!resumed) await playClash(previous, next);
       } catch (err) {
-        if (stopped) return;
+        if (stopped || (op === 'state' && (pending || state.revision !== version))) return;
+        if (!err.status || err.status >= 500) reconnecting = true;
         if ([403, 404].includes(err.status)) {
           stopped = true; session.put(null); clearInterval(clock);
           el.innerHTML = `<div class="net-page"><div class="net-box"><h2>${esc(err.message)}</h2><button id="toLobby">回到大厅</button></div></div>`;

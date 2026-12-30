@@ -5,30 +5,31 @@
   const dystopia = 'p90579153', dangerous = 'p30757127', drill = 'p91691605', draw = 'p45809008';
   const king = 'p90140980', knight = 'p40391316', country = 'p90011152', red = 'p37132349', blue = 'p64627453';
   const green = 'p12482652', yellow = 'p42941100', black = 'p79335209', rota = 'p32807846';
-  const fusion = ['p24094653', 'p24094653', 'p24094653', 'p26902560', 'p26902560'];
+  const fusion = ['p24094653', 'p24094653', 'p24094653'];
+  const barrier = 'p83326048', pot = 'p55144522', turtle = 'p55063751';
   const decks = {
     cyberBlader: {
       pilot: '明日香', name: '电子冰刀滑雪手', aliases: '天上院明日香 明日香 电子冰刀滑雪手 电子明星 Cyber Blader Alexis Rhodes',
-      ace: blade, skill: 'security',
+      ace: blade, skill: 'fusion_training',
       plan: '用增援凑齐电子明星和冰刀滑雪手，以融合叫出王牌。对方恰有两只怪兽时攻击力翻倍，先让王牌攻击再用电子体操员清场。',
-      main: [etoile, etoile, etoile, skater, skater, skater, gymnast, gymnast, 'p49375719', 'p2158562',
-        ...fusion, rota, rota, rota, warrior, 'monster_reborn', 'mirror_force', 'mst'],
+      main: [etoile, etoile, etoile, skater, skater, skater, gymnast, 'p7572887', warrior, 'p40619825',
+        ...fusion, rota, rota, turtle, turtle, pot, pot, pot, 'p14558127', 'p14558127', barrier, barrier],
       extra: [blade, blade, blade],
     },
     destinyHero: {
       pilot: '爱德', name: '命运英雄', aliases: '爱德 菲尼克斯 艾德 反乌托邦 命运英雄 Destiny HERO Aster Phoenix',
       ace: dystopia, skill: 'security',
       plan: '先用命运抽牌把低星英雄送墓，再用两只命运英雄融合，让敌托邦魔侠打出效果伤害。绝命魔侠可以堆墓强化全队。',
-      main: [drill, drill, drill, 'p93431862', 'p93431862', 'p54749427', 'p54749427', 'p9411399', 'p9411399', 'p9411399',
-        'p56570271', ...fusion, draw, draw, rota, rota, 'monster_reborn', 'mirror_force'],
+      main: [drill, drill, drill, 'p93431862', 'p93431862', 'p54749427', 'p9411399', 'p9411399', 'p40044918', 'p40044918',
+        'p56570271', ...fusion, 'p26902560', draw, draw, draw, rota, rota, 'monster_reborn', turtle, turtle, barrier],
       extra: [dystopia, dystopia, dangerous, dangerous],
     },
     ojama: {
       pilot: '万丈目', name: '扰乱怪', aliases: '万丈目准 万丈目闪电 扰乱王 扰乱骑士 Ojama Chazz Princeton',
-      ace: king, skill: 'security',
+      ace: king, skill: 'fusion_training',
       plan: '用蓝色找齐绿、黄、黑三兄弟，融合扰乱王封锁怪兽区。素材不足先出扰乱骑士，展开扰乱怪之乡后利用高守备进攻。',
-      main: [green, green, green, yellow, yellow, yellow, black, black, black, blue, blue, blue, red,
-        ...fusion, country, country, country, 'monster_reborn', 'mirror_force', 'mirror_force'],
+      main: [green, green, yellow, yellow, black, black, blue, blue, blue, red,
+        ...fusion, country, country, country, pot, pot, pot, turtle, 'p14558127', 'p14558127', barrier, barrier],
       extra: [king, king, knight, knight],
     },
   };
@@ -40,6 +41,11 @@
   const boost = rival('mill', 'boost', '丢弃 1 张手牌，把卡组 1 只命运英雄送墓并强化命运英雄', { f: destiny });
   const destroy = { a: 'destroy', what: 'card', side: 'opp' };
   function configure(C) {
+    // 自动模板漏掉了墓地发动位置。除外的是本体，每一份可分别发动。
+    const malicious = C.p9411399;
+    malicious.short = '除外墓地的这张卡，从卡组特殊召唤 1 只同名怪兽。';
+    malicious.fx = [{ t: 'trig', on: 'ignite', where: 'gy', perCopy: true, cost: { banishSelf: true },
+      acts: [{ a: 'ssFrom', locs: ['deck'], f: { ids: [malicious.id], kind: 'monster' } }] }];
     const set = (id, text, fx, flags = {}) => {
       Object.assign(C[id], { impl: 'custom', text, short: text, notes: [], fx, ...flags });
       delete C[id].trigger;

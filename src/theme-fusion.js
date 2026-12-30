@@ -95,6 +95,11 @@
     d.removeFrom(pl.extra, sc);
     if (!d.place(p, sc, 'atk', 'fusion')) { pl.extra.push(sc); return; }
     sc.fusionNormals = normals;
+    if (pl.trainingTurn === d.turn && pl.trainingTarget === sc.id) {
+      pl.trainingTarget = null;
+      sc.tempAtk += 1000;
+      d.log('融合特训使「' + sc.def.name + '」本回合攻击力上升 1000');
+    }
     if (spell === ref) sc.asRedEyes = true;
     if (spell === dark) sc.darkShield = d.turn;
     if (spell === bond) {

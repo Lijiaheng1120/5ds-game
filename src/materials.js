@@ -34,6 +34,9 @@
     update('p69514125', { nonTunerAttr: '光' });
   }
   const canSubstitute = (c, sc) => !!sc.tunerSubstitute && c.arch === sc.tunerSubstitute;
-  const api = { configure, tunerFits, nonTunerFits, level, canSubstitute };
+  const isScrap = (c) => c.arch === 'Scrap' || c.id === 'p45815891';
+  // 废铁客迈拉限制的是整组素材，单独检查它和同调怪兽的等级不足以判断。
+  const groupFits = (group, sc) => !group.some(c => c.id === 'p56746202') || (isScrap(sc) && group.every(isScrap));
+  const api = { configure, tunerFits, nonTunerFits, level, canSubstitute, groupFits };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.YGOMaterials = api;
 })(this);

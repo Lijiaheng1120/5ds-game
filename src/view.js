@@ -10,9 +10,42 @@
     infernity_doom: '🐲', hundred_eyes: '👁️', brionac: '❄️', quickdraw: '🤠', nitro_synchron: '⛽', shield_warrior: '🛡️', mst: '🌀', starlight_road: '🌠', junk_gardna: '🦾', junk_archer: '🏹',
     red_resonator: '🔴', flare_resonator: '🔥', battle_fader: '🔕', red_sprinter: '🏃', threatening_roar: '🦁', mist_wurm: '🐍', thought_ruler: '🧠', rush_recklessly: '💪', catastor: '🦿', goyo: '👮', exploder: '💥', red_dragon: '🐲',
   };
-  const ARTDIR = (typeof window !== 'undefined' && window.YGO_ARTDIR) || 'art/';
-  const localArt = !root.YGO_ARTDIR && root.YGO_ART_IDS ? new Set(root.YGO_ART_IDS) : null;
-  const hasArt = (d) => d?.pid && (!localArt || localArt.has(Number(d.pid)));
+  const covers = typeof module !== 'undefined' && module.exports ? require('./cover-map') : root.YGOCoverMap;
+  const localArt = new Set((root.YGO_ART_IDS || []).map(Number));
+  const failedArt = new Set(), failedAtlases = new Set();
+  function localSource(d) {
+    const pid = Number(d?.pid);
+    if (!Number.isInteger(pid) || pid <= 0 || failedArt.has(pid) || (!root.YGO_ARTDIR && !localArt.has(pid))) return '';
+    return (root.YGO_ARTDIR || 'art/') + pid + '.jpg';
+  }
+  // 选卡页优先使用有专属插画的王牌，通用底图只用于卡面兜底。
+  function hasArt(d) {
+    if (localSource(d)) return true;
+    const cell = covers?.dedicated(d) && covers.lookup(d);
+    return !!cell && !failedAtlases.has(cell.src);
+  }
+  function artHTML(d) {
+    const local = localSource(d), cell = covers?.lookup(d);
+    const attrs = 'loading="lazy" decoding="async" alt="" onerror="YGOView.artError(this)"';
+    if (local) return `<img class="c-img" src="${esc(local)}" data-pid="${Number(d.pid)}" data-cover="${cell?.index ?? -1}" ${attrs}>`;
+    if (!cell || failedAtlases.has(cell.src)) return '';
+    return `<img class="c-img c-atlas" src="${cell.src}" data-cover="${cell.index}" style="${cell.style}" ${attrs}>`;
+  }
+  // 仅在本地插画加载失败时请求备用图集。图集不可用则露出原有的属性底色和图标。
+  function artError(img) {
+    const cell = covers?.cell(Number(img.dataset.cover));
+    if (img.dataset.pid) {
+      failedArt.add(Number(img.dataset.pid));
+      delete img.dataset.pid;
+      if (cell && !failedAtlases.has(cell.src)) {
+        img.className = 'c-img c-atlas';
+        img.style.cssText = cell.style;
+        img.src = cell.src;
+        return;
+      }
+    } else if (cell) failedAtlases.add(cell.src);
+    img.remove();
+  }
   const SUB = { Continuous: ' ∞', Field: ' 场地', Equip: ' 装备', 'Quick-Play': ' 速攻', Counter: ' 反击' };
   const RACE_G = { 龙: '🐉', 战士: '⚔️', 魔法师: '🧙', 天使: '👼', 恶魔: '😈', 不死: '💀', 机械: '⚙️', 水: '🌊', 炎: '🔥', 岩石: '🪨', 鸟兽: '🦅',
     植物: '🌿', 昆虫: '🐞', 雷: '⚡', 兽: '🐺', 兽战士: '🐯', 恐龙: '🦖', 鱼: '🐟', 海龙: '🐍', 爬虫类: '🦎', 念动力: '🔮', 幻龙: '🐲', 幻神兽: '🌟' };
@@ -51,7 +84,7 @@
     let lv;
     if (d.kind === 'monster') lv = `<div class="c-lv">${'<i></i>'.repeat(Math.min(12, d.level || 0))}</div>`;
     else lv = `<div class="c-lv st">【${d.kind === 'spell' ? '魔法卡' : '陷阱卡'}${SUB[d.sub] || (d.continuous ? ' ∞' : '')}】</div>`;
-    const artBg = hasArt(d) ? `<img class="c-img" src="${ARTDIR}${d.pid}.jpg" loading="lazy" alt="" onerror="this.remove()">` : '';
+    const artBg = artHTML(d);
     const art = `<div class="c-art ${ART[c.id || d.id] || 'art-' + attr}"><span class="glyph">${GLYPH[d.id] || GLYPH_K(d)}</span>${artBg}</div>`;
     const text = `<div class="c-text"><span class="ty">【${typeLine(d)}】</span>${big ? esc(d.text).replace(/\n/g, '<br>') : esc(d.short || d.text)}</div>`;
     let stat = '';
@@ -74,6 +107,6 @@
   // 仅定义（图鉴用）
   function defHTML(def, size) { return cardHTML({ def, id: def.id }, { size }); }
 
-  const api = { cardHTML, defHTML, typeLine, esc, GLYPH, hasArt };
+  const api = { cardHTML, defHTML, typeLine, esc, GLYPH, hasArt, artError };
   root.YGOView = api;
 })(this);
