@@ -13,6 +13,7 @@
     炎: [0xc34232, 0x3b1b3c, 0xffb15f, 0xff5825],
     steel: [0x8499be, 0x25314e, 0xf1c779, 0x57d4ff],
     rose: [0xce416a, 0x591838, 0xffcf9b, 0xff5581],
+    star: [0xd0f8ff, 0x225a76, 0x74efce, 0x87ffeb],
   };
   function design(d) {
     const dragon = /^(龙|海龙|幻龙|恐龙|爬虫类)$/.test(d.race) || /龙骑兵|电子.*龙|之龙神|动力工具龙/.test(d.name);
@@ -22,13 +23,18 @@
     else if (/^(魔法师|天使|念动力|不死|植物|幻想魔|水|炎)$/.test(d.race) || /魔王|术师|共鸣者/.test(d.name)) kind = 'mage';
     else if (/^(兽|鸟兽|鱼|昆虫|幻神兽)$/.test(d.race)) kind = 'beast';
     let key = d.attr;
-    if (/青眼|星尘|苍眼/.test(d.name)) key = 'ice';
+    if (/星尘|星辉/.test(d.name)) key = 'star';
+    else if (/青眼|苍眼/.test(d.name)) key = 'ice';
     else if (d.id === 'p37818794') key = 'crown';
     else if (/真红眼|红莲|黑恶魔|陨星|炼狱/.test(d.name)) key = 'ember';
     else if (/蔷薇/.test(d.name)) key = 'rose';
     else if (/电子|废品/.test(d.name)) key = 'steel';
+    else if (key === '火') key = '炎';
     const [base, shade, trim, glow] = palettes[key] || palettes.steel;
-    return { kind, palette: { base, shade, trim, glow } };
+    const pattern = /星尘|星辉|太阳龙/.test(d.name) ? 'star' : key === 'ice' || key === '水' ? 'frost'
+      : key === 'rose' || /鲜花/.test(d.name) ? 'petal' : ['ember','炎'].includes(key) ? 'fire'
+      : kind === 'mage' || key === 'crown' ? 'arcane' : key === 'steel' || kind === 'mech' ? 'pulse' : 'slash';
+    return { kind, palette: { base, shade, trim, glow }, pattern };
   }
   const clamp = x => Math.max(0, Math.min(1, x));
   const ease = x => (x = clamp(x), x*x*(3-2*x));
@@ -65,9 +71,15 @@
     const stage = root.DuelStage(T, scene), V = T.Vector3;
     const { attacker, target, defending, av, tv } = data;
     const spacing = 2.34;
+    const figure = (d, style) => style.kind === 'dragon'
+      ? root.DuelEquipment(T,root.DuelDragons(T,d,style.palette),stage,style)
+      : root.DuelFigures(T,d,style.palette,style.kind);
+    const style = design(attacker);
+    if (data.summon) return root.DuelArrival(T,scene,camera,stage,data,figure(attacker,style));
     function actor(d, side) {
-      const { kind, palette } = d ? design(d) : { kind: 'core', palette: { glow: 0xff9350 } };
-      const model = d ? (kind === 'dragon' ? root.DuelDragons(T,d,palette) : root.DuelFigures(T,d,palette,kind)) : core(T,scene,stage);
+      const style = d ? design(d) : { kind: 'core', palette: { glow: 0xff9350 } };
+      const { kind, palette } = style;
+      const model = d ? figure(d,style) : core(T,scene,stage);
       const node = new T.Group(); node.add(model.root); scene.add(node);
       const size = d ? .88 + Math.min(1, (d.level || 4) / 8) * .14 : 1;
       model.root.scale.setScalar(size);
@@ -86,6 +98,7 @@
       return { kind, model, node, glow: palette.glow, move };
     }
     const a = actor(attacker,-1), b = actor(target,1);
+    const trail = root.DuelTrail(T,scene,stage,style.pattern,a.glow,a.model.pods);
     const melee = a.kind === 'knight' || a.kind === 'beast';
     const deflect = target && av < tv, draw = target && av === tv;
     const energy = stage.flare(scene,a.glow,1.6,1), white = stage.flare(scene,0xffffff,1,1);
@@ -137,6 +150,7 @@
       a.model.muzzle.getWorldPosition(origin);
       end.set(b.node.position.x-(defend ? 1.03 : .54),1.45,.14);
       if (melee) end.x -= .17;
+      trail(t,w,origin,end);
       if (defend) {
         shield.position.set(b.node.position.x,1.37,0); shield.rotation.y=t;
         shield.material.opacity = .1*strike + .45*w.burst;
@@ -182,12 +196,15 @@
       stage.sparks.rotation.y = t*.03;
       // Portrait screens see a steeper diagonal view of the same two combatants.
       const portrait = ease((1.26-ratio)/.77), arc = Math.sin(u*3.14);
-      const azimuth = -.18 + .36*u - portrait*.68 + drag;
-      const elevation = .071 + .057*(1-arc) + .29*portrait;
+      const motion = data.steady ? 0 : 1;
+      const close = motion * (1-portrait) * (.31*charge+.27*hit);
+      const azimuth = motion*(-.18+.36*u-.28*charge+.23*hit) - portrait*.68 + drag;
+      const elevation = .071 + motion*(.057*(1-arc)+.045*charge) + .29*portrait;
       const width = Math.max(11.92 - 3.38*portrait, ratio*6.18);
-      const dist = Math.max(11.5, width*.84) * (1-.04*arc-.048*w.burst);
-      const shake = .075*w.burst;
-      focus.set(.1*Math.cos(u*6.28) + Math.sin(t*115)*shake, 1.14 + .09*arc + Math.cos(t*77)*shake,0);
+      const dist = Math.max(11.5, width*.84) * (1-motion*(.04*arc+.04*w.burst)-close);
+      const shake = motion*.075*w.burst;
+      const track = (hit-charge)*(1-portrait)*motion;
+      focus.set(1.52*track+Math.sin(t*115)*shake, 1.14 + motion*.09*arc + .3*close + Math.cos(t*77)*shake,0);
       camera.aspect = ratio;
       camera.fov = 360/Math.PI*Math.atan(width/(2*Math.max(11.5,width*.84)*ratio));
       camera.position.set(Math.sin(azimuth)*Math.cos(elevation),Math.sin(elevation),Math.cos(azimuth)*Math.cos(elevation));
@@ -231,34 +248,77 @@
   }
 
   // Text is assigned via textContent. The preview never instantiates a duel.
-  function overlay(data) {
-    const el = document.createElement('dialog');
-    el.className = 'battle3d';
-    el.setAttribute('aria-label',data.preview ? '王牌战斗预览' : '怪兽战斗');
+  const cinema = root.DuelCinema;
+  function captions(el,data) {
     const stat = (left) => {
       const mine = left ? data.mine : !data.mine;
       const label = left ? 'ATK' : !data.target ? 'LP' : data.defending ? 'DEF' : 'ATK';
       return `<div class="d3-panel ${mine ? 'ally' : 'foe'}"><small>${mine ? '我方' : '对手'}<i></i>${label} <b>${left ? data.av : data.tv}</b></small><strong></strong></div>`;
     };
-    el.innerHTML = `<div class="d3-glass"></div>
-      <div class="d3-heading"><span>${data.preview?'王牌预览':data.target?'怪兽战斗':'直接攻击'}</span></div>
-      <button type="button" class="d3-close" autofocus>${data.preview?'关闭  ×':'跳过  »'}</button>
-      <div class="d3-vitals">${stat(true)}<em>VS</em>${stat(false)}</div>
-      ${data.preview ? '<span class="d3-hint">左右拖动旋转视角</span><div class="d3-controls"><button class="d3-play">暂停</button><input type="range" aria-label="战斗进度" min="0" max="1000" value="0"><button class="d3-replay">重播</button></div>' : ''}`;
+    el.querySelector('.d3-vitals').innerHTML = `${stat(true)}<em>VS</em>${stat(false)}`;
     const labels = el.querySelectorAll('strong');
     labels[0].textContent = data.attacker.name;
     labels[1].textContent = data.target?.name || '生命核心';
+    labels[2].textContent = data.attacker.name;
+    const c = data.attacker;
+    const rank = c.rank ? '阶级 ' + c.rank : '★ ' + c.level;
+    el.querySelector('.d3-arrival small').textContent = `${rank}　·　ATK ${data.av}　/　DEF ${data.dv ?? c.def}`;
+    el.querySelector('.d3-arrival div').textContent = (data.materials || []).map(m=>m.def.name).join(' ＋ ');
+  }
+  function overlay(data) {
+    const el = document.createElement('dialog');
+    el.className = 'battle3d';
+    el.setAttribute('aria-label',data.preview ? '王牌演出预览' : data.summon ? '怪兽登场' : '怪兽战斗');
+    el.innerHTML = `<div class="d3-glass"></div>
+      <div class="d3-heading"><span></span></div>
+      <button type="button" class="d3-sound"></button>
+      <button type="button" class="d3-close" autofocus>${data.preview?'关闭  ×':'跳过  »'}</button>
+      <div class="d3-vitals"></div>
+      <div class="d3-arrival"><small></small><strong></strong><div></div></div>
+      ${data.preview ? `<div class="d3-shots"><button data-shot="clash">攻击</button><button data-shot="summon">登场</button>
+        ${data.target ? '<button class="d3-swap" aria-label="交换攻守双方">换边</button>' : ''}</div>
+        <span class="d3-hint">拖动旋转视角</span>
+        <div class="d3-controls"><button class="d3-play">暂停</button><input type="range" aria-label="演出进度" min="0" max="1000" value="0"><button class="d3-replay">重播</button></div>` : ''}`;
+    captions(el,data);
+    const mute=el.querySelector('.d3-sound');
+    function soundLabel() {
+      mute.textContent = cinema.prefs.sound ? '音效开' : '已静音';
+      mute.setAttribute('aria-pressed',String(cinema.prefs.sound));
+    }
+    mute.onclick = () => { if (cinema.toggle()) soundLabel(); else mute.textContent='不可用'; };
+    soundLabel();
     document.body.appendChild(el);
     return el;
   }
 
-  function animate(gl, world, data, el) {
+  function animate(T, gl, worlds, data, el) {
+    let world = worlds[0], summon = data.summon, pattern = design(data.attacker).pattern;
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function labelShot() {
+      el.dataset.summon = summon || '';
+      el.dataset.trail = pattern;
+      el.querySelector('.d3-heading span').textContent = summon ? cinema.summons[summon]
+        : data.preview ? '王牌预览' : data.target ? '怪兽战斗' : '直接攻击';
+      el.querySelectorAll('[data-shot]').forEach(btn=>btn.setAttribute('aria-pressed',
+        String((btn.dataset.shot==='summon')===!!summon)));
+    }
+    labelShot();
     const screen = gl.domElement;
     el.prepend(screen);
     const exit = el.querySelector('.d3-close'), toggle = el.querySelector('.d3-play'), track = el.querySelector('input');
     const duration = data.preview ? 3600 : Math.max(650, 2130*data.speed);
     return new Promise(resolve => {
       let done = false, id, last, w, h, drag = 0, grab = null, u = 0, paused = false;
+      let previous, angle;
+      function audio(at, next) {
+        if (at < .06 && next >= .06) cinema.sound('charge',pattern);
+        if (summon) {
+          if (at < .42 && next >= .42) cinema.sound('appear',pattern);
+        } else {
+          if (at < .4 && next >= .4) cinema.sound('fire',pattern);
+          if (at < .55 && next >= .55) cinema.sound(data.target && data.tv>=data.av ? 'ward' : 'impact',pattern);
+        }
+      }
       const hidden = () => { if (document.hidden && !data.preview) finish(true); };
       const finish = ok => {
         if (done) return;
@@ -277,7 +337,7 @@
         const width = Math.max(1,el.clientWidth), height = Math.max(1,el.clientHeight);
         if (width !== w || height !== h) {
           w=width; h=height;
-          gl.setPixelRatio(Math.min(root.devicePixelRatio || 1, 1.7, Math.sqrt(2250000/(w*h))));
+          gl.setPixelRatio(Math.min(root.devicePixelRatio || 1, 1.65, Math.sqrt(1800000/(w*h))));
           gl.setSize(w,h,false);
         }
         world.sample(u,w/h,drag); gl.render(world.scene,world.camera);
@@ -287,6 +347,34 @@
         toggle.textContent = u>=1 ? '播放' : paused ? '继续' : '暂停';
       };
       if (data.preview) {
+        const reset = () => {
+          drag=0; previous=undefined;
+          u = reducedMotion ? (summon ? .73 : .25) : 0;
+          track.value = Math.round(u*1000);
+          pause(reducedMotion);
+        };
+        const change = next => {
+          try {
+            const index = next ? 1 : 0;
+            if (!worlds[index]) worlds[index] = makeScene(T,{...data,summon:next});
+            world=worlds[index]; summon=next; labelShot(); reset();
+          } catch (_) { finish(false); }
+        };
+        reset();
+        el.querySelectorAll('[data-shot]').forEach(btn => btn.onclick = () => {
+          const next = btn.dataset.shot==='summon' ? cinema.summonType(data.attacker) : null;
+          if (!!summon !== !!next) change(next);
+        });
+        const swap=el.querySelector('.d3-swap');
+        if (swap) swap.onclick = () => {
+          // Only the local preview descriptor is replaced. Never edit live deck preferences.
+          data = { ...data, attacker:data.target, target:data.attacker, av:data.tv, tv:data.av, mine:!data.mine };
+          pattern=design(data.attacker).pattern;
+          captions(el,data);
+          for (const item of worlds) if (item) dispose(item.scene);
+          worlds.length=0;
+          change(summon ? cinema.summonType(data.attacker) : null);
+        };
         toggle.onclick = () => { if (u>=1) u=0; pause(!paused); };
         el.querySelector('.d3-replay').onclick = () => { u=0; pause(false); };
         track.oninput = () => { u=Number(track.value)/1000; pause(true); };
@@ -296,11 +384,12 @@
       }
       exit.onclick = () => finish(true);
       el.oncancel = e => { e.preventDefault(); finish(true); };
-      let previous;
       function frame(time) {
         if (done) return;
         try {
+          const before = u;
           if (last != null && !paused) u = clamp(u+(time-last)/duration);
+          if (u > before) audio(before,u);
           last = time;
           if (u >= 1 && !data.preview) return finish(true);
           if (data.preview && !paused) {
@@ -313,7 +402,6 @@
           id=requestAnimationFrame(frame);
         } catch (e) { console.warn('3D 画面绘制失败',e.message); finish(false); }
       }
-      let angle;
       el.showModal();
       frame(performance.now());
       last = null;
@@ -321,21 +409,25 @@
   }
   async function play(data) {
     if (!data?.attacker || active || !data.speed || (!data.preview && document.hidden)) return false;
+    if (!cinema.cinematic(data)) return false;
+    data = { ...data, steady:cinema.prefs.steady || matchMedia('(prefers-reduced-motion: reduce)').matches };
     active = true;
-    let el, world, gl;
+    const worlds=[];
+    let el, gl;
     try {
       const T = await loadLibrary();
       gl = context(T);
-      world = makeScene(T,data);
+      worlds.push(makeScene(T,data));
       el = overlay(data);
-      return await animate(gl,world,data,el);
+      return await animate(T,gl,worlds,data,el);
     } catch (e) {
       console.warn('无法播放 3D 战斗', e.message);
       return false;
     } finally {
       active=false;
       if (el) { el.close(); el.remove(); }
-      if (world) { dispose(world.scene); gl.renderLists.dispose(); }
+      for (const world of worlds) if (world) dispose(world.scene);
+      if (worlds.length) gl.renderLists.dispose();
       if (gl) gl.domElement.remove();
     }
   }

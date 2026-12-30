@@ -6,7 +6,8 @@
   const monster = (x) => x.def.kind === 'monster';
   const normal = (x) => x.def.mtype === 'normal';
   const sync = (x) => x.def.mtype === 'synchro';
-  const extraCard = (x) => sync(x) || x.def.mtype === 'fusion';
+  const extraCard = (x) => sync(x) || x.def.mtype === 'fusion' || x.def.mtype === 'xyz';
+  const specialSummon = (how) => ['synchro', 'fusion', 'special', 'xyz', 'ritual'].includes(how);
   const canSummon = (x) => monster(x) && !x.def.cannotSpecial;
   const attr = (a) => (x) => monster(x) && x.def.attr === a;
   const race = (r) => (x) => monster(x) && x.def.race === r;
@@ -336,7 +337,7 @@
   const lesserNormal = (x) => normal(x) && x.def.level <= 4 && canSummon(x);
   register(68396778, '将场上 1 只表侧特殊召唤的怪兽送墓，从手牌特殊召唤 1 只 4 星以下通常怪兽。', {
     type: 'handSS', ok: (s) => s.hand.some(lesserNormal),
-    target: target((s) => s.front.filter((x) => ['synchro', 'fusion', 'special'].includes(x.summonKind) && (s.space || s.mine.includes(x)))),
+    target: target((s) => s.front.filter((x) => specialSummon(x.summonKind) && (s.space || s.mine.includes(x)))),
     async run(s, [x]) { if (send(s, x, 'gy')) await summon(s, s.hand.filter(lesserNormal)); },
   });
 
@@ -746,7 +747,7 @@
     };
     D.gOnSummonTraps = async function (o, c, how) {
       if (how !== 'special' && this.gHas(c, 'safeSummon')) return;
-      const p = this.opp(o), special = how === 'special' || how === 'synchro' || how === 'fusion';
+      const p = this.opp(o), special = specialSummon(how);
       if (c.faceUp && this.zoneOf(c)) {
         for (const pl of this.players) for (const x of pl.st) {
           if (!x?.waveActive || this.over()) continue;

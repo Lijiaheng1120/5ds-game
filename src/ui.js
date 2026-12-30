@@ -1,6 +1,8 @@
 (function () {
   'use strict';
-  const { CARDS, DECKS: ROLES, PLAY_DECKS: OPPONENTS, PLAYER_DECKS: DECKS, THEME_DECKS, SKILLS, isExtra } = YGOCards;
+  const { CARDS, DECKS: ROLES, PLAY_DECKS: RIVALS, PLAYER_DECKS: BASE, THEME_DECKS, SKILLS, isExtra } = YGOCards;
+  const advancedDecks = YGOAdvanced.decks;
+  const DECKS = { ...BASE, ...advancedDecks }, OPPONENTS = { ...RIVALS, ...advancedDecks };
   const { player: META_DECK, recommended, classicPlayer, upgradePlayer } = WaveDecks;
   const batchCount = (batch) => Object.values(CARDS).filter((c) => c.batch === batch).length;
   const additions = batchCount('2.3');
@@ -11,6 +13,7 @@
     ['GX 融合', Object.keys(ThemeGXFusion.decks)],
     ['同调时代', [...Object.keys(ThemeSynchro.decks), ...Object.keys(ThemeHistory.decks)]],
     ['5D’s 角色', Object.keys(ROLES)],
+    ['进阶召唤', Object.keys(advancedDecks)],
   ];
   const { Duel, RULES } = YGOEngine;
   const AI = YGOAI;
@@ -136,8 +139,9 @@
     start(config) {
       const { mine, opp, hard, myKey, oppKey, ...options } = config;
       AI.level = hard ? 'hard' : 'greedy';
-      newGame(mine, opp, { ...options, myKey, oppKey, custom: !DECKS[myKey] });
+      newGame(mine, opp, { ...options, myKey, oppKey, custom: options.custom ?? !YGOJourney.known(myKey) });
     },
+    edit(deck, back) { builder(null, { draft: Report.snapshotDeck(deck), back }); },
     importDeck(deck) {
       const saved = { ...Report.snapshotDeck(deck), id: 'c' + Date.now(), name: uniqueDeckName(deck.name) };
       if (!saveDecks([...loadDecks(), saved]) && !storage.temporary) throw new Error('卡组保存失败');
@@ -149,12 +153,16 @@
     const n = Progress.claimable().length, s = Progress.get();
     const profile = Progress.profile?.() || { level: 1, title: '新手', shards: 0 };
     const done = Progress.STORY.filter((c) => s.story[c.id]).length;
+    const travel = YGOJourneyUI;
     const games = [
-      ['mFree', '自由对战', `${PK().length} 套预设 · 同调 / 融合`, 'M4 4l16 16m0-16L4 20M4 4l5 1M4 4l1 5M20 4l-5 1m5-1l-1 5M14 19l5-5M5 14l5 5', freeScreen],
+      ['mFree', '自由对战', `${PK().length} 套预设 · 四种召唤`, 'M4 4l16 16m0-16L4 20M4 4l5 1M4 4l1 5M20 4l-5 1m5-1l-1 5M14 19l5-5M5 14l5 5', freeScreen],
       ['mArena', '骑乘竞技场', '高速决斗 · 连战 · 锦标赛', 'M3 16a9 9 0 1 1 18 0M5 17h14M12 14l6-7M12 7V5M6 10L4 8', () => YGOArena.open(ctx)],
       ['mOnline', '好友对战', '创建房间或输入邀请码', 'M9 14a5 5 0 1 1 6 0M5 21v-1c0-7 14-7 14 0v1M18 5a4 4 0 0 1 2 7m-16 0a4 4 0 0 1 2-7', () => YGOOnline.open(ctx)],
       ['mStory', '剧情模式', `主线进度 · ${done} / ${Progress.STORY.length}`, 'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5Q17 3 12 6v14', storyScreen],
       ['mCampaign', '分支剧情', '原创对手 · 双结局', 'M12 21V10L5 3m7 10l7-7M5 9V3h6m2 3h6v6', () => YGOCampaign.open(ctx)],
+      ['mChallenge', '单机挑战', '五站远征 · 周首领 · 联赛', 'M5 3h14v5a7 7 0 0 1-14 0V3m7 12v6m-5 0h10M5 5H2v3q0 5 5 5M19 5h3v3q0 5-5 5', () => travel.open(ctx, 'expedition')],
+      ['mAdvanced', '进阶召唤', '仪式 · 超量 · 固定起手', 'M12 2 2 8l10 6 10-6L12 2ZM2 12l10 6 10-6M2 16l10 6 10-6', () => travel.open(ctx, 'advanced')],
+      ['mTraining', '起手训练', '锁牌重抽 · 配方对比', 'M2 6h6v13H2zM10 4h5v13h-5zM17 2h5v13h-5z', () => YGOTraining.open(ctx)],
       ['mTutorial', '互动教程与残局', `已完成 · ${TUTORIALS.filter((t) => s.tutorial[t.id]).length} / ${TUTORIALS.length}`, 'M2 9l10-5 10 5-10 5zM6 12v5q6 4 12 0v-5m4-3v7', tutorialScreen],
     ];
     const tools = [
@@ -162,17 +170,18 @@
       ['mMission', '任务', n ? `${n} 个奖励待领取` : `共 ${Progress.MISSIONS.length} 项任务`, missionScreen],
       ['mShop', '卡包商店', `${Progress.PACK_COST} 宝石 / 8 张`, shopScreen],
       ['mBuild', '组卡', `已保存 ${loadDecks().length} 套`, () => builder(null, { back: startScreen })],
-      ['mLab', '卡组实验室', '自动构筑 · 同调与融合路线', () => deckLab('yusei', { back: startScreen })],
-      ['mDex', '卡牌图鉴', `${Object.keys(CARDS).length} 种 · 新增可用 ${additions}`, showDex],
+      ['mLab', '卡组实验室', '自动构筑 · 召唤路线', () => deckLab('yusei', { back: startScreen })],
+      ['mDex', '卡牌图鉴', `${Object.keys(CARDS).length} 种 · 新增可用 ${batchCount('2.8')}`, showDex],
       ['mReports', '对局战报', `最近 ${Progress.replays().length} 局`, () => reportScreen()],
       ['mReview', '深度复盘', '逐步回放 · 胜率统计', () => YGOReview.open(ctx)],
       ['mPuzzle', '残局编辑器', '设计局面并试打', () => YGOPuzzle.open(ctx)],
     ];
     root.innerHTML = `<main class="hub">
-      <header class="hub-head"><div><small>SPEED DUEL　 /　 2.4</small><h1>游戏王 5D's <i>速度决斗</i></h1></div>
+      <header class="hub-head"><div><small>SPEED DUEL　 /　 3.0</small><h1>游戏王 5D's <i>速度决斗</i></h1></div>
         <button id="mSave">存档与同步 <span>↗</span></button></header>
       <div class="hub-profile"><strong>Lv. ${profile.level}　${V.esc(profile.title)}</strong><span>宝石 <b>${s.gems}</b></span>
         <span>碎片 <b>${profile.shards}</b></span><span>收藏 <b>${Object.keys(s.coll).length}</b></span></div>${saveNotice()}
+      ${travel.banner(s)}
       <div class="hub-modes">${games.map(([id, name, desc, path]) => `<button id="${id}" class="hub-tile">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg><strong>${name}</strong><small>${desc}</small><i>↗</i></button>`).join('')}</div>
       <div class="hub-tools">${tools.map(([id, name, desc]) => `<button id="${id}"><strong>${name}</strong><small>${desc}</small></button>`).join('')}</div>
@@ -180,6 +189,8 @@
       <footer>非商业同人练习 · 卡表来自 YGOPRODeck，中文效果来自百鸽。卡名、卡图与效果文字版权归原权利人所有。</footer>
     </main>`;
     for (const row of [...games, ...tools]) $('#' + row[0]).onclick = row.at(-1);
+    $('#mWorld').onclick = () => travel.open(ctx);
+    $('#mJourney').onclick = () => travel.open(ctx, 'career');
     $('#mSave').onclick = () => YGOTransfer.open(ctx);
   }
 
@@ -256,7 +267,8 @@
     }
     const cache = new Map();
     function byKey(k, s = side) {
-      if (!Object.hasOwn(DECKS, k)) return available[k];
+      if (Object.hasOwn(advancedDecks, k)) return advancedDecks[k];
+      if (!Object.hasOwn(BASE, k)) return available[k];
       const key = Matchup.keyFor(k, versions[s]);
       if (!cache.has(key)) cache.set(key, DeckVariants.get(k, versions[s]));
       return cache.get(key);
@@ -307,6 +319,7 @@
       <div id="deckChoices" class="heroes"></div>
     </main>`;
     bindTop();
+    DuelCinema.attach($('.duel-select .topbar'));
     const search = $('#deckSearch'), order = $('#deckOrder');
     $('#bPreview3D').onclick = async (e) => {
       const button = e.currentTarget;
@@ -344,7 +357,7 @@
     };
     const slot = (s) => {
       const k = pick[s], d = byKey(k, s);
-      const mode = DECKS[k] || k === 'random' ? `<select data-variant="${s}" aria-label="${s === 'mine' ? '我方' : '对手'}构筑版本">
+      const mode = BASE[k] || k === 'random' ? `<select data-variant="${s}" aria-label="${s === 'mine' ? '我方' : '对手'}构筑版本">
         ${DeckVariants.keys.map(v => `<option value="${v}" ${v === versions[s] ? 'selected' : ''}>${DeckVariants.labels[v]}版</option>`).join('')}</select>` : '';
       return `<div class="match-slot" data-owner="${s}">
         <button data-slot="${s}" aria-pressed="${s === side}">
@@ -374,7 +387,7 @@
           ${[['先攻获胜', record.first, record.games / 2], ['后攻获胜', record.second, record.games / 2],
              ['王牌登场', record.ace, record.games], ['起手可召唤', record.opening, record.games]].map(([label,n,total]) =>
             `<div><span>${label}</span><b>${Matchup.pct(n,total)}</b><small>${n}/${total}</small></div>`).join('')}
-          <small>困难 AI 对阵强化版预设，共 ${record.games} 局。起手按 5 张牌可直接通常召唤或融合统计，不计检索、技能和后攻抽卡。王牌为「${V.esc(aceOf(d).name)}」。</small>
+          <small>困难 AI 对阵强化版预设，共 ${record.games} 局。起手按 5 张牌可直接通常召唤、融合或仪式统计，不计检索、技能和后攻抽卡。王牌为「${V.esc(aceOf(d).name)}」。</small>
         </div>` : '';
       $('#matchSlots').innerHTML = slot('mine') + '<i>VS</i>' + slot('opp');
       const advice = dragoonAdvice();
@@ -424,7 +437,8 @@
       $('#evenMatch').setAttribute('aria-expanded', String(!panel.hidden));
       if (panel.hidden) return;
       const options = Matchup.suggest(pick.mine, byKey(pick.mine, 'mine'), versions.mine, versions.opp, YGOReview.statistics().rows);
-      panel.innerHTML = `<small>${V.esc(options[0].reason)} · ${DeckVariants.labels[versions.opp]}版对手</small>
+      const category = options.some(o => Object.hasOwn(advancedDecks, o.key)) ? '强化版和进阶召唤' : DeckVariants.labels[versions.opp] + '版对手';
+      panel.innerHTML = `<small>${V.esc(options[0].reason)} · ${category}</small>
         ${options.map(({key}) => `<button data-suggest="${key}">${V.esc(byKey(key, 'opp').name)} ${difficulty(key,true,'opp')}</button>`).join('')}`;
     };
     $('#matchSuggestions').onclick = e => {
@@ -550,6 +564,8 @@
     return `<b>速度决斗规则</b>（以 Duel Links 为基础，本作自定义五格场地）：LP ${RULES.LP}；起手 ${RULES.HAND} 张（Duel Links 原版 4 张，这里按你的要求改成 5 张）；主卡组 20–30 张，额外卡组最多 ${RULES.EXTRA_MAX} 张，同名卡最多 3 张；怪兽区 / 魔陷区各 ${RULES.ZONES} 格；没有主要阶段 2；先攻第一回合不抽卡、不能攻击；每回合 1 次通常召唤（5–6 星解放 1 只，7 星以上解放 2 只）；回合结束手牌上限 ${RULES.HAND_LIMIT}。<br>
       <b>同调召唤</b>：场上表侧的 <b>1 只调整</b> + <b>1 只以上非调整</b>，等级合计等于同调怪兽等级 → 素材送墓，从额外卡组特殊召唤。特殊召唤不占通常召唤次数，所以「召唤调整 → 效果拉怪 → 同调」是基本连招。<br>
       <b>融合召唤</b>　把融合怪兽放在额外卡组。主要阶段发动「融合」或「真红眼结合」等魔法，按卡片效果使用素材，召唤对应的融合怪兽。<br>
+      <b>仪式召唤</b>　把潮汐领主放入主卡组。领主在手牌时发动「潮汐之仪」，从手牌或场上解放等级合计恰好为 8 的其他怪兽。<br>
+      <b>超量召唤</b>　把星轨超量怪兽放入额外卡组。场上有两只表侧 4 星怪兽时，点「超量召唤」选择目标与素材。叠放的卡留在怪兽下方，取除或怪兽离场时送去墓地。<br>
       <b>永火</b>：很多效果要求「自己手牌为 0 张」。<b>地缚神</b>：不能被选为攻击对象，可以直接攻击，场上只能有 1 只。<br>
       <b>操作</b>：鼠标移到卡上看右侧大图和完整效果；点手牌 / 场上卡弹出操作菜单；「同调召唤」按钮发光时可以同调；攻击时点红框目标。怪兽标有「直攻」时，点一次即可直接攻击。`;
   }
@@ -574,8 +590,14 @@
     function renderLab() {
       const a = Lab.analyze(labDeck);
       const fusions = [...new Map((a.fusionRoutes || []).map((r) => [r.target.id, r])).values()];
-      const ace = selectedAce() || (fusions.length ? '' : 'stardust');
-      const routeTarget = (c) => `<div class="route-target lab-card" data-id="${c.id}">${V.defHTML(c, 'sm')}<div><b>${V.esc(c.name)}</b><small>★${c.level} · ATK ${c.atk}</small></div></div>`;
+      const advanced = a.advancedRoutes;
+      const useSpecial = fusions.length || advanced.length;
+      const ace = selectedAce() || (useSpecial ? '' : 'stardust');
+      const routeTarget = (c) => `<div class="route-target lab-card" data-id="${c.id}">${V.defHTML(c, 'sm')}<div><b>${V.esc(c.name)}</b><small>${c.rank ? c.rank + ' 阶' : '★' + c.level} · ATK ${c.atk}</small></div></div>`;
+      const specialHTML = advanced.map(r => `<section class="route-card">${routeTarget(r.target)}<div class="route-lines">
+        <div class="route-line"><span class="route-tag engine">${V.esc(r.label)}</span></div>
+        ${r.reachable ? r.combos.slice(0, 3).map(g => `<div class="route-line">${g.map(c => `<span class="mat">${V.esc(c.name)}</span>`).join('<i>＋</i>')}</div>`).join('')
+          : `<div class="route-missing">缺少　${V.esc(r.missing.join('、'))}</div>`}</div></section>`).join('');
       const fusionHTML = fusions.map((r) => {
         const spells = r.spells.map((c) => V.esc(c.name)).join(' / ');
         const materials = r.materials.map((c) => `<span class="mat">${V.esc(c.name)}</span>`).join('<i>＋</i>');
@@ -595,19 +617,22 @@
       const rows = deckRows(labDeck.main || []);
       const compact = rows.map((x) => `<span class="deck-chip ${x.c.tuner ? 'tuner' : x.c.kind}">${x.c.kind === 'monster' ? '★' + x.c.level : x.c.kind === 'spell' ? '魔' : '陷'} ${V.esc(x.c.name)} ×${x.n}</span>`).join('');
       root.innerHTML = `<div class="lab-page">${topBar('卡组实验室')}
-        <header class="lab-hero"><div><span class="lab-kicker">DECK LAB</span><h1>分析卡组，验证同调与融合路线</h1><p>评分用于发现结构问题，不代表真实胜率。自动构筑只使用默认卡池。</p></div>
+        <header class="lab-hero"><div><span class="lab-kicker">DECK LAB</span><h1>分析卡组，验证召唤路线</h1><p>评分用于发现结构问题，不代表真实胜率。自动构筑只使用默认卡池。</p></div>
           <div class="lab-actions"><label>分析卡组<select id="labSource">${hasDraft ? `<option value="draft" ${sourceKey === 'draft' ? 'selected' : ''}>当前实验室草稿</option>` : ''}${sourceOptions().map(([k, n]) => `<option value="${k}" ${sourceKey === k ? 'selected' : ''}>${V.esc(n)}</option>`).join('')}</select></label>
-          <button id="labBack">← 返回</button></div></header>
+          <button id="labTrain">起手训练</button><button id="labBack">← 返回</button></div></header>
         <section class="lab-build"><div class="ace-pick"><label>选择同调王牌<select id="labAce">${ace ? '' : '<option value="" disabled selected>请选择同调怪兽</option>'}${synchros.map((c) => `<option value="${c.id}" ${ace === c.id ? 'selected' : ''}>★${c.level} ${V.esc(c.name)}</option>`).join('')}</select></label>
           <button class="primary" id="labAuto" ${ace ? '' : 'disabled'}>⚗️ 围绕王牌自动组卡</button><button id="labStable">🧰 一键补强稳定性</button><button id="labCopy">✏️ 复制到组卡器</button></div>
           <div class="lab-meta"><b>${V.esc(labDeck.name || '未命名卡组')}</b><span>主卡组 ${a.counts.main}</span><span>额外 ${a.counts.extra}</span><span>调整 ${a.counts.tuners}</span><span>可用卡占比 ${a.scores.coverage}%</span></div>
-          <div class="lab-build-note">${fusions.length ? '自动组卡会生成一套新的同调卡组。要保留融合构筑，请用一键补强或复制到组卡器。' : '一键补强会精简到 20 张以提高核心卡抽取率。规则允许 20–30 张。'}</div></section>
+          <div class="lab-build-note">${useSpecial ? '自动组卡会生成一套新的同调卡组。要保留当前构筑，请用一键补强或复制到组卡器。' : '一键补强会精简到 20 张以提高核心卡抽取率。规则允许 20–30 张。'}</div></section>
         <div class="lab-score-note"><b>结构评分 · 非胜率</b><span>可用卡占比按专门实现和模板标记统计，部分效果有简化。</span></div>
         <section class="lab-scores">${scoreCards}</section>
         <div class="lab-grid"><main>
+          ${advanced.length ? `<section class="lab-panel"><div class="panel-title"><h2>仪式与超量路线</h2><span>${advanced.filter(r => r.reachable).length} / ${advanced.length} 个目标素材齐全</span></div>
+          <div class="route-legend">按卡面等级核对。仪式需手牌中的怪兽和魔法，超量需场上的表侧怪兽。</div>
+          <div class="routes">${specialHTML}</div></section>` : ''}
           ${fusions.length ? `<section class="lab-panel"><div class="panel-title"><h2>融合路线</h2><span>${fusions.filter((r) => r.reachable).length} / ${fusions.length} 种目标可召唤</span></div>
           <div class="route-legend">主要阶段发动对应的融合魔法，按卡片效果选择素材。</div><div class="routes">${fusionHTML}</div></section>` : ''}
-          ${a.routes.length || !fusions.length ? `<section class="lab-panel"><div class="panel-title"><h2>同调路线</h2><span>${a.routes.filter((r) => r.reachable).length} / ${a.routes.length} 个目标可召唤</span></div>
+          ${a.routes.length || !useSpecial ? `<section class="lab-panel"><div class="panel-title"><h2>同调路线</h2><span>${a.routes.filter((r) => r.reachable).length} / ${a.routes.length} 个目标可召唤</span></div>
           <div class="route-legend"><span class="mat tuner">调整</span><i>＋</i><span class="mat">非调整素材</span><b>星级相加＝同调怪兽星级</b><small>展开＝含可特殊召唤组件　稳定＝素材各有至少 2 张　理论＝可行但可能抽不齐</small></div>
           <div class="routes">${routeHTML}</div></section>` : ''}</main>
           <aside><section class="lab-panel diagnosis"><div class="panel-title"><h2>诊断建议</h2></div><ul>${a.diagnostics.map((d) => `<li class="${d.severity}">${V.esc(d.text)}</li>`).join('')}</ul></section>
@@ -615,12 +640,13 @@
         <section class="lab-panel deck-overview"><div class="panel-title"><h2>主卡组速览</h2><span>点击“复制到组卡器”后可逐张修改</span></div><div class="deck-chips">${compact || '空卡组'}</div></section>
       </div>`;
       bindTop();
+      $('#labTrain').onclick = () => YGOTraining.open(ctx, { deck: labDeck, key: sourceKey === 'draft' ? undefined : sourceKey.slice(2), back: renderLab });
       $('#labBack').onclick = () => (opt.back || startScreen)();
       $('#labSource').onchange = (e) => {
         if (e.target.value === 'draft' && draftDeck) { labDeck = JSON.parse(JSON.stringify(draftDeck)); sourceKey = 'draft'; return renderLab(); }
         const d = fromKey(e.target.value); if (d) { labDeck = JSON.parse(JSON.stringify(d)); sourceKey = e.target.value; renderLab(); }
       };
-      $('#labAce').onchange = (e) => { $('#labAuto').disabled = !e.target.value; if (!fusions.length) labDeck.ace = e.target.value; };
+      $('#labAce').onchange = (e) => { $('#labAuto').disabled = !e.target.value; if (!useSpecial) labDeck.ace = e.target.value; };
       $('#labAuto').onclick = () => { try { labDeck = Lab.autoBuild($('#labAce').value); draftDeck = JSON.parse(JSON.stringify(labDeck)); hasDraft = true; sourceKey = 'draft'; renderLab(); toastBig('已生成 20 张自动构筑'); } catch (e) { infoModal('无法自动构筑', `<p>${V.esc(e.message)}</p>`); } };
       $('#labStable').onclick = () => { try { labDeck = Lab.stabilize(labDeck); draftDeck = JSON.parse(JSON.stringify(labDeck)); hasDraft = true; sourceKey = 'draft'; renderLab(); toastBig(`已生成 ${labDeck.main.length} 张稳定版草稿`); } catch (e) { infoModal('暂时无法补强', `<p>${V.esc(e.message)}</p>`); } };
       $('#labCopy').onclick = () => { const copy = JSON.parse(JSON.stringify(labDeck)); copy.name = uniqueDeckName(copy.name); builder(null, { draft: copy, back: () => deckLab(copy, opt) }); };
@@ -666,8 +692,8 @@
     const flt = { kind: 'all', who: 'all', q: '', lv: '', attr: '', race: '', mode: ['ready', 'experimental', 'sandbox'].includes(savedPoolMode) ? savedPoolMode : 'ready', fresh: '', dl: false, own: false, page: 0, sort: 'type' };
     const PER = 60;
     const count = (id) => dk.main.concat(dk.extra).filter((x) => x === id).length;
-    const kindOf = (c) => c.kind !== 'monster' ? c.kind : isExtra(c) ? c.mtype : c.tuner ? 'tuner' : 'monster';
-    const order = { tuner: 0, monster: 1, spell: 2, trap: 3, synchro: 4, fusion: 5 };
+    const kindOf = (c) => c.kind !== 'monster' ? c.kind : isExtra(c) || c.mtype === 'ritual' ? c.mtype : c.tuner ? 'tuner' : 'monster';
+    const order = { tuner: 0, monster: 1, spell: 2, trap: 3, synchro: 4, fusion: 5, ritual: 6, xyz: 7 };
     const sortIds = (ids) => ids.slice().sort((a, b) => (order[kindOf(CARDS[a])] - order[kindOf(CARDS[b])]) || ((CARDS[a].level || 0) - (CARDS[b].level || 0)) || CARDS[a].name.localeCompare(CARDS[b].name));
     const races = [...new Set(pool.filter((c) => c.kind === 'monster').map((c) => c.race))].filter(Boolean).sort();
     const attrs = ['光', '暗', '地', '水', '火', '风', '神'];
@@ -681,18 +707,20 @@
             <option value="${recommended.id}">★ 玩家推荐 · ${recommended.name}</option>
             <optgroup label="经典主题">${Object.entries(THEME_DECKS).map(([k, d]) => `<option value="${k}">${d.name}</option>`).join('')}</optgroup>
             <optgroup label="强化版">${Object.entries({ ...ROLES, player: META_DECK }).map(([k, d]) => `<option value="${k}">${d.name}卡组</option>`).join('')}</optgroup>
-            ${['classic','competitive'].map(v => `<optgroup label="${DeckVariants.labels[v]}版">${Object.entries(DECKS).map(([k,d]) => `<option value="${v}-${k}">${d.name} · ${DeckVariants.labels[v]}</option>`).join('')}</optgroup>`).join('')}
+            ${['classic','competitive'].map(v => `<optgroup label="${DeckVariants.labels[v]}版">${Object.entries(BASE).map(([k,d]) => `<option value="${v}-${k}">${d.name} · ${DeckVariants.labels[v]}</option>`).join('')}</optgroup>`).join('')}
+            <optgroup label="进阶召唤">${Object.entries(YGOAdvanced.decks).map(([k,d]) => `<option value="${k}">${V.esc(d.name)}</option>`).join('')}</optgroup>
             <option value="classic-player">${classicPlayer.name} · 经典</option>
             <option value="empty">清空</option></select></label>
           <button class="primary" id="dSave">💾 保存</button>
           <button id="dLab">🧪 实验室</button>
-          <button id="dTrial">试抽与试打</button>
+          <button id="dTrial">试抽与试打</button><button id="dTrain">起手训练</button>
           ${existing ? '<button id="dDel">🗑 删除</button>' : ''}`}
           <button id="dBack">← 返回</button>
           <span style="color:var(--dim);font-size:12px">共 ${pool.length} 种卡</span>
         </div>
         <div class="bfilter">
-          ${[['all', '全部'], ['monster', '怪兽'], ['tuner', '调整'], ['synchro', '同调'], ['fusion', '融合'], ['spell', '魔法'], ['trap', '陷阱']].map(([k, n]) => `<button data-kind="${k}">${n}</button>`).join('')}
+          ${[['all', '全部'], ['monster', '怪兽'], ['tuner', '调整'], ['synchro', '同调'], ['fusion', '融合'], ['ritual', '仪式'], ['xyz', '超量'], ['spell', '魔法'], ['trap', '陷阱']].map(([k, n]) => `<button data-kind="${k}">${n}</button>`).join('')}
+          <button id="fAdvanced" data-batch="2.8" aria-pressed="false">仪式与超量 · ${batchCount('2.8')}</button>
           <button id="fCounters" data-batch="2.3" aria-pressed="false">v2.3 新增可用 · ${additions}</button>
           <button id="fThemes" data-batch="2.2" aria-pressed="false">v2.2 · ${batchCount('2.2')}</button>
           <button id="fFresh" data-batch="2.1" aria-pressed="false">v2.1 · ${batchCount('2.1')}</button>
@@ -771,8 +799,8 @@
         <span style="color:var(--dim)">怪兽 ${nM}（调整 ${nT}）· 魔法 ${nS} · 陷阱 ${nTr}${nIncomplete ? ` · <span style="color:#ff9a9a">${nIncomplete} 张不是完整实现</span>` : ''}</span>
         ${errs.length ? `<div style="color:${errs.every((e) => e.startsWith('⚠')) ? 'var(--gold)' : 'var(--red)'};margin-top:4px">${errs.join('<br>')}</div>` : '<div style="color:var(--green);margin-top:4px">✔ 卡组合规，可以使用</div>'}</div>`;
       const group = (ids, area) => sortIds([...new Set(ids)]).map((id) => { const c = CARDS[id], n = ids.filter((x) => x === id).length;
-        return `<div class="li k-${kindOf(c)}" data-id="${id}" data-area="${area}"><span>${c.kind === 'monster' ? '★' + c.level : c.kind === 'spell' ? '魔' : '陷'}</span><span class="nm">${c.name}</span><b>×${n}</b><i>−</i></div>`; }).join('');
-      $('#dList').innerHTML = `<div class="lh">主卡组</div>${group(dk.main, 'main') || '<div class="empty">点左侧卡池加入</div>'}<div class="lh">额外卡组</div>${group(dk.extra, 'extra') || '<div class="empty">同调和融合怪兽会放到这里</div>'}`;
+        return `<div class="li k-${kindOf(c)}" data-id="${id}" data-area="${area}"><span>${c.rank ? c.rank + '阶' : c.kind === 'monster' ? '★' + c.level : c.kind === 'spell' ? '魔' : '陷'}</span><span class="nm">${c.name}</span><b>×${n}</b><i>−</i></div>`; }).join('');
+      $('#dList').innerHTML = `<div class="lh">主卡组</div>${group(dk.main, 'main') || '<div class="empty">点左侧卡池加入</div>'}<div class="lh">额外卡组</div>${group(dk.extra, 'extra') || '<div class="empty">同调、融合和超量怪兽会放到这里</div>'}`;
       root.querySelectorAll('#dList .li').forEach((el) => {
         el.onmouseenter = () => showPrev(el.dataset.id);
         el.onclick = () => { const arr = dk[el.dataset.area]; arr.splice(arr.indexOf(el.dataset.id), 1); renderList(); renderPool(); };
@@ -815,13 +843,21 @@
     if (!browse) {
       $('#dName').oninput = (e) => { dk.name = e.target.value || '我的卡组'; };
       $('#dLab').onclick = () => deckLab(dk, { back: () => builder(editId, Object.assign({}, opt, { draft: dk, preserveDraftId: true })) });
+      function leaveDraft() {
+        if (qt != null) applyQuery();
+        // 暂时保留整个编辑器，返回时恢复筛选、未保存的卡位及滚动位置。
+        const view = root.firstElementChild, scroll = window.scrollY;
+        view.remove();
+        return () => { root.replaceChildren(view); window.scrollTo(0, scroll); gameOpt = {}; };
+      }
+      $('#dTrain').onclick = () => YGOTraining.open(ctx, { deck: dk, back: leaveDraft() });
       $('#dTrial').onclick = () => {
         const errs = validateDeck(dk).filter(x => !x.startsWith('⚠'));
         if (errs.length) return infoModal('请先补齐卡组', `<p>${errs.map(V.esc).join('<br>')}</p>`);
         const dialog = infoModal('试抽与试打', `<section class="trial">
           <div class="trial-head"><b id="trialRate" aria-live="polite"></b><button id="trialDraw">再抽 100 次</button></div>
           <div id="trialHand"></div>
-          <small>展示最后一手。起手以 5 张牌能直接通常召唤或融合为准，不计检索、技能和后攻抽卡。</small>
+          <small>展示最后一手。起手以 5 张牌能直接通常召唤、融合或仪式为准，不计检索、技能和后攻抽卡。</small>
           <div class="trial-options">
             <label>对手<select id="trialOpp">${Object.entries(OPPONENTS).map(([key,d]) => `<option value="${key}" ${key === pick.opp ? 'selected' : ''}>${V.esc(d.name)}</option>`).join('')}</select></label>
             <label>构筑<select id="trialBuild">${DeckVariants.keys.map(v => `<option value="${v}" ${v === 'standard' ? 'selected' : ''}>${DeckVariants.labels[v]}版</option>`).join('')}</select></label>
@@ -829,6 +865,8 @@
           </div>
           <button id="trialStart" class="primary">用草稿试打</button>
           <small>另行洗牌，不计入生涯和战绩。退出时返回当前草稿。</small></section>`);
+        $('#trialOpp').onchange = () => { $('#trialBuild').disabled = !!advancedDecks[$('#trialOpp').value]; };
+        $('#trialOpp').onchange();
         const draw = () => {
           const { playable, count, hand } = Matchup.sample(dk, Date.now());
           $('#trialRate').textContent = `起手可召唤　${playable} / ${count}`;
@@ -838,13 +876,9 @@
         draw();
         $('#trialStart').onclick = () => {
           const oppKey = $('#trialOpp').value, first = +$('#trialFirst').value;
-          const opponent = DeckVariants.get(oppKey, $('#trialBuild').value);
+          const opponent = YGOJourney.deck(oppKey, $('#trialBuild').value);
           dialog.remove();
-          if (qt != null) applyQuery();
-          // 保留编辑界面本身，试打回来后搜索、分页和未保存的卡位保持原样。
-          const draftView = root.firstElementChild, scroll = window.scrollY;
-          draftView.remove();
-          const back = () => { root.replaceChildren(draftView); window.scrollTo(0, scroll); gameOpt = {}; };
+          const back = leaveDraft();
           newGame(dk, opponent, { practice: true, myKey: dk.id, oppKey, first, custom: true, back });
         };
       };
@@ -885,7 +919,7 @@
     AI.delay = speedKey === 'off' ? 10 : 350;
     const setup = gameOpt.setup || (d => { gameOpt.opening = Matchup.canOpen(d, me); });
     duel = new Duel({ decks: [myDeck, oppDeck], first: gameOpt.first, seed: gameOpt.seed,
-      riding: !!gameOpt.riding, shuffle: gameOpt.shuffle, setup, controllers: [human, AI], lp: [null, gameOpt.oppLP],
+      riding: !!gameOpt.riding, shuffle: gameOpt.shuffle, setup, controllers: [human, AI], lp: [gameOpt.myLP, gameOpt.oppLP],
       onChange: render, onFx: fx, onLog: (m) => {
         logs.push(m);
         if (!gameOpt.tutorial && replayEvents) {
@@ -958,6 +992,7 @@
     $('#bRules').onclick = () => infoModal('📜 规则说明', `<div class="rules" style="max-width:none">${rulesHTML()}</div>`);
     const sel = $('#speed'); sel.value = speedKey;
     sel.onchange = () => { speedKey = sel.value; storage.setItem('ygo-speed', speedKey); AI.delay = speedKey === 'off' ? 10 : 350; };
+    DuelCinema.attach($('.sidebtns'));
     const ca = $('#chainAsk'); ca.value = chainAsk;
     ca.onchange = () => { chainAsk = ca.value; storage.setItem('ygo-chainask', chainAsk); logs.push('⚙️ 连锁询问：' + ca.options[ca.selectedIndex].text); renderLog(); };
   }
@@ -978,7 +1013,7 @@
     el.classList.toggle('active', duel.current === p && !duel.over());
     const skill = SKILLS[pl.skill];
     const bar = `<div class="bar"><div class="lp" data-lp="${p}"><span class="lpv">${pl.lp}</span><small> LP</small></div>
-      <div class="lpbar"><i style="width:${Math.min(100, pl.lp * 100 / (mine ? RULES.LP : gameOpt.oppLP))}%"></i></div>
+      <div class="lpbar"><i style="width:${Math.min(100, pl.lp * 100 / (mine ? (gameOpt.myLP || RULES.LP) : gameOpt.oppLP))}%"></i></div>
       <span class="who">${mine ? '你 · ' : '对手 · '}${V.esc(DeckVariants.displayName(pl.name, (mine ? gameOpt.deck : gameOpt.oppDeck)?.variant))}</span>
       <span class="pile" data-pile="deck" data-p="${p}">卡组 ${pl.deck.length}</span>
       <span class="pile ${mine && !busy && duel.current === me && duel.ignitions(me).some((ig) => pl.gy.includes(ig.card)) ? 'can-pile' : ''}" data-pile="gy" data-p="${p}">墓地 ${pl.gy.length}</span>
@@ -1036,10 +1071,17 @@
       $('#bCancel').onclick = () => { mode = null; render(); };
       return;
     }
+    const hasXyz = duel.P(me).extra.some(card => card.def.mtype === 'xyz');
+    const xyz = myTurn && hasXyz ? duel.xyzOptions(me) : [];
     c.innerHTML = `<button class="synchro" id="bSyn" ${syn.length ? '' : 'disabled'}>✨ 同调召唤${syn.length ? `（${syn.length}）` : ''}</button>
+      ${hasXyz ? `<button id="bXyz" ${xyz.length ? '' : 'disabled'}>超量召唤</button>` : ''}
       <button id="bSkill" ${myTurn && duel.canUseSkill(me) ? '' : 'disabled'} title="${SKILLS[duel.P(me).skill].text}">🎴 技能</button>
       <button id="bBattle" ${myTurn && duel.phase === 'main' && duel.turn > 1 && duel.P(me).skipBattle !== duel.turn ? '' : 'disabled'}>⚔️ 进入战斗</button>
       <button class="primary" id="bEnd" ${myTurn ? '' : 'disabled'}>结束回合 ▶</button>`;
+    if (hasXyz) $('#bXyz').onclick = () => run(async () => {
+      const r = await duel.xyzSummon(me);
+      if (!r.ok && r.err) toast(r.err);
+    });
     $('#bSyn').onclick = () => pickSynchro(syn);
     $('#bSkill').onclick = () => run(() => duel.useSkill(me));
     $('#bBattle').onclick = () => run(() => duel.enterBattle());
@@ -1058,13 +1100,14 @@
     const notes = [];
     if (duel && c.owner != null && d.kind === 'monster' && duel.zoneOf(c)) {
       notes.push(c.pos === 'atk' ? '攻击表示' : '守备表示');
+      if (c.overlay?.length) notes.push('叠放素材　' + c.overlay.map(m => V.esc(m.def.name)).join('、'));
       if (c.tempAtk) notes.push(`本回合攻击力 ${c.tempAtk > 0 ? '+' : ''}${c.tempAtk}`);
       if (c.atkMod) notes.push(`攻击力修正 ${c.atkMod > 0 ? '+' : ''}${c.atkMod}`);
       if (c.attacks) notes.push('本回合已攻击');
       if (d.mtype === 'synchro' && d.needTuner) notes.push(`素材必须包含「${CARDS[d.needTuner].name}」`);
     }
     el.innerHTML = `${cardHTML(c, { size: 'lg' })}
-      <div class="ptext"><b>${d.name}</b> <span style="color:var(--dim)">${d.kind === 'monster' ? `${d.attr}属性 · ★${d.level} · ` : ''}${V.typeLine(d)}</span>
+      <div class="ptext"><b>${d.name}</b> <span style="color:var(--dim)">${d.kind === 'monster' ? `${d.attr}属性 · ${d.rank ? d.rank + ' 阶' : '★' + d.level} · ` : ''}${V.typeLine(d)}</span>
       <div style="margin-top:4px;white-space:pre-line">${V.esc(d.text)}</div>${notes.length ? `<div style="margin-top:4px;color:var(--hi)">${notes.join(' · ')}</div>` : ''}
       ${implHTML(d)}</div>`;
   }
@@ -1310,10 +1353,10 @@
         <div class="report-list">${saved.length ? saved.map((r) => `<button class="report-row ${r.win ? 'win' : 'lose'}" data-id="${V.esc(r.id)}"><span class="report-result">${r.win ? '胜' : '负'}</span><div><b>${V.esc(DeckVariants.displayName(r.mine, r.decks?.[0]?.variant))} vs ${V.esc(DeckVariants.displayName(r.opp, r.decks?.[1]?.variant))}</b><small>${new Date(r.time).toLocaleString()} · ${V.esc(r.turns)} 回合 · ${r.hard ? '困难' : '普通'}</small></div><em>${V.esc(r.reason)}</em></button>`).join('') : '<div class="report-empty"><b>还没有战报</b><p>完成一局自由对战或剧情后，战报会自动保存在这里。</p></div>'}</div></div>`;
       bindTop(); root.querySelectorAll('.report-row').forEach((el) => el.onclick = () => reportScreen(el.dataset.id)); return;
     }
-    const icon = { result: '🏁', synchro: '✨', fusion: '🌀', damage: '💥', attack: '⚔️', activate: '◆', summon: '🌟', remove: '💨', draw: '🃏', phase: '⏱', info: '·' };
-    const miniCard = (c) => c ? `<span class="snap-card ${c.pos === 'def' ? 'def' : ''} ${c.tuner ? 'tuner' : ''}" title="${V.esc(c.name)}">${c.level ? `★${V.esc(c.level)} ` : ''}${V.esc(c.name)}</span>` : '<span class="snap-slot"></span>';
+    const icon = { result: '🏁', advanced: '◇', synchro: '✨', fusion: '🌀', damage: '💥', attack: '⚔️', activate: '◆', summon: '🌟', remove: '💨', draw: '🃏', phase: '⏱', info: '·' };
+    const miniCard = (c) => c ? `<span class="snap-card ${c.pos === 'def' ? 'def' : ''} ${c.tuner ? 'tuner' : ''}" title="${V.esc(c.name)}">${c.materials != null ? `素材 ${+c.materials} ` : c.level ? `★${V.esc(c.level)} ` : ''}${V.esc(c.name)}</span>` : '<span class="snap-slot"></span>';
     const playerSnap = (p, cls, sideLabel) => `<div class="snap-player ${cls}"><div class="snap-head"><i>${sideLabel}</i><b>${V.esc(p.name)}</b><span>${V.esc(p.lp)} LP</span><small>手牌 ${V.esc(p.hand)} · 卡组 ${V.esc(p.deck)} · 墓地 ${V.esc(p.gy)}</small></div><div class="snap-zones">${(p.monsters || []).map(miniCard).join('')}</div><div class="snap-st">魔陷 ${(p.st || []).filter(Boolean).length} 张</div></div>`;
-    const eventHTML = (e) => `<details class="report-event type-${V.esc(e.type)} ${e.important ? 'key' : ''}" ${e.important ? 'open' : ''}><summary><span>${icon[e.type] || '·'}</span><b>${V.esc(e.message)}</b><em>${V.esc(e.phase)}</em></summary>${e.players ? `<div class="event-scene">${playerSnap(e.players[1], 'opp', '对手')}${playerSnap(e.players[0], 'mine', '我方')}</div>` : '<div class="event-text-only">普通事件仅保存文字；关键事件会保存完整场面。</div>'}${e.canFusion?.length ? `<div class="event-note">当时可融合　${e.canFusion.map(V.esc).join('、')}</div>` : ''}${e.canSynchro && e.canSynchro.length ? `<div class="event-note">当时可同调：${e.canSynchro.map(V.esc).join('、')}</div>` : ''}</details>`;
+    const eventHTML = (e) => `<details class="report-event type-${V.esc(e.type)} ${e.important ? 'key' : ''}" ${e.important ? 'open' : ''}><summary><span>${icon[e.type] || '·'}</span><b>${V.esc(e.message)}</b><em>${V.esc(e.phase)}</em></summary>${e.players ? `<div class="event-scene">${playerSnap(e.players[1], 'opp', '对手')}${playerSnap(e.players[0], 'mine', '我方')}</div>` : '<div class="event-text-only">普通事件仅保存文字；关键事件会保存完整场面。</div>'}${e.canAdvanced?.length ? `<div class="event-note">当时可仪式或超量召唤　${e.canAdvanced.map(V.esc).join('、')}</div>` : ''}${e.canFusion?.length ? `<div class="event-note">当时可融合　${e.canFusion.map(V.esc).join('、')}</div>` : ''}${e.canSynchro && e.canSynchro.length ? `<div class="event-note">当时可同调：${e.canSynchro.map(V.esc).join('、')}</div>` : ''}</details>`;
     const groups = report.turnGroups || Report.groupTurns(report.events);
     const turns = groups.map((t) => `<section class="turn-report" data-turn="${t.turn}" data-important="${t.events.some((e) => e.important) ? '1' : '0'}"><header><b>第 ${t.turn} 回合</b><span>${V.esc((t.events[0] && (t.events[0].actorName || (t.events[0].players && t.events[0].players[t.actor] && t.events[0].players[t.actor].name))) || '')}</span><em>${t.events.length} 个事件</em></header><div>${t.events.map(eventHTML).join('')}</div></section>`).join('');
     const decks = Report.retryDecks(report, deckById);
@@ -1331,7 +1374,9 @@
       const chapter = Progress.STORY.find((c) => c.id === report.storyId && c.opp === report.oppKey);
       AI.level = report.hard ? 'hard' : 'greedy';
       newGame(my, opp, { myKey: report.myDeckKey, oppKey: report.oppKey, custom: report.custom, seed: report.seed, first: report.first,
-        storyId: chapter?.id, oppLP: report.oppLP, riding: report.riding, mode: report.mode, back: () => reportScreen(report),
+        practice: ['map', 'boss', 'expedition', 'league'].includes(report.mode),
+        ...(report.mode === 'boss' ? { expired: d => d.turn > 16, objective: '周首领练习 · 双方合计 16 回合内获胜' } : {}),
+        storyId: chapter?.id, myLP: report.myLP, oppLP: report.oppLP, riding: report.riding, mode: report.mode, back: () => reportScreen(report),
         ...(YGOCampaign.retry(ctx, report.oppKey, report.myDeckKey) || {}) });
     };
     root.querySelectorAll('.insight button[data-turn]').forEach((b) => b.onclick = () => {
@@ -1357,13 +1402,14 @@
       if (replayEvents) replay = Report.finalize(replayEvents, { win, reason: duel.endReason, turns: duel.turn, mine: duel.P(me).name, opp: duel.P(ai).name, me,
         performance, synchros: st.synchros, fusions: st.fusions,
         deck: gameOpt.deck, oppDeck: gameOpt.oppDeck, myDeckKey: gameOpt.myKey, oppKey: gameOpt.oppKey, custom: gameOpt.custom, hard: AI.level === 'hard',
-        riding: !!gameOpt.riding, mode: gameOpt.mode, storyId: gameOpt.storyId, seed: gameOpt.seed, first: gameOpt.first, oppLP: gameOpt.oppLP });
+        riding: !!gameOpt.riding, mode: gameOpt.mode, storyId: gameOpt.storyId, seed: gameOpt.seed, first: gameOpt.first, myLP: gameOpt.myLP, oppLP: gameOpt.oppLP });
     } catch (err) { console.warn('战报生成失败，继续结算对局', err); }
     const res = gameOpt.practice ? { newly: [], gems: 0 } : Progress.recordDuel({ win, hard: AI.level === 'hard', myDeckKey: gameOpt.myKey, oppKey: gameOpt.oppKey, custom: gameOpt.custom,
-      turns: duel.turn, lpLost: (RULES.LP - duel.P(me).lp), synchros: st.synchros, fusions: st.fusions, summoned: st.summoned, kills: st.kills, traps: st.traps, spells: st.spells,
+      ticket: gameOpt.ticket, performance, endLP: duel.P(me).lp, rituals: st.rituals, xyzs: st.xyzs,
+      turns: duel.turn, lpLost: ((gameOpt.myLP || RULES.LP) - duel.P(me).lp), synchros: st.synchros, fusions: st.fusions, summoned: st.summoned, kills: st.kills, traps: st.traps, spells: st.spells,
       bestTurnDamage: st.best, storyId: gameOpt.storyId, report: replay });
     const result = { win, duel, stats: st, report: replay };
-    let summary = '';
+    let summary = res.journey || '';
     if (!gameOpt.practice && window.YGOReview) {
       try { YGOReview.record(replay || { win, turns: duel.turn, myDeckKey: gameOpt.myKey, mine: duel.P(me).name,
         decks: [gameOpt.deck, gameOpt.oppDeck], first: gameOpt.first, performance, hard: AI.level === 'hard' }); }
@@ -1376,7 +1422,7 @@
       const m = document.createElement('div'); m.className = 'modal';
       const story = res.story;
       m.innerHTML = `<div class="box" style="text-align:center;max-width:760px"><h2 style="font-size:30px">${win ? '🏆 胜利！' : '💀 败北'}</h2>
-        <p>${V.esc(duel.endReason)} · 共 ${duel.turn} 回合 · 同调 ${st.synchros.length} 次 · 融合 ${st.fusions.length} 次 · 破坏 ${st.kills} 只 · 单回合最高伤害 ${st.best}</p>
+        <p>${V.esc(duel.endReason)} · 共 ${duel.turn} 回合 · 同调 ${st.synchros.length} 次 · 融合 ${st.fusions.length} 次${st.rituals.length ? ' · 仪式 ' + st.rituals.length + ' 次' : ''}${st.xyzs.length ? ' · 超量 ' + st.xyzs.length + ' 次' : ''} · 破坏 ${st.kills} 只 · 单回合最高伤害 ${st.best}</p>
         <p>${gameOpt.practice ? '练习对局 · 不计入生涯和胜率' : `对局奖励 💎 +${res.gems}${story?.got.bonus ? ' · 重复卡返还 💎 +' + story.got.bonus : ''}`}</p>
         ${res.career ? `<p class="duel-career">经验 +${res.career.xp} · 碎片 +${res.career.shards}${res.career.levelUp ? ' · 升至 Lv.' + res.career.level : ''}${res.career.achievements?.length ? ' · 解锁 ' + V.esc(res.career.achievements.join('、')) : ''}</p>` : ''}
         ${summary ? `<p class="duel-goal">${V.esc(summary)}</p>` : ''}
@@ -1401,6 +1447,8 @@
   const query = new URLSearchParams(location.search);
   const tutorialParam = query.get('tutorial');
   if (query.has('room')) YGOOnline.open(ctx, query.get('room'));
+  else if (query.has('world')) YGOJourneyUI.open(ctx, query.get('world') || 'map');
+  else if (query.has('training')) YGOTraining.open(ctx);
   else if (query.has('free')) freeScreen();
   else if (query.has('battle3d')) {
     // A preview link temporarily selects two aces without changing stored deck choices.

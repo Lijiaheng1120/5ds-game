@@ -3,6 +3,7 @@
   // 进度：宝石、卡牌收藏、任务、剧情。存 localStorage（Node 测试里用内存）。
   const Cards = (typeof module !== 'undefined' && module.exports) ? require('./cards.js') : root.YGOCards;
   const { CARDS, DECKS, isExtra } = Cards;
+  const Journey = (typeof module !== 'undefined' && module.exports) ? require('./journey') : root.YGOJourney;
   const KEY = 'ygo-progress-v1';
   // 浏览器可禁用存储，甚至读取 localStorage 属性本身也会抛出异常。
   const memory = new Map();
@@ -154,6 +155,8 @@
     { id: 'fusion1', name: '初次融合', desc: '融合召唤 1 次', stat: 'fusions', goal: 1, gems: 50 },
     { id: 'fusion20', name: '融合高手', desc: '累计融合召唤 20 次', stat: 'fusions', goal: 20, gems: 200 },
     { id: 'fusion100', name: '融合大师', desc: '累计融合召唤 100 次', stat: 'fusions', goal: 100, gems: 600 },
+    { id: 'ritual1', name: '潮汐回响', desc: '完成 1 次仪式召唤', stat: 'rituals', goal: 1, gems: 60 },
+    { id: 'xyz1', name: '重叠星轨', desc: '完成 1 次超量召唤', stat: 'xyzs', goal: 1, gems: 60 },
     ...Object.entries(SIG).map(([id, n]) => ({ id: 'sig_' + id, name: `召唤${n}`, desc: `在决斗中召唤「${n}」`, stat: 'sig_' + id, goal: 1, gems: 150 })),
     { id: 'burst', name: '一击必杀', desc: '一个回合内给对手造成 3000 以上伤害', stat: 'bestTurnDamage', goal: 3000, gems: 200, max: true },
     { id: 'perfect', name: '完美决斗', desc: '在 LP 一点没少的情况下获胜', stat: 'perfects', goal: 1, gems: 300 },
@@ -218,6 +221,14 @@
     ['beacon', '守灯人', '达成「夜航线」的灯塔结局', 'beacon', 1],
     ['signal', '夜班调频员', '达成「夜航线」的电台结局', 'signal', 1],
     ['harbor', '长夜领航员', '完成「夜航线」全部章节', 'voyage', 6],
+    ['tide', '观潮者', '累计仪式召唤', 'rituals', 10],
+    ['orbit', '轨道技师', '累计超量召唤', 'xyzs', 10],
+    ['route', '全域巡游', '完成地图不同关卡', 'mapWins', 12],
+    ['stars', '摘星人', '收集地图星星', 'mapStars', 36],
+    ['elite', '无畏者', '赢得不同精英重赛', 'mapElite', 12],
+    ['boss', '破阵者', '击败周首领', 'bossWins', 1],
+    ['expedition', '远征队长', '通过五站远征', 'expeditions', 1],
+    ['league', '天穹王者', '提升单机联赛段位', 'leagueRank', 5],
     ['master', '首席决斗者', '生涯等级', 'level', 25],
   ].map(([id, name, desc, stat, goal]) => ({ id, name, desc, stat, goal }));
   const dailyPool = [
@@ -275,7 +286,7 @@
     const coll = {};
     for (const d of Object.values(DECKS)) for (const id of d.main.concat(d.extra)) coll[id] = Math.max(coll[id] || 0, 3);
     return { v: 1, gems: 300, coll, stats: {}, claimed: {}, story: {}, tutorial: {}, history: [], replays: [],
-      career: careerState(null, {}), campaign: { cleared: {}, selected: 'dock' } };
+      journey: Journey?.fresh(), career: careerState(null, {}), campaign: { cleared: {}, selected: 'dock' } };
   }
 
   const Progress = {
@@ -292,6 +303,7 @@
         const value = old[field];
         if (value && typeof value === 'object' && !Array.isArray(value)) this.s[field] = value;
       }
+      if (Journey?.valid(old.journey)) this.s.journey = old.journey;
       this.s.career = careerState(old.career, this.s.stats);
       const campaign = object(old.campaign);
       this.s.campaign = { cleared: object(campaign.cleared), selected: typeof campaign.selected === 'string' ? campaign.selected : 'dock' };
@@ -409,6 +421,9 @@
         if (r.turns <= 5) this.bump('quickWins');
       }
       const sync = r.synchros?.length || 0, fusion = r.fusions?.length || 0;
+      const ritual = r.rituals?.length || 0, xyz = r.xyzs?.length || 0;
+      this.bump('rituals', ritual);
+      this.bump('xyzs', xyz);
       this.bump('synchros', sync);
       this.bump('fusions', fusion);
       for (const id of new Set([...(r.synchros || []), ...(r.summoned || [])])) if (SIG[id]) this.bump('sig_' + id);
@@ -425,20 +440,21 @@
       if (r.report) { s.replays.unshift(r.report); s.replays = s.replays.slice(0, 8); }
       c.streak = r.win ? c.streak + 1 : 0;
       this.bump('bestStreak', c.streak, true);
-      const xp = 20 + (r.win ? (r.hard ? 40 : 25) : 0) + Math.min(4, sync + fusion) * 5;
+      const xp = 20 + (r.win ? (r.hard ? 40 : 25) : 0) + Math.min(4, sync + fusion + ritual + xyz) * 5;
       const shards = r.win ? (r.hard ? 12 : 8) : 4;
       c.xp += xp; c.shards += shards;
       const counts = c.daily.counts;
       for (const [id, delta] of Object.entries({ duels: 1, wins: +!!r.win, sync, fusion, kills: r.kills, spells: r.spells, traps: r.traps,
         featured: +(r.win && r.oppKey === today.oppKey) })) counts[id] = nat(counts[id]) + nat(delta);
       counts.best = Math.max(nat(counts.best), nat(r.bestTurnDamage));
+      const journey = Journey?.settle(s, r);
       const profile = this.profile();
       const career = { xp, shards, level: profile.level, title: profile.title, levelUp: profile.level > level,
         achievements: this.achievements().filter((a) => a.unlocked && !beforeTitles.has(a.id)).map((a) => a.name),
         dailyDone: this.daily(date).tasks.filter((t, i) => t.done && !today.tasks[i].done).length };
       const saved = this.save();
       const newly = this.missions().filter((m) => m.done && !before.has(m.id));
-      return { newly, story, gems, saved, career };
+      return { newly, story, gems, saved, career, journey };
     },
     replays() { return this.get().replays || []; },
     replay(id) { return this.replays().find((r) => r.id === id) || null; },

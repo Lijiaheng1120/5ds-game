@@ -3,17 +3,20 @@
   'use strict';
   const node = typeof module !== 'undefined' && module.exports;
   const { CARDS, PLAY_DECKS } = node ? require('./cards') : root.YGOCards;
+  const advanced = node ? require('./advanced') : root.YGOAdvanced;
+  const opponents = { ...PLAY_DECKS, ...advanced.decks };
   const { Duel, RULES } = node ? require('./engine') : root.YGOEngine;
   const profiles = node ? (process.env.YGO_SKIP_RATINGS === '1' ? {} : require('./deck-profiles')) : root.DeckProfiles;
-  const profile = (key, variant = 'standard') => Object.hasOwn(profiles, key) ? profiles[key][variant] : null;
+  const profile = (key, variant = 'standard') => Object.hasOwn(profiles, key) ? (Object.hasOwn(profiles[key], variant) ? profiles[key][variant] : profiles[key].standard) : null;
   const keyFor = (key, variant) => ['classic', 'competitive'].includes(variant) ? key + ':' + variant : key;
   const pct = (wins, games) => games ? Math.round(100 * wins / games) + '%' : '—';
 
-  // 起手只计算第一步能直接通常召唤或融合。忽略检索、技能、后攻抽卡和对手场面。
+  // 起手只计算第一步能直接通常召唤、融合或仪式。忽略检索、技能、后攻抽卡和对手场面。
   function canOpen(d, p) {
     const view = Object.create(d);
     Object.assign(view, { current: p, turn: 1, phase: 'main' });
     return d.P(p).hand.some(c => view.canNormalSummon(p, c) ||
+      (c.id === 'tide_circle' && view.canActivateSpell(p, c) && view.ritualOptions(p).length > 0) ||
       (c.def.kind === 'spell' && c.def.fx?.some(f => f.acts?.some(a => a.a === 'fusion')) &&
         view.canActivateSpell(p, c) && view.fusionOptions(p, c.id).length > 0));
   }
@@ -47,7 +50,7 @@
     const counts = new Map();
     for (const id of mine.main.concat(mine.extra)) counts.set(id, (counts.get(id) || 0) + 1);
     let best = 0, ref;
-    for (const [k, d] of Object.entries(PLAY_DECKS)) {
+    for (const [k, d] of Object.entries(opponents)) {
       const left = new Map(counts);
       let hits = 0;
       for (const id of d.main.concat(d.extra)) {
@@ -57,12 +60,14 @@
       if (overlap > best) { best = overlap; ref = k; }
     }
     const similar = best >= .45 && profile(ref);
-    return similar ? { rate: similar.wins / similar.games, reason: '按相近预设「' + PLAY_DECKS[ref].name + '」估算' }
+    return similar ? { rate: similar.wins / similar.games, reason: '按相近预设「' + opponents[ref].name + '」估算' }
       : { rate: .5, reason: '自组战绩不足 5 局，先从中等对手开始' };
   }
   function suggest(key, mine, mineVariant, oppVariant, rows) {
     const { rate, reason } = estimate(key, mineVariant, mine, rows);
-    return Object.keys(PLAY_DECKS).filter(k => k !== key).map(k => {
+    // 固定配方随默认强化组推荐，明确选择经典或竞技时保留该版本的筛选。
+    const pool = oppVariant === 'standard' ? opponents : PLAY_DECKS;
+    return Object.keys(pool).filter(k => k !== key).map(k => {
       const r = profile(k, oppVariant);
       return { key: k, gap: Math.abs(rate - r.wins / r.games), reason };
     }).sort((a, b) => a.gap - b.gap).slice(0, 3);

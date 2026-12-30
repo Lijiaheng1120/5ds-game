@@ -11,6 +11,7 @@ const { Worker, isMainThread, parentPort, workerData } = require('node:worker_th
 process.env.YGO_SKIP_RATINGS = '1';
 const { PLAY_DECKS, PLAYER_DECKS } = require('../src/cards');
 const Matchup = require('../src/matchup');
+const advanced = require('../src/advanced').decks;
 const output = path.resolve(__dirname, '../src/deck-ratings.js');
 
 // 对局种子只取决于双方标识和先攻方，增加新预设或改变线程数不影响旧对局。
@@ -31,7 +32,7 @@ async function play() {
     if (index >= pairs.length) return;
     const [a, b, pairedSeed, variant, tested] = pairs[index];
     const decks = [PLAY_DECKS[a], PLAY_DECKS[b]];
-    if (variant) decks[tested] = require('../src/deck-variants').get([a, b][tested], variant);
+    if (variant) decks[tested] = advanced[[a, b][tested]] || require('../src/deck-variants').get([a, b][tested], variant);
     const lp = decks.map((d) => d.lp || RULES.LP);
     const winners = [], metrics = [];
     for (const first of [0, 1]) {
@@ -145,12 +146,13 @@ function rank(records) {
 }
 
 // 同一组对手、座位与种子，只替换待评测一侧。强化版对局同时计两侧。
-async function buildProfiles(keys, workers) {
+async function buildProfiles(keys, workers, advancedOnly = false) {
   const variants = require('../src/deck-variants').keys;
-  const rows = {}, pairs = [];
-  for (const key of Object.keys(PLAYER_DECKS)) {
+  const rows = advancedOnly ? require('../src/deck-profiles') : {}, pairs = [];
+  // 独立教学卡组也与同一组对手比较，保持原有评分基准。
+  for (const key of Object.keys(advancedOnly ? advanced : { ...PLAYER_DECKS, ...advanced })) {
     rows[key] = {};
-    for (const v of variants) {
+    for (const v of advanced[key] ? ['standard'] : variants) {
       rows[key][v] = { games: 0, wins: 0, first: 0, second: 0, ace: 0, opening: 0 };
       for (const rival of keys) {
         if (rival === key || (v === 'standard' && rival < key && PLAY_DECKS[key])) continue;
@@ -159,7 +161,7 @@ async function buildProfiles(keys, workers) {
       }
     }
   }
-  await runPairs(pairs, workers, '三种构筑对战强化版预设', ([a, b, , v, tested], winners, metrics) => {
+  await runPairs(pairs, workers, '常规构筑与进阶卡组对战强化版预设', ([a, b, , v, tested], winners, metrics) => {
     for (const side of [0, 1]) {
       if (side !== tested && (v !== 'standard' || !PLAY_DECKS[[a, b][tested]])) continue;
       const r = rows[[a, b][side]][v];
@@ -211,19 +213,20 @@ ${lines.join('\n')}
 
 async function main() {
   const { values } = parseArgs({ options: {
-    profiles: { type: 'boolean' },
+    profiles: { type: 'boolean' }, 'advanced-only': { type: 'boolean' },
     quick: { type: 'boolean' }, workers: { type: 'string', default: '5' },
     against: { type: 'string' }, rounds: { type: 'string' },
     out: { type: 'string', short: 'o' }, output: { type: 'string' }, help: { type: 'boolean', short: 'h' },
   } });
   if (values.help) return console.log('node tools/rate_decks.js [--workers 5] [--out FILE] [--quick]\n--quick 仅跑四套预设，默认不写文件。\n' +
     'npm run rate -- --against redEyesFusion [--rounds 20] [--workers 5]\n固定对手模式仅输出结果，每轮用相同种子交换先后攻，不更新评分。\n' +
-    'npm run profiles 重算经典、强化和竞技三种配方的评分与表现。');
+    'npm run profiles 重算全部构筑。只改动进阶卡组时可追加 -- --advanced-only。');
   const workers = Number(values.workers);
   if (!Number.isInteger(workers) || workers < 1 || workers > 64) throw new Error('--workers 需要 1–64 之间的整数');
+  if (values['advanced-only'] && !values.profiles) throw new Error('--advanced-only 需要 --profiles');
   if (values.profiles) {
-    if (Object.keys(values).some(k => !['profiles', 'workers'].includes(k))) throw new Error('--profiles 仅支持 --workers');
-    return buildProfiles(Object.keys(PLAY_DECKS).sort(), workers);
+    if (Object.keys(values).some(k => !['profiles', 'workers', 'advanced-only'].includes(k))) throw new Error('--profiles 仅支持 --workers 和 --advanced-only');
+    return buildProfiles(Object.keys(PLAY_DECKS).sort(), workers, values['advanced-only']);
   }
   if (values.against !== undefined) {
     if (values.quick || values.out !== undefined || values.output !== undefined)

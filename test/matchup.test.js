@@ -6,15 +6,17 @@ const { Duel } = require('../src/engine');
 const match = require('../src/matchup');
 const variants = require('../src/deck-variants');
 const profiles = require('../src/deck-profiles');
+const advanced = require('../src/advanced').decks;
 const review = require('../src/review');
 const schema = require('../src/review-schema');
 const rated = require('../src/deck-ratings');
 
 test('构筑评测表覆盖三版全卡组，比赛数和胜负守恒，强化版与原评分入口同源', () => {
-  assert.deepEqual(Object.keys(profiles).sort(), Object.keys(PLAYER_DECKS).sort());
+  assert.deepEqual(Object.keys(profiles).sort(), Object.keys({ ...PLAYER_DECKS, ...advanced }).sort());
   for (const [key, variantsByKey] of Object.entries(profiles)) {
-    assert.deepEqual(Object.keys(variantsByKey), variants.keys);
-    for (const v of variants.keys) {
+    const modes = advanced[key] ? ['standard'] : variants.keys;
+    assert.deepEqual(Object.keys(variantsByKey), modes);
+    for (const v of modes) {
       const r = match.profile(key, v);
       assert.equal(r.games, PLAY_DECKS[key] ? 76 : 78);
       assert.equal(r.wins, r.first + r.second);
@@ -37,6 +39,12 @@ test('势均力敌推荐按所选构筑的模拟胜率距离排，排除同卡�
     assert.deepEqual(candidates.map(c => c.gap), needs);
     assert.equal(new Set(candidates.map(c => c.key)).size, 3);
     for (const c of candidates) assert.ok(PLAY_DECKS[c.key] && c.key !== key);
+  }
+  for (const [k, deck] of Object.entries(advanced)) {
+    const top = match.suggest('draft', deck, 'standard', 'standard', [])[0];
+    assert.equal(top.key, k);
+    assert.ok(top.reason.includes(deck.name));
+    assert.ok(match.suggest(k, deck, 'standard', 'standard', []).every(x => x.key !== k));
   }
   assert.match(match.suggest('draft', PLAY_DECKS.jack, 'classic','standard',[])[0].reason, /杰克/);
   assert.match(match.suggest('draft', PLAY_DECKS.jack,'classic','standard',[{key:'draft', wins:4, games:6}])[0].reason, /6 局/);

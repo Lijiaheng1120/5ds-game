@@ -38,10 +38,12 @@
             <div><small>当前连胜</small><b>${profile.streak}</b></div>
             <div><small>成就</small><b>${complete}<small> / ${badges.length}</small></b></div></div>
         </header>
+        <button class="jr-link" id="crJourney">决斗之旅　·　世界地图、联赛与生涯目标 →</button>
         <nav class="cr-tabs" aria-label="生涯功能">${Object.entries(tabs).map(([key, label]) => `<button data-career="${key}" aria-pressed="${tab === key}">${label}${key === 'daily' && pending ? ' · ' + pending : ''}</button>`).join('')}</nav>
         <p class="cr-notice" role="status">${V.esc(message)}</p>
         <section class="cr-content"></section></main>`;
       ctx.bindTop();
+      one('#crJourney').onclick = () => YGOJourneyUI.open(ctx, 'career');
       on('[data-career]', (b) => { tab = b.dataset.career; message = ''; render(); });
       if (tab === 'forge') forge();
       else if (tab === 'badges') medals(badges, profile);

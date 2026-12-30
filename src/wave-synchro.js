@@ -56,7 +56,7 @@
   const enabled = (d, c) => !!c?.faceUp && c.negTurn !== d.turn && !!d.zoneOf(c);
   const face = (d, p, code) => d.faceUpMonsters(p).filter((c) => rule(c) === code && c.negTurn !== d.turn);
   const mon = (c) => c.def.kind === 'monster';
-  const special = (c) => ['special', 'synchro', 'fusion'].includes(c.summonKind);
+  const special = (c) => ['special', 'synchro', 'fusion', 'ritual', 'xyz'].includes(c.summonKind);
   const is = (series) => (c) => mon(c) && (c.def.arch === series || c.def.en?.includes(series));
   const wing = is('Blackwing'), junk = is('Junk'), dino = is('Jurrac'), lava = is('Laval'), iron = is('Iron Chain');
   const zombie = (c) => mon(c) && c.def.race === '不死';
@@ -228,7 +228,7 @@
       const p = c.owner, pl = this.P(p), o = this.opp(p);
       const battle = /战斗|同归于尽/.test(why);
       switch (rule(c)) {
-        case 'balmung': if (!battle) await revive(this, p, c, pl.gy.filter((x) => x !== c && x.def.level <= 4)); break;
+        case 'balmung': if (!battle) await revive(this, p, c, pl.gy.filter((x) => x !== c && x.def.level > 0 && x.def.level <= 4)); break;
         case 'ametrix': if (summoned) await revive(this, p, c, pl.gy.filter((x) => x.def.mtype !== 'synchro' && is('Crystron')(x))); break;
         case 'chidori': await revive(this, p, c, pl.gy.filter((x) => x.def.mtype === 'synchro' && x.def.race === '鸟兽' && x.id !== c.id)); break;
         case 'vermillion':
@@ -398,7 +398,7 @@
       if (!c) return false;
       if ((this.P(p).hotTurn === this.turn && this.P(p).hotUid !== c.uid) ||
           face(this, p, 'beelzeus').some((m) => m !== c)) return false;
-      if (c.summonTurn === this.turn && this.level(c) <= 8 && this.players.some((s) => face(this, s.idx, 'cloudcastle').length)) return false;
+      if (c.summonTurn === this.turn && this.level(c) > 0 && this.level(c) <= 8 && this.players.some((s) => face(this, s.idx, 'cloudcastle').length)) return false;
       if (!active(this, c, 'charge') || !c.attacks || !c.used.charge) return base.canAttack.call(this, p, c);
       if (!this.faceUpMonsters(this.opp(p)).some((t) => special(t) && !c.used['hit' + t.uid])) return false;
       const n = c.attacks;

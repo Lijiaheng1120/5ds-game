@@ -43,7 +43,7 @@
       this.endReason = '';
       this.pendingReturn = [];
       this.tempBanish = [];
-      this.stats = [0, 1].map(() => ({ synchros: [], fusions: [], summoned: [], kills: 0, traps: 0, spells: 0, dmg: {}, best: 0 }));
+      this.stats = [0, 1].map(() => ({ synchros: [], fusions: [], rituals: [], xyzs: [], summoned: [], kills: 0, traps: 0, spells: 0, dmg: {}, best: 0 }));
       this.battleOver = false;
       this.riding = opts.riding === true;
       this.players = opts.decks.map((d, i) => {
@@ -66,7 +66,15 @@
       const d = Object.create(Duel.prototype);
       Object.assign(d, this);
       const map = new Map();
-      const cc = (c) => { if (!c) return c; let n = map.get(c); if (!n) { n = Object.assign({}, c, { used: Object.assign({}, c.used) }); map.set(c, n); } return n; };
+      const cc = (c) => {
+        if (!c) return c;
+        if (!map.has(c)) {
+          const n = { ...c, used: { ...c.used } };
+          map.set(c, n);
+          if (c.overlay) n.overlay = c.overlay.map(cc);
+        }
+        return map.get(c);
+      };
       d.players = this.players.map((pl) => Object.assign({}, pl, {
         deck: pl.deck.map(cc), hand: pl.hand.map(cc), gy: pl.gy.map(cc), extra: pl.extra.map(cc), banished: pl.banished.map(cc),
         monsters: pl.monsters.map(cc), st: pl.st.map(cc) }));
@@ -85,8 +93,11 @@
     // ---------- 基础工具 ----------
     log(msg) {
       if (this.sim) return;
-      if (this.stats && msg.includes('发动陷阱')) for (const pl of this.players) if (msg.startsWith('📕 ' + pl.name + ' ')) this.stats[pl.idx].traps++;
       this.logs.push(msg); this.onLog(msg);
+    }
+    revealTrap(p, card) {
+      card.faceUp = true;
+      if (this.stats && !this.sim) this.stats[p].traps++;
     }
     opp(p) { return 1 - p; }
     P(p) { return this.players[p]; }
@@ -99,6 +110,12 @@
     }
     // 动画/演出钩子：UI 可以 await 播放动画，测试中为空操作
     async fx(ev) { if (this.onFx && !this.over()) { try { await this.onFx(ev, this); } catch (e) { /* 演出失败不影响规则 */ } } }
+    // 反制破坏可能嵌在另一方的连锁处理中，只覆盖本次破坏的统计归属。
+    async killBy(p, c, why) {
+      const before = this.killCredit;
+      this.killCredit = { p, card: c };
+      try { return await this.kill(c, why); } finally { this.killCredit = before; }
+    }
     async kill(c, why, style) {
       if (!c || !this.zoneOf(c)) return;
       const battle = why && (why.includes('战斗') || why.includes('同归于尽'));
@@ -108,9 +125,19 @@
         await this.effectFx(c, '不会被效果破坏！');
         return;
       }
+      if (!battle && !tribute && !c.effectShieldUsed && this.gHas(c, 'effectShieldOnce')) {
+        c.effectShieldUsed = true;
+        this.log(`🛡 ${c.def.name} 免于首次效果破坏`);
+        await this.effectFx(c, '免于首次效果破坏');
+        return;
+      }
       await this.fx({ type: 'destroy', card: c, style: style || (why && why.includes('解放') ? 'tribute' : 'destroy') });
       const ctl0 = this.controllerOf(c), wasFaceUp = c.faceUp;
-      if (this.stats && ctl0 != null && ctl0 !== this.current && c.def.kind === 'monster' && style !== 'tribute') this.stats[this.current].kills++;
+      if (this.stats && !this.sim && ctl0 != null && c.def.kind === 'monster' && !tribute) {
+        const source = this.killCredit?.card === c ? this.killCredit.p : this.dmDestroyer ?? this.presetSource?.p ?? this.current;
+        const actor = battle ? this.opp(ctl0) : source;
+        if (actor !== ctl0) this.stats[actor].kills++;
+      }
       this.toGY(c, why);
       if (c.def.pool && c.def.kind === 'monster' && !this.over() && this.P(c.owner).gy.includes(c)) {
         c.lastCtl = ctl0;
@@ -127,7 +154,7 @@
       this.damage(p, n, why, true);
       return before - this.P(p).lp;
     }
-    async summonFx(c, how) { this.changed(); await this.fx({ type: 'summon', card: c, how }); if (this.gAfterSummon) await this.gAfterSummon(c, how); }
+    async summonFx(c, how, materials) { this.changed(); await this.fx({ type: 'summon', card: c, how, materials }); if (this.gAfterSummon) await this.gAfterSummon(c, how); }
     async effectFx(c, text) { this.changed(); await this.fx({ type: 'effect', card: c, text }); }
 
     async choose(p, req) {
@@ -146,7 +173,7 @@
       return r === true;
     }
 
-    level(c) { return (c.used?.levelOverride || c.lvSet || c.def.level || 0) + (c.used?.roadBonus || 0) + (c.used?.levelDelta || 0); }
+    level(c) { return c.def.mtype === 'xyz' ? 0 : (c.used?.levelOverride || c.lvSet || c.def.level || 0) + (c.used?.roadBonus || 0) + (c.used?.levelDelta || 0); }
     materialLevel(c, sc) { return Cards.Materials.level(c.def, sc.def, this.level(c)); }
     handZero(p) { return this.P(p).hand.length === 0; }
     isInf(c) { return c && c.def.archetype === 'infernity'; }
@@ -238,6 +265,13 @@
       if (why) this.log(`🪦 ${c.def.name} ${why}`);
     }
     resetCard(c) {
+      // 超量怪兽离场时，素材不随它返回额外或除外，也不视为被破坏。
+      if (c.overlay) {
+        const attached = c.overlay;
+        delete c.overlay;
+        for (const m of attached) this.toGY(m, '因超量怪兽离场送去墓地');
+      }
+      delete c.effectShieldUsed;
       c.tributeSummoned = false;
       c.fusionNormals = 0; c.asRedEyes = false; c.darkShield = null;
       c.faceUp = false; c.pos = 'atk'; c.atkMod = 0; c.defMod = 0; c.tempAtk = 0; c.attacks = 0;
@@ -706,7 +740,7 @@
     // ---------- 同调召唤 ----------
     synchroCombos(p, sc) {
       if (sc.def.mtype !== 'synchro' || this.P(p).redFusionTurn === this.turn) return [];
-      const mats = this.faceUpMonsters(p);
+      const mats = this.faceUpMonsters(p).filter(c => c.def.mtype !== 'xyz');
       const out = [];
       const n = mats.length;
       for (let mask = 1; mask < (1 << n); mask++) {
@@ -786,7 +820,7 @@
       }
       this.log(`✨ 同调召唤！${sc.def.name}（★${this.level(sc)} ATK ${this.atk(sc)}）`);
       if (sc.id === 'junk_warrior') {
-        const bonus = this.faceUpMonsters(p).filter((x) => x !== sc && this.level(x) <= 2).reduce((s, x) => s + this.atk(x), 0);
+        const bonus = this.faceUpMonsters(p).filter((x) => x !== sc && this.level(x) > 0 && this.level(x) <= 2).reduce((s, x) => s + this.atk(x), 0);
         if (bonus > 0) { sc.atkMod += bonus; this.log(`废品战士攻击力上升 ${bonus} → ${this.atk(sc)}`); await this.effectFx(sc, `吸收场上 2 星以下怪兽的力量！攻击力上升 ${bonus} → ${this.atk(sc)}`); }
       }
       this.changed();
@@ -804,10 +838,10 @@
       // 星光大道：会破坏自己 2 张以上的卡时
       const road = (count || 1) >= 2 && dp.st.find((x) => x && !x.faceUp && x.id === 'starlight_road' && x.setTurn < this.turn);
       if (road && await this.yesNo(defender, `${this.P(actor).name} 发动「${sourceName}」，会破坏你 ${count} 张卡。发动「星光大道」？`, { kind: 'yesno' })) {
-        road.faceUp = true;
+        this.revealTrap(defender, road);
         this.log(`🌠 ${dp.name} 发动陷阱「星光大道」！无效「${sourceName}」`);
         await this.fx({ type: 'activate', card: road, p: defender });
-        if (sourceCard && this.zoneOf(sourceCard)) await this.kill(sourceCard, '被破坏');
+        if (sourceCard && this.zoneOf(sourceCard)) await this.killBy(defender, sourceCard, '被破坏');
         if (this.zoneOf(road)) this.toGY(road);
         const sdx = dp.extra.find((x) => x.id === 'stardust');
         if (sdx && !sdx.def.cannotSpecial && this.freeZone(defender) >= 0) {
@@ -828,7 +862,7 @@
       await this.kill(sd, '解放自身', 'tribute');
       this.pendingReturn.push({ card: sd });
       if (sourceCard && (this.zoneOf(sourceCard) || this.P(actor).hand.includes(sourceCard))) {
-        if (this.zoneOf(sourceCard)) await this.kill(sourceCard, '被破坏');
+        if (this.zoneOf(sourceCard)) await this.killBy(defender, sourceCard, '被破坏');
       }
       this.changed();
       return true;
@@ -851,7 +885,7 @@
     }
     canActivateSpell(p, c) {
       if (c.def.kind !== 'spell' || this.current !== p) return false;
-      if (c.def.pool) {
+      if (c.def.pool || c.def.original) {
         if (this.P(p).hand.includes(c) && this.freeZone(p, 'st') < 0) return false;
         return this.gCanSpell(p, c);
       }
@@ -877,14 +911,14 @@
       this.log(`📗 ${pl.name} 发动魔法「${c.def.name}」`);
       this.changed();
       await this.fx({ type: 'activate', card: c, p });
-      await this.chainRun({ p, card: c, kind: 'spell', name: c.def.name, acts: pf ? pf.acts : null, custom: !c.def.pool, resolve: () => this.resolveSpell(p, c),
+      await this.chainRun({ p, card: c, kind: 'spell', name: c.def.name, acts: pf ? pf.acts : null, custom: !c.def.pool && !c.def.original, resolve: () => this.resolveSpell(p, c),
         after: () => { if (this.zoneOf(c) && !c.def.continuous) this.toGY(c); } });
       this.changed();
       return { ok: true };
     }
 
     async resolveSpell(p, c) {
-      if (c.def.pool) return this.gResolveSpell(p, c);
+      if (c.def.pool || c.def.original) return this.gResolveSpell(p, c);
       const pl = this.P(p), o = this.opp(p);
       if (c.id === 'tuning') {
         const cands = pl.deck.filter((x) => x.def.archetype === 'synchron');
@@ -1132,7 +1166,7 @@
         traps.map((x) => ({ label: `发动「${x.def.name}」`, value: x.uid, card: x })), true, { kind: 'attackTrap', attacker: a });
       const trap = traps.find((x) => x.uid === v);
       if (!trap) return res;
-      trap.faceUp = true;
+      this.revealTrap(o, trap);
       this.log(`📕 ${op.name} 发动陷阱「${trap.def.name}」`);
       this.changed();
       await this.fx({ type: 'activate', card: trap, p: o });
@@ -1221,7 +1255,7 @@
         const actor = a.id === 'catastor' ? p : o;
         if (victim.def.attr !== '暗') await this.effectFx(a.id === 'catastor' ? a : t, `与非暗属性怪兽「${victim.def.name}」战斗，伤害计算前直接破坏！`);
         if (victim.def.attr !== '暗' && !(await this.destroyNegated(actor, '正义盟军·灾亡'))) {
-          await this.kill(victim, '被灾亡破坏'); return;
+          await this.killBy(actor, victim, '被灾亡破坏'); return;
         }
       }
       if (!negA && a.id === 'exploder' && this.atk(t) <= this.atk(a)) {

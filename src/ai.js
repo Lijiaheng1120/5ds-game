@@ -158,6 +158,10 @@
   function searchValue(d, p, c) {
     const pl = d.P(p);
     let v = cardValue(d, c) + sealValue(pl, c) + searchBonus(d, p, c);
+    if (c.id === 'tide_circle' || c.id === 'tide_archon') {
+      if (pl.hand.concat(pl.st).some(x => x?.id === c.id)) v -= 5000;
+      else v += 2000;
+    }
     if (d.turn <= 2 && ['p77538567', 'p77414722'].includes(c.id) && !pl.hand.concat(pl.st).some(x => x?.id === c.id)) v += 900;
     if (c.id === 'p83326048' && !pl.hand.concat(pl.st).some(x => x?.id === c.id)) v += 1200;
     if (c.id === 'p14558127' && !pl.hand.some(x => x.id === c.id) &&
@@ -167,8 +171,9 @@
   }
   function barrierType(d, p, ctx) {
     if (ctx?.link?.p === d.opp(p) && ctx.link.acts?.some(x => x.a === 'fusion')) return 'fusion';
+    if (ctx?.link?.p === d.opp(p) && ctx.link.acts?.some(x => x.a === 'ritual')) return 'ritual';
     const threat = ctx?.link?.card || ctx?.card || ctx?.attacker;
-    if (threat?.faceUp && isExtra(threat.def) && d.controllerOf(threat) === d.opp(p)) return threat.def.mtype;
+    if (threat?.faceUp && (isExtra(threat.def) || threat.def.mtype === 'ritual') && d.controllerOf(threat) === d.opp(p)) return threat.def.mtype;
     const targets = d.faceUpMonsters(d.opp(p)).filter(m => isExtra(m.def) && m.negTurn !== d.turn);
     return targets.sort((a, b) => monVal(d, b, false) - monVal(d, a, false))[0]?.def.mtype;
   }
@@ -278,6 +283,15 @@
       if (req.kind === 'fusionMaterials' && req.groups) {
         return [opts[fusionMaterialIndex(d, p, req.fusionCard, req.groups)].value];
       }
+      if (req.kind === 'ritualMaterials' || req.kind === 'xyzMaterials') {
+        const cost = ({ value }) => req.groups[value].reduce((n, m) =>
+          n + (d.zoneOf(m) ? 600 + d.atk(m) : 600) - (m.id === 'tide_pearl' && req.kind === 'ritualMaterials' ? 600 : 0), 0);
+        return [opts.slice().sort((x, y) => cost(x) - cost(y))[0].value];
+      }
+      if (req.kind === 'xyz') {
+        const attack = d.allMonsters(d.opp(p)).length || d.P(d.opp(p)).st.some(Boolean);
+        return [(opts.find(o => o.card.id === (attack ? 'star_eclipse' : 'star_compass')) || opts[0]).value];
+      }
       if (req.kind === 'fusionTraining') {
         // 只把两张候选临时移入自己的手牌，按实际融合入口检查场地、素材和魔法限制。
         const pl = d.P(p), view = Object.create(d);
@@ -377,6 +391,7 @@
       if (!lk || lk.p === p) return 0;
       // 只用已公开的发动卡估值，不查看对方额外卡组或融合素材。
       if (lk.acts?.some(a => a.a === 'fusion')) return ['p6172122', 'p37630732'].includes(lk.card?.id) ? 3400 : 1900;
+      if (lk.acts?.some(a => a.a === 'ritual')) return 2400;
       if (lk.acts?.some(a => a.a === 'darkRuler')) return d.faceUpMonsters(p).some(m => boss(d, m)) ? 2600 : 800;
       if (lk.acts?.some(a => a.a === 'barrier')) return 2100;
       const HARM = { destroy: 1000, destroyAll: 1600, bounce: 800, banish: 1000, steal: 1200, negateMon: 600, faceDown: 500, weaken: 400, halve: 500,
@@ -392,7 +407,7 @@
       if (op.card?.id === 'p83326048') {
         const type = barrierType(d, p, ctx);
         if (!type || d.barrierActive(type)) return -1;
-        if (ctx.link?.p === o && ctx.link.acts?.some(x => x.a === 'fusion')) return 3800;
+        if (ctx.link?.p === o && ctx.link.acts?.some(x => x.a === 'fusion' || x.a === 'ritual')) return 3800;
         if (ctx.link?.p === o && ctx.link.card?.def.mtype === type) return 1400;
         if (ev === 'summon' && ctx.card?.def.mtype === type && boss(d, ctx.card)) return 900;
         return ev === 'attack' && ctx.attacker?.def.mtype === type ? 500 : -1;
@@ -527,7 +542,7 @@
           if (c.id === 'tuning') go = !hand.some((x) => x.id === 'junk_synchron');
           if (c.id === 'fissure') go = d.faceUpMonsters(d.opp(p)).some(m => !d.effectImmune(m));
           if (c.id === 'into_the_void' || c.id === 'infernity_launcher') go = true;
-          if (c.def.pool) go = AI.poolSpellGood(d, p, c);
+          if (c.def.pool || c.def.original) go = AI.poolSpellGood(d, p, c);
           if (c.id === 'mst') go = d.P(d.opp(p)).st.some((x) => x && !x.faceUp);
           if (c.id === 'monster_reborn') go = [0, 1].some((i) => d.P(i).gy.some((x) => x.def.kind === 'monster' && x.def.atk >= 1800));
           if (c.id === 'double_summon') go = pl.summonsLeft === 0 && hand.some((x) => x.def.kind === 'monster' && !isExtra(x.def) && d.level(x) <= 4) && d.freeZone(p) >= 0;
@@ -541,6 +556,7 @@
           || igs.find((x) => x.key === 'quickdraw' && hand.some((h) => h !== x.card && h.def.kind === 'monster' && (h.def.atk < 1500 || h.id === 'quillbolt')))
           || igs.find((x) => x.key === 'vice' && !hand.some((c) => d.canNormalSummon(p, c) && d.tributesNeeded(p, c) === 0 && c.def.atk >= 1800));
         if (ig) { await AI.step(d, () => d.ignite(p, ig.card.uid, ig.key)); continue; }
+        if (d.xyzOptions(p).length) { await AI.step(d, () => d.xyzSummon(p)); continue; }
         let synPick = null;
         for (const o of d.synchroOptions(p).sort((x, y) => synchroPriority(d, p, y.sc) - synchroPriority(d, p, x.sc))) {
           const combo = o.combos.slice().sort((x, y) => materialCost(d, x) - materialCost(d, y))[0];
@@ -565,11 +581,14 @@
             }
             if (d.turn > 1 && d.faceUpMonsters(d.opp(p)).some(t => canTrade(d, p, c, t))) sc += 2700;
             if (c.id === 'chain_resonator' && d.faceUpMonsters(p).some((x) => x.def.mtype === 'synchro')) sc += 1500;
+            if (c.id === 'star_frame' && pl.deck.some(x => x.id === 'star_relay')) sc += 1800;
+            if (c.id === 'tide_oracle' && pl.deck.some(x => x.id === 'tide_archon' || x.id === 'tide_circle')) sc += 1800;
             if (sc > bestScore) { bestScore = sc; best = c; }
           }
           if (best) {
             const ob = oppBestAtk(d, p);
-            const usefulFaceUp = (best.def.tuner && synchroPotential(d, p, best) > 0)
+            const usefulFaceUp = (best.id === 'star_frame' && pl.deck.some(x => x.id === 'star_relay'))
+              || (best.def.tuner && synchroPotential(d, p, best) > 0)
               || (d.turn > 1 && d.faceUpMonsters(d.opp(p)).some(t => canTrade(d, p, best, t)));
             const set = !usefulFaceUp && best.def.atk < ob && best.def.def >= best.def.atk && !pl.noTribute;
             await AI.step(d, () => d.normalSummon(p, best.uid, { set }));
@@ -670,6 +689,9 @@
         }
       }
       for (const ig of d.ignitions(p)) if (!pl.hand.includes(ig.card)) acts.push({ t: 'ig', uid: ig.card.uid, key: ig.key });
+      for (const { sc, combos } of d.xyzOptions(p)) {
+        for (const group of combos) acts.push({ t: 'xyz', uid: sc.uid, mats: group.map(m => m.uid) });
+      }
       for (const o of d.synchroOptions(p)) {
         const combos = o.combos.sort((x, y) => materialCost(d, x) - materialCost(d, y));
         for (const combo of combos.slice(0, 6)) acts.push({ t: 'syn', uid: o.sc.uid, mats: combo.map((m) => m.uid) });
@@ -692,6 +714,7 @@
       }
       if (a.t === 'ig') return d.ignite(p, a.uid, a.key);
       if (a.t === 'syn') return d.synchroSummon(p, a.uid, a.mats);
+      if (a.t === 'xyz') return d.xyzSummon(p, a.uid, a.mats);
       if (a.t === 'skill') return d.useSkill(p);
       if (a.t === 'pos') return d.changePosition(p, a.uid);
       if (a.t === 'flip') return d.flipSummon(p, a.uid);

@@ -57,7 +57,7 @@ function createServer(options = {}) {
       return url === '/api/rooms' ? api(req, res, room, 16384) : api(req, res, saves, 8 * 1024 * 1024);
     }
     const file = url === '/' ? '/index.html' : url;
-    if (!['GET', 'HEAD'].includes(req.method) || !/^\/(index\.html|(?:style|career|arena|review|online|battle)\.css|src\/[\w-]+\.js|art\/\d+\.jpg|covers\/atlas-[1-8]\.png|vendor\/three\.min\.js)$/.test(file)) {
+    if (!['GET', 'HEAD'].includes(req.method) || !/^\/(index\.html|(?:style|career|arena|review|online|battle|training|advanced|journey)\.css|src\/[\w-]+\.js|art\/\d+\.jpg|covers\/atlas-[1-8]\.png|vendor\/three\.min\.js)$/.test(file)) {
       res.writeHead(404).end();
       return;
     }

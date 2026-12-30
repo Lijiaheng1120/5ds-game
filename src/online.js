@@ -75,7 +75,7 @@
     if (c.hidden) return cardHTML({ def: {}, pos: c.pos }, { hidden: true, size, field });
     const def = CARDS[c.id];
     return cardHTML({ def: { ...def, atk: c.atk ?? def.atk, def: c.def ?? def.def, level: c.level ?? def.level },
-      pos: c.pos, uid: c.uid, id: c.id }, { size, field, peek: field && !c.faceUp });
+      pos: c.pos, uid: c.uid, id: c.id, overlay: c.overlay }, { size, field, peek: field && !c.faceUp });
   }
   function table(ctx, ticket, first) {
     const { root: el } = ctx;
@@ -132,7 +132,7 @@
     function player(p) {
       const pl = state.players[p], mine = p === state.me;
       function row(cards, area) {
-        return `<div class="row">${cards.map((c, i) => `<div class="zone ${area === 'st' ? 'st' : ''}" ${c && !c.hidden ? `data-inspect="${c.id}"` : ''}>
+        return `<div class="row">${cards.map((c, i) => `<div class="zone ${area === 'st' ? 'st' : ''}" ${c && !c.hidden ? `data-inspect="${c.id}" data-side="${p}" data-zone="${area}" data-slot="${i}"` : ''}>
           ${c ? miniature(c, 'sm', true) : `<small>${i + 1}</small>`}</div>`).join('')}</div>`;
       }
       const piles = ['gy', 'banished', ...(mine ? ['extra'] : [])];
@@ -223,7 +223,12 @@
           card.classList.add('direct-ready');
           const index = state.actions.indexOf(attacks[0]);
           e.onclick = () => submit('move', { index });
-        } else e.onclick = () => inspect('卡片详情', [{ id: e.dataset.inspect }], uid);
+        } else e.onclick = () => {
+          const { side, zone, slot } = e.dataset;
+          const c = state.players[side]?.[zone]?.[slot] || { id: e.dataset.inspect };
+          const materials = (c.overlay || []).map(id => ({ id }));
+          inspect(materials.length ? '卡片与超量素材' : '卡片详情', [c, ...materials], uid);
+        };
       });
       el.querySelectorAll('[data-area]').forEach((e) => e.onclick = () => inspect(e.textContent, state.players[+e.dataset.player][e.dataset.area]));
     }

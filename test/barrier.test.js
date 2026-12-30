@@ -17,7 +17,7 @@ function game() {
   const choices = ['fusion', 'fusion'], responses = [null, null];
   const ctl = { choose(d, p, req) {
     if (req.kind === 'barrier') {
-      assert.deepEqual(req.options.map((o) => o.value), ['fusion', 'synchro']);
+      assert.deepEqual(req.options.map((o) => o.value), ['fusion', 'synchro', 'ritual', 'xyz']);
       return choices[p] ? [choices[p]] : [];
     }
     if (req.kind === 'chainResp') {
@@ -70,7 +70,7 @@ test('次元障壁可在空场手动宣言，同名每方每回合一次，盖�
   assert.equal((await d.ignite(0, b.uid, 'g:trap')).ok, false);
   assert.equal((await d.ignite(1, other.uid, 'g:trap')).ok, false);
   b.setTurn--;
-  for (const value of [null, 'xyz']) {
+  for (const value of [null, 'link']) {
     choices[0] = value;
     assert.equal((await d.ignite(0, a.uid, 'g:trap')).ok, false);
     assert.equal(a.faceUp, false);

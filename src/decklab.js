@@ -105,6 +105,33 @@
     return first.map((r) => r.missing.some(isExtra) ? route(r.target, first) : r);
   }
 
+  // 按主卡实际张数检查等级组合。这里不假定技能、临时变星或对手场面。
+  function advancedRoutes(deck) {
+    const stock = counts(deck.main || []);
+    const monsters = Object.keys(stock).map(id => CARDS[id]).filter(c => c?.kind === 'monster' && !isExtra(c));
+    const out = [];
+    if (stock.tide_archon || stock.tide_circle) {
+      const target = CARDS.tide_archon;
+      const source = monsters.map(card => ({ card, n: stock[card.id] - Number(card.id === target.id) }))
+        .filter(x => x.n).sort((a,b) => Number(a.card === target) - Number(b.card === target));
+      const combos = nonTunerCombos(source, target.level, target.level, 1);
+      const missing = [];
+      if (!stock.tide_archon) missing.push(target.name);
+      if (!stock.tide_circle) missing.push(CARDS.tide_circle.name);
+      if (!combos.length) missing.push('等级合计恰好 8 星的其他怪兽');
+      out.push({ target, label: '潮汐之仪 · 合计 8 星', combos, missing, reachable: !missing.length });
+    }
+    for (const id of uniq(deck.extra || [])) {
+      const target = CARDS[id];
+      if (target?.mtype !== 'xyz') continue;
+      const source = monsters.filter(c => c.level === target.rank).map(card => ({ card, n: stock[card.id] }));
+      const combos = nonTunerCombos(source, target.xyzCount, target.rank * target.xyzCount, target.xyzCount);
+      const label = `表侧 ${target.rank} 星怪兽 × ${target.xyzCount}`;
+      out.push({ target, label, combos, reachable: !!combos.length, missing: combos.length ? [] : [label] });
+    }
+    return out;
+  }
+
   function analyze(deck) {
     const main = (deck.main || []).map((id) => CARDS[id]).filter((c) => c && !isExtra(c));
     const extra = (deck.extra || []).map((id) => CARDS[id]).filter(isExtra);
@@ -114,13 +141,14 @@
     const engines = main.filter(isEngine), removals = main.filter(isRemoval), defenses = main.filter(isDefense);
     const routes = synchroRoutes(deck), reached = routes.filter((r) => r.reachable), fusions = fusionRoutes(deck);
     const readyFusions = fusions.filter((r) => r.reachable);
+    const advanced = advancedRoutes(deck);
     const implN = main.concat(extra).filter(implemented).length, total = main.length + extra.length || 1;
     const over = Math.max(0, main.length - 30), under = Math.max(0, 20 - main.length);
     const sizePenalty = (over + under) * 3;
     const tunerRatio = monsters.length ? tuners.length / monsters.length : 0;
     const tunerScore = !routes.length ? 0 : tunerRatio >= .16 && tunerRatio <= .42 ? 18 : tuners.length ? 5 : -25;
     const consistency = clamp(50 - sizePenalty + Math.min(24, engines.length * 3) + tunerScore - high.length * 3, 0, 100);
-    const combo = clamp(20 + (reached.length + readyFusions.length) * 12 + Math.min(20, engines.length * 2) + Math.min(15, tuners.length * 2), 0, 100);
+    const combo = clamp(20 + (reached.length + readyFusions.length + advanced.filter(r => r.reachable).length) * 12 + Math.min(20, engines.length * 2) + Math.min(15, tuners.length * 2), 0, 100);
     const avgAtk = monsters.length ? monsters.reduce((s, c) => s + (c.atk || 0), 0) / monsters.length : 0;
     const offense = clamp(20 + avgAtk / 45 + removals.length * 3 + extra.filter((c) => (c.atk || 0) >= 2500).length * 4, 0, 100);
     const defense = clamp(18 + defenses.length * 5 + traps.length * 2 + extra.filter((c) => (c.def || 0) >= 2200).length * 3, 0, 100);
@@ -128,7 +156,8 @@
     const coverage = clamp(implN * 100 / total, 0, 100);
     const diagnostics = [];
     const diag = (text, severity) => diagnostics.push({ text, severity: severity || 'info' });
-    if (main.length !== (deck.main || []).length || extra.length !== (deck.extra || []).length) diag('请检查卡牌和放置区域，融合与同调怪兽只能放入额外卡组。', 'error');
+    if (main.length !== (deck.main || []).length || extra.length !== (deck.extra || []).length) diag('请检查放置区域，同调、融合和超量怪兽放在额外卡组，仪式怪兽放在主卡组。', 'error');
+    for (const r of advanced) if (!r.reachable) diag(`「${r.target.name}」缺少${r.missing.join('、')}。`, 'warn');
     if (main.length < 20 || main.length > 30) diag(`主卡组应为 20–30 张，目前 ${main.length} 张。`, 'error');
     else if (main.length > 24) diag(`主卡组 ${main.length} 张符合规则；精简到 20–22 张可提高核心卡抽取率。`, 'info');
     if (extra.length > 6) diag('额外卡组最多 6 张。', 'error');
@@ -153,7 +182,7 @@
     const warnings = diagnostics.map((d) => d.text);
     return { deck, counts: { main: main.length, extra: extra.length, monsters: monsters.length, tuners: tuners.length, spells: spells.length, traps: traps.length,
       engines: engines.length, removals: removals.length, defenses: defenses.length, high: high.length, synchros: routes.length, fusions: fusions.length },
-      scores: { consistency, combo, offense, defense, removal, coverage }, routes, fusionRoutes: fusions, warnings, diagnostics, implemented: implN, total };
+      scores: { consistency, combo, offense, defense, removal, coverage }, routes, fusionRoutes: fusions, advancedRoutes: advanced, warnings, diagnostics, implemented: implN, total };
   }
 
   const SAFE = ['p55144522', 'p12580477', 'monster_reborn', 'mst', 'mirror_force', 'sakuretsu', 'defense_draw', 'starlight_road', 'threatening_roar', 'double_summon'];
@@ -226,14 +255,17 @@
     return { id: 'lab-' + Date.now(), name: ace.name + '自动构筑', skill: 'gather_stars', ace: aceId, main, extra };
   }
 
-  // 融合牌表不套用默认的星尘龙构筑。对每种配方保留所需的最多同名张数，
-  // 让多种融合或同调目标可以共享材料，再从原牌表补满其余卡位。
-  function keepFusion(src, rest) {
-    const extra = src.extra.filter((id) => isExtra(CARDS[id]) && implemented(CARDS[id])).slice(0, 6);
+  // 对每种配方保留所需的最多同名张数，让不同目标可以共享素材。
+  function keepRoutes(src, rest) {
+    const extra = (src.extra || []).filter((id) => isExtra(CARDS[id]) && implemented(CARDS[id])).slice(0, 6);
     const deck = { main: rest, extra }, required = {};
     const reserve = (materials) => {
       for (const [id, n] of Object.entries(counts(materials.map((c) => c.id)))) required[id] = Math.max(required[id] || 0, n);
     };
+    for (const r of advancedRoutes(deck)) {
+      const materials = r.combos.find(g => g.includes(CARDS.star_frame) && g.includes(CARDS.star_relay)) || r.combos[0] || [];
+      reserve(r.target.mtype === 'ritual' ? [r.target, CARDS.tide_circle, ...materials] : materials);
+    }
     for (const r of fusionRoutes(deck)) {
       reserve([...r.materials, ...r.spells]);
       if (r.reachable && r.materials.some(isExtra)) reserve([r.spells[0], r.spells[0]]);
@@ -260,7 +292,8 @@
     src.id = 'lab-' + Date.now();
     src.name = (src.name || '我的卡组').replace(/（稳定版）$/, '') + '（稳定版）';
     const rest = (src.main || []).filter((id) => implemented(CARDS[id]) && !isExtra(CARDS[id]));
-    if (src.extra?.some((id) => CARDS[id]?.mtype === 'fusion')) return keepFusion(src, rest);
+    if (src.extra?.some(id => ['fusion', 'xyz'].includes(CARDS[id]?.mtype)) || rest.includes('tide_archon') || rest.includes('tide_circle'))
+      return keepRoutes(src, rest);
     const ace = [src.ace, ...(src.extra || [])].find((id) => implemented(CARDS[id]) && CARDS[id].mtype === 'synchro') || 'stardust';
     const base = autoBuild(ace);
     const route = synchroRoutes(base)[0].routes[0];
@@ -283,6 +316,6 @@
     return im === 'custom' || im === 'full';
   }
 
-  const API = { analyze, synchroRoutes, fusionRoutes, autoBuild, stabilize, implemented, tunerFits, poolModeAllows };
+  const API = { analyze, synchroRoutes, fusionRoutes, advancedRoutes, autoBuild, stabilize, implemented, tunerFits, poolModeAllows };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.YGODeckLab = API;
 })(this);

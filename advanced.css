@@ -1,0 +1,36 @@
+/* 阶级从左往右排，和等级星区分。素材数量仅显示在场上的卡。 */
+.card.ritual {
+  background: linear-gradient(145deg, #bbf6ff, #67b6ff 30%, #3465bf 81%, #1e438e);
+}
+.card.ritual .c-art { border-color: #153c75; }
+.card.ritual .c-stat { color: white; border-color: #bceaff88; }
+.card.ritual .c-tag { background: #004d86; color: #e9fcff; top: 4.6em; }
+.card.ritual .c-tag, .card.xyz .c-tag { z-index:3; }
+.card.xyz {
+  background: linear-gradient(144deg, #17152a 0%, #383d55 34%, #101426 70%, #282235);
+  box-shadow: inset 0 0 0 .08em #c9b079, inset 0 0 .7em #0a132d;
+}
+.card.xyz .c-top { background: linear-gradient(155deg,#444453,#1a1924); border-color: #f9ce73a1; }
+.card.xyz .c-name, .card.xyz .c-stat { color: #ffe3a9; }
+.card.xyz .c-stat { border-color:#f5ce793d; }
+.card.xyz .c-lv.rank {
+  color: #ffdd87; font-weight: 700; letter-spacing:0; font-size:.9em;
+  text-shadow: none; justify-content:flex-start; padding-left:.2em;
+}
+.card.xyz .rank i { background: radial-gradient(circle,#0e1121 21%, #554830 27%, #ffda69 51%, #a77526 72%); }
+.card.xyz .c-art { border-color: #947646; }
+.card.xyz .c-tag { top: 4.6em; background:#121529; color: #ffecb3; border: .07em solid #ffdb78; }
+.li.k-xyz { border-color: #efd68c; }
+.li.k-ritual { border-color: #6bc0ff; }
+#bXyz { color: #ffecb3; border-color: #bf9956; background:linear-gradient(160deg,#3e355d,#19182c); }
+#bXyz:enabled:hover { background: #514668; }
+.c-art .orig-crest {
+  position:absolute; inset:0; z-index:2; width:100%; height:100%; pointer-events:none;
+  background:radial-gradient(ellipse at center, #03376acc 10%, #12346194 54%,#031423aa);
+  color:#18b0ce; fill:#064768ce; stroke:#a4ffff;
+}
+.c-art .orig-crest.star {
+  background:radial-gradient(ellipse at center,#453362cf 15%,#1c193899 60%,#0b1122bf);
+  color:#dd9641; fill:#251d46df; stroke:#ffe795;
+}
+.c-art .orig-crest path {filter:drop-shadow(0 1px 1px #000) drop-shadow(0 0 3px currentColor)}

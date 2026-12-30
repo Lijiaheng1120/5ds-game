@@ -111,3 +111,78 @@ dialog.battle3d {
   .d3-panel small { font-size:12px; }
   .d3-close { top:3%; padding:8px 15px; }
 }
+
+/* Preferences are local to the device, independent of the active deck. */
+.duel-select .cinema-settings { margin-left:auto; }
+.sidebtns .cinema-settings { min-width:max-content; }
+dialog.cinema-options {
+  width:min(400px,94vw); margin:auto; padding:20px; color:var(--text); background:#101b32;
+  border-radius:18px; border:1px solid #41567a; box-shadow:0 18px 80px #030818b8;
+}
+.cinema-options::backdrop { background:#01081dc9; }
+.cinema-options header,.cinema-mix { display:flex; align-items:center; gap:12px; justify-content:space-between; }
+.cinema-options h2 { font-size:20px; letter-spacing:.03em; margin:0; }
+.cinema-options button { font-size:14px; padding:8px 13px; }
+.cinema-options button[aria-pressed=true],.cinema-done { border-color:#5196c6; color:#adf3ff; }
+.cinema-options fieldset { border:none; margin:15px 0 10px; padding:0; }
+.cinema-options legend { color:#aabbdf; font-size:13px; margin-bottom:6px; }
+.cinema-options label { display:flex; align-items:center; gap:10px; font-size:14px; cursor:pointer; }
+.cinema-options fieldset label { padding:10px 12px; border:1px solid #384563; border-radius:10px; margin:6px 0; }
+.cinema-options label:has(:checked) { color:#aeeaff; }
+.cinema-options fieldset label:has(:checked) { background:#163555; border-color:#529bd1; }
+.cinema-options small { display:block; font-size:12px; line-height:1.55; color:#b3c5de; margin-top:3px; }
+.cinema-options input { accent-color:#60d7ff; cursor:pointer; margin:0; }
+.cinema-options input[type=range] { flex:1; min-width:0; }
+.cinema-mix { margin:16px 0; padding:15px 0 0; border-top:1px solid var(--line); }
+.cinema-mix output { font-variant-numeric:tabular-nums; font-size:14px; width:3em; text-align:right; }
+
+/* Scene controls stay clear of the stage and fit the shortest phone view. */
+.battle3d .d3-sound,.d3-shots button {
+  background:#101f38d9; color:#ccddf7; font-weight:500; font-size:13px;
+  border-radius:24px; border:1px solid #96c8eb61; padding:9px 15px; line-height:1;
+}
+.battle3d .d3-sound { position:absolute; top:max(4%,env(safe-area-inset-top)); left:4%; }
+.d3-shots {
+  display:flex; gap:3px; position:absolute; top:max(11%,66px);
+  left:50%; transform:translateX(-50%); padding:3px; background:#0b152cbb;
+  border:1px solid #aac7f452; border-radius:32px;
+}
+.d3-shots button { background:none; border-color:transparent; min-width:62px; }
+.d3-shots button[aria-pressed=true],.battle3d .d3-sound[aria-pressed=true] {
+  color:#ccf6ff; border-color:#81daff9c; background:#21476a;
+}
+.d3-hint { top:auto; bottom:4%; font-size:12px; }
+.d3-arrival {
+  --accent:#fff1bd; position:absolute; bottom:max(6%,env(safe-area-inset-bottom));
+  width:min(88%,740px); left:50%; transform:translateX(-50%); text-align:center; pointer-events:none;
+  text-shadow:0 1px 6px #030716,0 2px 10px #030716;
+}
+.d3-arrival strong { display:block; font-size:clamp(19px,3vw,36px); letter-spacing:.08em; }
+.d3-arrival small { display:block; color:var(--accent); font:700 clamp(13px,1.5vw,18px)/1.65 system-ui; }
+.d3-arrival div { font-size:clamp(12px,1.35vw,16px); color:#b9d2ea; margin-top:4px; }
+.battle3d:has(.d3-controls) .d3-arrival { bottom:max(13%,84px); }
+.battle3d[data-summon="fusion"] .d3-arrival { --accent:#edbeff; }
+.battle3d[data-summon="synchro"] .d3-arrival { --accent:#adffde; }
+.battle3d[data-summon="ritual"] .d3-arrival { --accent:#86eaff; }
+.battle3d[data-summon=""] .d3-arrival,.battle3d:not([data-summon=""]) .d3-vitals { display:none; }
+@media (max-width:740px) {
+  .d3-hint { display:none; }
+  .battle3d .d3-sound,.battle3d .d3-close { padding:10px 12px; font-size:12px; }
+  .d3-heading::before,.d3-heading::after { width:4vw; }
+}
+@media (max-height:530px) {
+  .d3-shots { top:3%; }
+  .battle3d:has(.d3-shots) .d3-heading { display:none; }
+  .battle3d:has(.d3-controls) .d3-arrival { bottom:16%; }
+  .battle3d .d3-sound { top:3%; }
+  .d3-arrival strong { font-size:17px; }
+  .d3-arrival small { font-size:12px; }
+}
+@media (max-height:530px) and (max-width:740px) {
+  .battle3d:has(.d3-shots) .d3-vitals { bottom:16%; gap:6vw; }
+  .d3-controls { width:min(88vw,360px); }
+  .d3-shots button { min-width:54px; padding:8px 10px; }
+}
+@media (max-height:530px) and (max-width:400px) {
+  .d3-shots { top:52px; }
+}

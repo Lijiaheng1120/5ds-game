@@ -186,3 +186,255 @@
   }
   root.DuelStage = build;
 })(globalThis);
+
+// 时间由对局和预览统一传入。材质、粒子与骨骼全由当前帧求值，向前/向后拖动结果一致。
+(function (root) {
+  'use strict';
+  const tau = Math.PI*2;
+  const clamp = x => Math.max(0, Math.min(1,x));
+  const blend = x => (x=clamp(x), x*x*(3-2*x));
+  const lit = (T,color,props) => new T.MeshBasicMaterial({
+    color, transparent:true, blending:T.AdditiveBlending, depthWrite:false, side:T.DoubleSide, ...props
+  });
+  const elements = {
+    fusion: [0xe676ff,0xff973d], synchro: [0x65ffd2,0xe1ffab],
+    xyz: [0xffb727,0xfef1a8], ritual: [0x388bff,0x64fbff],
+    tribute: [0xffad47,0xfff2a3], special: [0x74cfff,0xdccbff],
+  };
+
+  function instances(T,scene,shape,material,count) {
+    const mesh = new T.InstancedMesh(shape,material,count), obj = new T.Object3D();
+    mesh.frustumCulled = false; scene.add(mesh);
+    return (strength, pose) => {
+      mesh.visible = strength > .001;
+      if (!mesh.visible) return;
+      material.opacity = strength;
+      for (let i=0; i<count; i++) {
+        pose(obj,i,i/count);
+        obj.updateMatrix(); mesh.setMatrixAt(i,obj.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    };
+  }
+
+  // Moving equipment sits in local space, so the silhouette follows both
+  // the combat pose and the turntable view. A pair of gun pods can fire
+  // independently from the main beam, with one shared collision point.
+  root.DuelEquipment = function(T,model,stage,{kind,palette,pattern}) {
+    if (kind!=='dragon') return model;
+    const parent=model.root, pose=model.pose;
+    if (pattern==='pulse') {
+      const armor = new T.MeshPhongMaterial({color:palette.shade,flatShading:true,specular:0xabc7ff,shininess:65});
+      const fins = new T.MeshPhongMaterial({color:palette.base,flatShading:true});
+      const nozzle = new T.MeshBasicMaterial({color:palette.glow});
+      const pods=[-1,1].map(s=>{
+        const group=new T.Group(); parent.add(group);
+        const barrel=(x,length,radius,mat) => {
+          const part=stage.mesh(group,new T.CylinderGeometry(radius,radius*1.08,length,8),mat,x,0,0);
+          part.rotation.z=-Math.PI*.5;
+        };
+        barrel(0,.84,.155,armor);
+        barrel(-.25,.52,.20,fins);
+        barrel(-.06,.08,.21,nozzle);
+        barrel(.24,.095,.18,fins);
+        barrel(.43,.045,.11,nozzle);
+        const pin=stage.mesh(group,new T.OctahedronGeometry(.24),fins,-.32,.18,0);
+        pin.rotation.z=.64; pin.scale.set(.35,1.8,.29);
+        const muzzle = stage.flare(group,palette.glow,.78,.45);
+        muzzle.position.x=.49;
+        return {group,muzzle,s};
+      });
+      model.pods=pods.map(o=>o.muzzle);
+      model.pose=(t,c,h,r)=>{
+        pose(t,c,h,r);
+        for (const {group,muzzle,s} of pods) {
+          group.position.set(.42+.16*c-.11*h,1.32+.12*Math.sin(4*t+s)+.26*c,s*(1.04+.49*c+.37*h));
+          group.rotation.y=s*(.24+.21*h);
+          group.rotation.z=.03*Math.sin(3*t);
+          muzzle.material.opacity=.36+.64*c+.49*h;
+        }
+      };
+    } else if (pattern==='star' || pattern==='petal') {
+      const rose=pattern==='petal';
+      const wheel=new T.Group(); parent.add(wheel);
+      const color=rose?0xff98c2:0x60ffeb;
+      const metal = new T.MeshPhongMaterial({color,emissive:color,emissiveIntensity:.5,flatShading:true});
+      const band = stage.mesh(wheel,new T.TorusGeometry(1,.013,5,72),lit(T,color),0,0,0);
+      const n=rose?12:8;
+      for (let i=0;i<n;i++) {
+        const a=tau*i/n;
+        const stone=stage.mesh(wheel,new T.OctahedronGeometry(1),metal,Math.cos(a),Math.sin(a),0);
+        stone.rotation.z=a;
+        stone.scale.set(rose ? .32 : .17,rose ? .14 : .061,.055);
+      }
+      model.pose=(t,c,h,r)=>{
+        pose(t,c,h,r);
+        wheel.position.set(-.31,2.44+.12*Math.sin(2.6*t),0);
+        wheel.rotation.set(-1.08,.36+.18*h,.8*t,'YXZ');
+        wheel.scale.setScalar(.99+.4*c-.09*h);
+        band.material.opacity=.44+.53*c;
+      };
+    }
+    return model;
+  };
+  // Distinct volumes. Fusion spirals converge from opposite directions. Synchro
+  // rings rise through the level stars, while Xyz materials orbit a dark core.
+  root.DuelArrival = function(T,scene,camera,stage,data,model) {
+    const how = data.summon, [a,b] = elements[how] || elements.special;
+    const fusion=how==='fusion', synchro=how==='synchro', eclipse=how==='xyz', ritual=how==='ritual';
+    const count = Math.min(12, data.attacker.rank || data.attacker.level || 6);
+    const base = stage.circle(a,0,2.65);
+    const node = new T.Group(); node.add(model.root); scene.add(node);
+    const ribbon = (color,side) => {
+      const loop = new T.CatmullRomCurve3(Array.from({length:73},(_,i)=>{
+        const f=i/72, r = .22 + f*2.6, angle = side*Math.PI + f*tau*1.4;
+        return new T.Vector3(Math.cos(angle)*r, f*2.65, Math.sin(angle)*r);
+      }));
+      return stage.mesh(scene,new T.TubeGeometry(loop,84,.055,6),lit(T,color),0,0,0);
+    };
+    const paths = fusion ? [ribbon(a,0),ribbon(b,1)] : [];
+    const halos = Array.from({length:synchro?4:2},(_,i) =>
+      stage.mesh(scene,new T.TorusGeometry(1,.018,6,96),lit(T,i%2?b:a),0,0,0));
+    const sigil = stage.mesh(scene,new T.PlaneGeometry(5.8,5.8),lit(T,a,{map:stage.sigilMap}),0,1.7,-1.55);
+    const obsidian = eclipse && stage.mesh(scene,new T.SphereGeometry(1,48,36),
+      new T.MeshBasicMaterial({color:0x0d0a1c}),0,1.65,-.2);
+    const energy = stage.flare(scene,a,6,1), flash = stage.flare(scene,b,5,1);
+    const key = new T.PointLight(a,0,6); scene.add(key);
+    const beam = instances(T,scene,new T.CylinderGeometry(.008,.045,1,5),lit(T,a),ritual ? 16 : 28);
+    const dust = instances(T,scene,new T.OctahedronGeometry(1),lit(T,b),90);
+    const motes = Array.from({length:eclipse ? Math.min(data.materials?.length||2,6) : count},(_,i)=>{
+      const point = stage.flare(scene,i%2?b:a,.84,.92);
+      const gem = stage.mesh(scene,new T.OctahedronGeometry(.1),lit(T,b),0,0,0);
+      return {point,gem};
+    });
+    function sample(u,ratio,drag) {
+      const t = u*3, rise=(from,to)=>blend((u-from)/(to-from));
+      const open=rise(0,.29), enter=rise(.29,.55), release=rise(.45,.67);
+      const power=open*(1-rise(.42,.76)), snap=rise(.31,.42)*(1-rise(.42,.59));
+      const after=rise(.56,.86), turn = data.steady ? 0 : 1-rise(0,.74);
+      const height = 1.75;
+      node.visible=enter>.001;
+      node.scale.setScalar(.01+.99*enter);
+      node.rotation.y = -.63 - .94*turn;
+      node.position.y = .75*(1-release)-.08*Math.sin(Math.PI*after);
+      model.pose(t,.86*enter*(1-release),.52*Math.sin(Math.PI*after),0);
+      base.m.rotation.z=t*.38; base.m.material.opacity=.48+.48*open;
+      base.shadow.material.opacity=.97*release;
+      sigil.rotation.set(0,.75*turn,-t*.46,'YXZ');
+      sigil.position.y=height;
+      sigil.scale.setScalar(.25+.8*open-.28*after);
+      sigil.material.opacity=(.68*power+.36*enter)*(1-after*.7);
+      key.position.set(0,.9,1.7);
+      key.intensity=5*power+18*snap;
+      energy.position.set(0,height,-.42); energy.scale.setScalar(6.6*open);
+      energy.material.opacity=.89*power+.41*release;
+      flash.position.set(0,height,1.13); flash.scale.setScalar(7*snap); flash.material.opacity=.85*snap;
+      if (obsidian) { obsidian.visible=power>.01; obsidian.scale.setScalar(1.37*power); }
+      for (const arm of paths) {
+        arm.rotation.y = -u*tau*1.66;
+        arm.position.y = .21 + snap*.42;
+        arm.scale.setScalar(.4 + .6*open + .42*release);
+        arm.material.opacity=.55*power;
+      }
+      halos.forEach((ring,i)=>{
+        const k = rise(.05+i*.061,.54+i*.047);
+        const r = 1.24 + k*1.56;
+        ring.rotation.set(eclipse ? .35 : Math.PI*.5,0,t);
+        ring.position.set(0,eclipse ? height : .08+k*(synchro ? 3.4 : 1.15),0);
+        ring.scale.setScalar(eclipse ? (1.34+i*.14)*power : r);
+        ring.material.opacity=.96*power*(1-k);
+      });
+      motes.forEach(({point,gem},i)=>{
+        const angle=t*2+i*tau/motes.length;
+        const r = eclipse ? 2.2-.37*power : 2.15*(1-enter)+.62;
+        const y=height+Math.sin(angle)*(synchro ? .9 : .57);
+        const opacity=eclipse ? open : power;
+        point.position.set(Math.cos(angle)*r,y,Math.sin(angle)*r);
+        point.material.opacity=opacity;
+        gem.position.copy(point.position); gem.rotation.set(t,angle,t);
+        gem.scale.set(opacity,1.45*opacity,opacity);
+      });
+      beam(.58*power,(o,i,f)=>{
+        const angle=f*tau, r=ritual ? 2.4 : 1.1+(13*i%19)*.089;
+        const h=ritual ? 4.8 : 1+(11*i%13)*.28;
+        o.position.set(Math.sin(angle)*r,.05+h*.5,Math.cos(angle)*r);
+        o.scale.set(ritual?1.75:1,h,1);
+        o.rotation.y=t*.44;
+      });
+      dust(open*(1-.8*after),(o,i,f)=>{
+        const angle=f*tau*19, k=(i*.577 + u*.88)%1, r=.2+k*(2.1+release*1.5);
+        o.position.set(Math.cos(angle)*r,4.6*k,Math.sin(angle)*r);
+        o.rotation.set(t,angle,angle);
+        o.scale.set(.023,.095,.023).multiplyScalar(Math.sin(k*Math.PI));
+      });
+      stage.sparks.position.y=t*.31; stage.sparks.rotation.y=t*.12;
+      const az=.02+drag+.77*turn, el=data.steady ? .10 : .043+.25*(1-enter)+.07*after;
+      const distance=10.9;
+      const width = Math.max(6.6,ratio*6.36) * (data.steady ? 1 : 1 + .14*turn - .05*after);
+      camera.aspect=ratio;
+      camera.fov=360/Math.PI*Math.atan(width/(2*distance*ratio));
+      camera.position.set(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el));
+      camera.position.multiplyScalar(distance); camera.position.y+=1.35;
+      camera.lookAt(0,1.35,0); camera.updateProjectionMatrix();
+      stage.sky.position.copy(camera.position);
+    }
+    return {scene,camera,sample};
+  };
+
+  // Attack variants share the same muzzle and collision point, including after dragging the camera.
+  root.DuelTrail = function(T,scene,stage,pattern,color,pods=[]) {
+    const frost = pattern==='frost', fire=pattern==='fire', petal=pattern==='petal', arcane=pattern==='arcane';
+    const circuit=pattern==='pulse', star=pattern==='star';
+    const secondary = frost ? 0xa2efff : fire ? 0xff9428 : petal ? 0xff71ae : arcane ? 0xe5adff : star ? 0xffeda8 : color;
+    const bits=instances(T,scene,petal ? new T.SphereGeometry(1,6,4) : new T.OctahedronGeometry(1),lit(T,secondary),44);
+    const ringCount = arcane ? 3 : circuit ? 6 : 2;
+    const rings=Array.from({length:ringCount},(_,i) => stage.mesh(scene,
+      arcane ? new T.PlaneGeometry(2,2) : new T.TorusGeometry(1,.027,6,48),
+      lit(T,i%2?secondary:color,arcane?{map:stage.sigilMap}:{}),0,0,0));
+    const planeNormal = new T.Vector3(0,0,1), axis = new T.Vector3();
+    const fireballs = fire ? Array.from({length:9},(_,i) => stage.flare(scene,i%2 ? color : secondary,.9,.7)) : [];
+    const podBeams=pods.map(pod=>({
+      pod, origin:new T.Vector3(),
+      tube:stage.mesh(scene,new T.CylinderGeometry(.026,.065,1,8),lit(T,0x42caff),0,0,0),
+    }));
+    const up = new T.Vector3(0,1,0);
+    return function(t,w,from,to) {
+      const amount = Math.min(1,w.charge+w.beam);
+      axis.subVectors(to,from).normalize();
+      rings.forEach((ring,i)=>{
+        const f = (i+1)/(ringCount+1);
+        ring.visible=amount>.01;
+        ring.position.lerpVectors(from,to,arcane ? f*.42 : f*w.flight);
+        ring.quaternion.setFromUnitVectors(planeNormal,axis);
+        ring.rotateZ((i%2?1:-1)*t*3);
+        ring.scale.setScalar((arcane ? 1.24-.75*f : circuit ? .34+Math.sin(19*t+i)*.12 : .3+.29*f)*amount);
+        ring.material.opacity=.72*amount;
+      });
+      fireballs.forEach((orb,i)=>{
+        const f=i/9;
+        orb.position.lerpVectors(from,to,f*w.flight);
+        orb.position.y+=.125*Math.cos(i*2+t*17);
+        orb.scale.setScalar((1-.46*f)*w.beam*1.43);
+        orb.material.opacity=.64*w.beam;
+      });
+      for (const {pod,tube,origin} of podBeams) {
+        tube.visible=w.beam>.01 && w.flight>0;
+        if (!tube.visible) continue;
+        pod.getWorldPosition(origin);
+        tube.position.lerpVectors(origin,to,w.flight*.5);
+        axis.subVectors(to,origin);
+        tube.scale.set(w.beam,axis.length()*w.flight,w.beam);
+        tube.quaternion.setFromUnitVectors(up,axis.normalize());
+      }
+      bits(Math.min(1,amount + w.hit),(o,i,f)=>{
+        const k=(f*17+t*1.45)%1, a=f*tau*9+t*(star?2:5);
+        const r=(.14+(i%5)*.088)*(w.charge ? 1.9 : 1)+w.hit*k*1.35;
+        o.position.lerpVectors(from,to,w.hit ? .65+k*.5 : k*w.flight);
+        o.position.y+=r*Math.sin(a);
+        o.position.z+=r*Math.cos(a);
+        o.rotation.set(a,t+i,star ? a : 1.32+.33*Math.cos(a));
+        o.scale.set(petal ? .079 : .036,frost ? .325 : petal ? .14 : .075,.017).multiplyScalar(Math.sin(k*Math.PI));
+      });
+    };
+  };
+})(globalThis);

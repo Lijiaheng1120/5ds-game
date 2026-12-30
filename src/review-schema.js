@@ -44,6 +44,7 @@
   function player(p, side) {
     const slot = (c) => c === null || (record(c) && text(c.name) && optional(c.id, text)
       && !(side === 1 && c.faceUp === false && c.id != null)
+      && optional(c.materials, n => c.id != null && count(n) && n <= 5)
       && [c.level, c.atk, c.def].every((n) => optional(n, Number.isFinite)));
     return record(p) && text(p.name) && Number.isFinite(p.lp) && [p.hand, p.deck, p.gy].every(count)
       && [p.extra, p.banished, p.speed, p.shield].every((n) => optional(n, count))
@@ -54,6 +55,7 @@
       && optional(e.type, token) && optional(e.phase, token) && optional(e.actorName, text)
       && optional(e.players, (players) => pair(players, player))
       && optional(e.canSynchro, (ids) => list(ids, text))
+      && optional(e.canAdvanced, (ids) => list(ids, text))
       && optional(e.canFusion, (ids) => list(ids, text))
       && optional(e.choice, (c) => record(c) && ['action', 'response'].includes(c.kind)
         && bool(c.chosen) && optional(c.direct, Number.isFinite));
@@ -62,7 +64,7 @@
     if (!record(f) || f.v !== 1 || !Array.isArray(f.cards) || f.cards[0] !== null
       || !list(f.early, event) || !Array.isArray(f.rows)
       || f.rows.length !== length + f.early.length || (total != null && total !== f.rows.length)) return false;
-    if (!f.cards.slice(1).every((c) => Array.isArray(c) && c.length === 7 && optional(c[0], text)
+    if (!f.cards.slice(1).every((c) => Array.isArray(c) && (c.length === 7 || (c.length === 8 && text(c[0]) && count(c[7]) && c[7] <= 5)) && optional(c[0], text)
       && bit(c[1]) && bit(c[2]) && bit(c[6]) && c.slice(3, 6).every((n) => optional(n, Number.isFinite)))) return false;
     // 每侧 9 个数值和 10 个卡位，卡位的值只能引用现有字典条目。
     return f.rows.every((row) => {
@@ -84,7 +86,7 @@
   function validReport(r) {
     return record(r) && token(r.id) && list(r.events, event)
       && [r.mine, r.opp, r.reason, r.storyId, r.mode, r.myDeckKey, r.oppKey].every((s) => optional(s, text))
-      && [r.time, r.turns, r.totalEvents, r.oppLP].every((n) => optional(n, count))
+      && [r.time, r.turns, r.totalEvents, r.oppLP, r.myLP].every((n) => optional(n, count))
       && optional(r.seed, Number.isSafeInteger) && optional(r.first, bit)
       && optional(r.performance, p => record(p) && optional(p.ace, bool) && optional(p.opening, bool))
       && [r.win, r.hard, r.riding, r.custom].every((v) => optional(v, bool))

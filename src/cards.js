@@ -1,6 +1,6 @@
 (function (root) {
   'use strict';
-  // kind: monster | spell | trap ; mtype: normal | effect | synchro
+  // kind: monster | spell | trap ; mtype: normal | effect | synchro | fusion | ritual | xyz
   const C = {};
   function M(id, o) { C[id] = Object.assign({ id, kind: 'monster', mtype: 'effect', tuner: false }, o); }
   function S(id, o) { C[id] = Object.assign({ id, kind: 'spell' }, o); }
@@ -406,8 +406,11 @@
     Object.assign(THEME_DECKS, theme.decks);
   }
   for (const d of pending) if (!d.batch && (d.impl === 'custom' || d.impl === 'full')) d.batch = '2.2';
+  const advanced = typeof module !== 'undefined' && module.exports ? require('./advanced.js') : root.YGOAdvanced;
+  advanced.configure(C);
   function installWave(Duel) {
     for (const rules of wave.concat(themes)) rules.install(Duel);
+    advanced.install(Duel);
   }
   const CLASSIC_DECKS = Object.fromEntries(Object.entries(DECKS).map(([k, deck]) =>
     [k, { ...deck, main: deck.main.slice(), extra: deck.extra.slice() }]));
@@ -422,7 +425,7 @@
   }
   // 推荐构筑作为只读模板提供给玩家，不写入自组存档，也不加入随机对手。
   const PLAYER_DECKS = { ...PLAY_DECKS, [updatedDecks.recommended.id]: updatedDecks.recommended };
-  const isExtra = (c) => c?.mtype === 'synchro' || c?.mtype === 'fusion';
+  const isExtra = (c) => c?.mtype === 'synchro' || c?.mtype === 'fusion' || c?.mtype === 'xyz';
   const api = { CARDS: C, isExtra, fitsFusion: fusion.fitsFusion, DECKS, CLASSIC_DECKS, THEME_DECKS, PLAY_DECKS, PLAYER_DECKS, SKILLS, Materials, installWave };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.YGOCards = api;
 })(this);

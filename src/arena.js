@@ -133,7 +133,7 @@
     return {
       mine: report().snapshotDeck(run.deck), myKey: run.myKey, opp: DECKS[oppKey], oppKey,
       title: TABS[run.mode], objective,
-      mode: run.mode, hard: run.hard, oppLP: life(run), seed, riding: run.riding, custom: !known(run.myKey),
+      mode: run.mode, hard: run.hard, oppLP: life(run), seed, riding: run.riding,
       first: run.first ?? (rng(seed ^ 0x4a1203)() < 0.5 ? 0 : 1),
     };
   }

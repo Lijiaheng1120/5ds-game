@@ -141,7 +141,7 @@
       pl.bondDamage = (pl.bondDamage || 0) + sc.def.atk;
     }
     d.log(pl.name + ' 用「' + mats.map(x => x.def.name).join('」和「') + '」融合召唤「' + sc.def.name + '」');
-    await d.summonFx(sc, 'fusion');
+    await d.summonFx(sc, 'fusion', mats);
     for (const x of mats) if (pl.gy.includes(x)) await d.gTrig(x, 'fusionMat', { summon: sc });
   }
   function install(Duel) {

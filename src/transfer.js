@@ -55,7 +55,7 @@
       <div id="saveStatus" role="status" tabindex="-1">${esc(notice)}</div>
       <section class="net-box">
         <h2>跨设备云存档</h2>
-        <p>手动同步到当前游戏服务器。包含进度、收藏、卡组、战报、胜率、竞技场与残局。设备偏好和联机房间不参与同步。</p>
+        <p>手动同步到当前游戏服务器。包含生涯、剧情、收藏、卡组、战报、胜率、竞技场与残局，也会同步地图进度、远征补给、周首领记录、联赛积分和卡组熟练度。设备偏好和联机房间不参与同步。</p>
         <p>同步码可读取、更新或删除云存档，请妥善保管，只在可信设备上使用。公网请使用 HTTPS。</p>
         ${saved ? `<p class="save-current">本机关联　${esc(syncLabel(saved))}</p>
           <label>私人同步码<input type="password" id="syncKey" readonly value="${esc(saved.key)}"></label>

@@ -1,11 +1,11 @@
 {
   "name": "ygo-5ds-speed-duel",
-  "version": "2.4.0",
+  "version": "3.0.0",
   "engines": {
     "node": ">=20"
   },
   "private": true,
-  "description": "游戏王 5D's 速度决斗（同调与融合）同人练习项目",
+  "description": "游戏王 5D's 速度决斗（同调、融合、仪式与超量）同人练习项目",
   "scripts": {
     "start": "node tools/serve.js",
     "start:lan": "node tools/serve.js --lan",

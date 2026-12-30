@@ -39,7 +39,7 @@
         if (!this.over()) {
           if (lk.negated) {
             this.log(`🚫「${lk.name}」的发动被无效`);
-            if (lk.card && lk.negDestroy && this.zoneOf(lk.card)) await this.kill(lk.card, '被无效并破坏');
+            if (lk.card && lk.negDestroy && this.zoneOf(lk.card)) await this.killBy(this.opp(lk.p), lk.card, '被无效并破坏');
           } else {
             await lk.resolve();
             if (lk.kind === 'spell' || lk.kind === 'trap') link.resolvedSpellTrap = true;
@@ -153,7 +153,7 @@
     if (!(await this.gPayCost(q, o.f.cost, c))) return false;
     if (o.type === 'negate') {
       const f = o.f;
-      if (o.zone === 'set') { c.faceUp = true; this.log(`📕 ${pl.name} 发动反击陷阱「${c.def.name}」`); this.changed(); await this.fx({ type: 'activate', card: c, p: q }); }
+      if (o.zone === 'set') { this.revealTrap(q, c); this.log(`📕 ${pl.name} 发动反击陷阱「${c.def.name}」`); this.changed(); await this.fx({ type: 'activate', card: c, p: q }); }
       else this.log(`✦ ${pl.name} 发动「${c.def.name}」的效果`);
       if (o.zone === 'field') c.used['n' + o.i] = true;
       await this.chainRun({ p: q, card: c, kind: o.zone === 'set' ? 'trap' : 'monster', name: c.def.name, acts: [{ a: 'negateLink' }],
@@ -165,10 +165,13 @@
     if (o.type === 'st') {
       const f = o.f;
       if (o.fromHand) { this.removeFrom(pl.hand, c); pl.st[this.freeZone(q, 'st')] = c; c.setTurn = -1; }
-      c.faceUp = true;
       const isTrap = c.def.kind === 'trap';
-      if (!isTrap) pl.spellUsed = true;
-      if (this.stats) this.stats[q][isTrap ? 'traps' : 'spells'] += isTrap ? 0 : 1;
+      if (isTrap) this.revealTrap(q, c);
+      else {
+        c.faceUp = true;
+        pl.spellUsed = true;
+        if (this.stats) this.stats[q].spells++;
+      }
       this.log(`${isTrap ? '📕' : '📗'} ${pl.name} 发动${isTrap ? '陷阱' : '魔法'}「${c.def.name}」`);
       this.changed();
       await this.fx({ type: 'activate', card: c, p: q });

@@ -1,7 +1,7 @@
 (function (root) {
   'use strict';
   // 通用效果模板：执行 tools/build_pool.py 从官方效果文本解析出的 fx。
-  // 手工卡（无 pid 或 impl==='custom'）不走这里，仍由 engine.js 按 id 处理。
+  // 具备 fx 的卡池卡和原创教学卡共用模板。早期手写卡仍由 engine.js 按 id 处理。
   const E = (typeof module !== 'undefined' && module.exports) ? require('./engine.js') : root.YGOEngine;
   const D = E.Duel.prototype;
   const { isExtra } = typeof module !== 'undefined' && module.exports ? require('./cards') : root.YGOCards;
@@ -17,6 +17,7 @@
     if (f.kind && d.kind !== f.kind) return false;
     if (!f.kind && f.lvMax != null && d.kind !== 'monster') return false;
     if (d.kind === 'monster') {
+      if (d.mtype === 'xyz' && (f.lvMax != null || f.lvMin != null)) return false;
       if (f.lvMax != null && (d.level || 0) > f.lvMax) return false;
       if (f.lvMin != null && (d.level || 0) < f.lvMin) return false;
       if (f.atkMax != null && d.atk > f.atkMax) return false;
@@ -106,7 +107,7 @@
     const trap = traps.find((x) => x.uid === v);
     if (!trap) return;
     const f = fxOf(trap).find((x) => x.t === 'onSummon');
-    trap.faceUp = true;
+    this.revealTrap(o, trap);
     this.log(`📕 ${op.name} 发动陷阱「${trap.def.name}」`);
     this.changed();
     await this.fx({ type: 'activate', card: trap, p: o });
@@ -119,7 +120,7 @@
 
   // ---------- 诱发效果 ----------
   D.gTrig = async function (c, on, ctx) {
-    if (!c.def.pool || this.over() || c.negTurn === this.turn) return false;
+    if ((!c.def.pool && !c.def.original) || this.over() || c.negTurn === this.turn) return false;
     const owner = this.controllerOf(c) != null ? this.controllerOf(c) : c.owner;
     let did = false;
     for (const [i, f] of fxOf(c).entries()) {
@@ -158,12 +159,12 @@
     if (this.current !== p || this.phase !== 'main' || this.over()) return out;
     const pl = this.P(p);
     for (const c of pl.hand) {
-      if (!c.def.pool || c.def.kind !== 'monster') continue;
+      if ((!c.def.pool && !c.def.original) || c.def.kind !== 'monster') continue;
       for (const f of fxOf(c)) if (f.t === 'handSS' && this.gHandSSOk(p, c, f) && !(c.def.en && this.ssOnce && this.ssOnce[p + c.def.en]))
         out.push({ card: c, key: 'g:handSS', label: '特殊召唤', desc: c.def.notes.find((n) => n.includes('手牌特召')) || '满足条件，从手牌特殊召唤' });
     }
     const scan = (c, zone) => {
-      if (!c || !c.def.pool || c.negTurn === this.turn) return;
+      if (!c || (!c.def.pool && !c.def.original) || c.negTurn === this.turn) return;
       fxOf(c).forEach((f, i) => {
         if (f.t !== 'trig' || f.on !== 'ignite') return;
         const w = f.where || 'field';
@@ -173,7 +174,7 @@
         const ctx = f.cost?.tribute1 || f.cost?.tributeSelf || f.cost?.sendSelf ? { releasesZone: true } : undefined;
         if (!this.gCanActs(p, f.acts, c, ctx)) return;
         const lbl = zone === 'hand' ? '从手牌发动效果' : zone === 'gy' ? '从墓地发动效果' : '发动效果';
-        out.push({ card: c, key: 'g:ign:' + i, label: lbl, desc: this.gActsText(f.acts) });
+        out.push({ card: c, key: 'g:ign:' + i, label: f.cost?.detach ? '取除 1 个素材' : lbl, desc: this.gActsText(f.acts) });
       });
     };
     for (const c of this.faceUpMonsters(p)) scan(c, 'field');
@@ -211,7 +212,7 @@
     if (key === 'g:trap') {
       const f = fxOf(c).find((x) => x.t === 'act');
       if (!(await this.gPayCost(p, f.cost, c))) return { ok: false, err: '无法支付发动代价' };
-      c.faceUp = true;
+      this.revealTrap(p, c);
       this.log(`📕 ${pl.name} 发动陷阱「${c.def.name}」`);
       this.changed();
       await this.fx({ type: 'activate', card: c, p });
@@ -323,6 +324,7 @@
     if (!cost) return true;
     const pl = this.P(p);
     if (cost.lp && pl.lp <= cost.lp) return false;
+    if (cost.detach && !(c.overlay?.length >= cost.detach)) return false;
     if (cost.discard && costCards(this, pl.hand, c, cost.f).length < cost.discard) return false;
     if ((cost.tributeSelf || cost.sendSelf) && this.controllerOf(c) !== p) return false;
     if (cost.tribute1 && !tributeCards(this, p, c, cost).length) return false;
@@ -350,6 +352,7 @@
       tribute = ms.find((x) => x.uid === v);
       if (!tribute) return false;
     }
+    if (cost.detach && !(await this.detach(p, c, cost.detach))) return false;
     for (const t of discard) { this.removeFrom(pl.hand, t); pl.gy.push(t); }
     if (cost.lp) { pl.lp -= cost.lp; this.log(`${pl.name} 支付 ${cost.lp} LP`); }
     if (tribute) await this.kill(tribute, '被解放', 'tribute');

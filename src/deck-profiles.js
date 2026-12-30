@@ -42,6 +42,8 @@
     "destinyHero": {"classic":{"games":76,"wins":30,"first":11,"second":19,"ace":63,"opening":73,"score":4},"standard":{"games":76,"wins":24,"first":9,"second":15,"ace":55,"opening":74,"score":2},"competitive":{"games":76,"wins":25,"first":12,"second":13,"ace":64,"opening":74,"score":3}},
     "ojama": {"classic":{"games":76,"wins":25,"first":9,"second":16,"ace":7,"opening":74,"score":3},"standard":{"games":76,"wins":11,"first":4,"second":7,"ace":20,"opening":74,"score":1},"competitive":{"games":76,"wins":21,"first":6,"second":15,"ace":30,"opening":74,"score":2}},
     "@blue-jet": {"classic":{"games":78,"wins":68,"first":33,"second":35,"ace":69,"opening":56,"score":10},"standard":{"games":78,"wins":72,"first":36,"second":36,"ace":74,"opening":24,"score":10},"competitive":{"games":78,"wins":71,"first":34,"second":37,"ace":67,"opening":32,"score":10}},
+    "tideRitual": {"standard":{"games":78,"wins":40,"first":17,"second":23,"ace":67,"opening":70,"score":5}},
+    "starXyz": {"standard":{"games":78,"wins":58,"first":25,"second":33,"ace":49,"opening":78,"score":10}},
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = ratings;
   else root.DeckProfiles = ratings;

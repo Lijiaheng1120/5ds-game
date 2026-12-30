@@ -54,21 +54,29 @@ module.exports = async function checkBattle3D(browser, baseURL) {
       localStorage.setItem('ygo-progress-v1', JSON.stringify(progress));
     });
     await page.goto(baseURL + '/?fast&tutorial=9');
+    // 软件渲染下快速演出可能只显示几帧。画布、数值和跳过操作要在同一帧检查。
+    const realBattle = async (skip) => {
+      const readout = await page.waitForFunction(skip => {
+        const duel = document.querySelector('dialog.battle3d[open]');
+        if (!duel?.querySelector('canvas')?.getBoundingClientRect().width) return false;
+        const text = duel.querySelector('.d3-vitals').innerText;
+        if (skip) duel.querySelector('.d3-close').click();
+        return text;
+      },skip);
+      return readout.jsonValue();
+    };
     await page.click('#bBattle');
     await page.selectOption('#speed','normal');
     await page.click('#p0 .card.can:has(.c-name:text-is("废品战士"))');
     await page.click('#menu button:has-text("攻击")');
     await page.click('#p1 .card.target');
-    await canvas.waitFor();
-    assert.match(await page.innerText('.d3-vitals'),/DEF/);
-    await page.click('.d3-close');
+    assert.match(await realBattle(true),/DEF/);
     await canvas.waitFor({state:'detached'});
     await page.waitForSelector('#p0 .card.direct-ready');
     assert.equal(await page.evaluate(() => __ygo.duel.P(1).lp),2400);
     await page.selectOption('#speed','fast');
     await page.click('#p0 .card.direct-ready:has(.c-name:text-is("星尘龙"))');
-    await canvas.waitFor();
-    assert.match(await page.innerText('.d3-vitals'),/LP\s*2400/);
+    assert.match(await realBattle(false),/LP\s*2400/);
     await page.waitForFunction(() => __ygo.duel.winner === 0);
     assert.equal(await page.locator('.battle3d').count(),0);
     assert.deepEqual(errors,[]);

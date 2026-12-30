@@ -52,6 +52,10 @@ function moves(d) {
     for (const { sc, combos } of d.synchroOptions(p)) for (const group of combos) {
       move('synchro', sc, '同调 · ' + group.map((m) => m.def.name).join(' + '), () => d.synchroSummon(p, sc.uid, group.map((m) => m.uid)));
     }
+    for (const { sc, combos } of d.xyzOptions(p)) for (const group of combos) {
+      const names = group.map(m => (pl.monsters.indexOf(m) + 1) + ' 号位 ' + m.def.name);
+      move('xyz', sc, '超量 · ' + names.join(' + '), () => d.xyzSummon(p, sc.uid, group.map(m => m.uid)));
+    }
   }
   for (const { card, key, label } of d.ignitions(p)) move('effect', card, label, () => d.ignite(p, card.uid, key));
   if (d.phase === 'main' && d.turn > 1 && pl.skipBattle !== d.turn) add('battle', '进入战斗', () => d.enterBattle());
@@ -72,6 +76,7 @@ function playerView(d, pl, me) {
     if (!c) return null;
     const data = { id: c.id, pos: c.pos, faceUp: c.faceUp };
     if (mine) data.uid = c.uid;
+    if (c.overlay) data.overlay = c.overlay.map(m => m.id);
     if (c.def.kind === 'monster') Object.assign(data, { atk: d.atk(c), def: d.defv(c), level: d.level(c) });
     return data;
   };

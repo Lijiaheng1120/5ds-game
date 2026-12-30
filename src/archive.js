@@ -3,6 +3,7 @@
   const node = typeof module !== 'undefined' && module.exports;
   const { CARDS, SKILLS, isExtra } = node ? require('./cards') : root.YGOCards;
   const schema = node ? require('./review-schema') : root.YGOReviewSchema;
+  const journey = node ? require('./journey') : root.YGOJourney;
   const arena = node ? require('./arena') : root.YGOArena;
   const keys = ['ygo-progress-v1', 'ygo-decks', 'ygo-arena-v1', 'ygo-puzzles-v1', 'ygo-review-v1'];
   const plain = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -46,6 +47,7 @@
       || ![s.story, s.tutorial, s.claimed].every((items) => plain(items) && Object.values(items).every((n) => counter(n) || typeof n === 'boolean'))) {
       throw new Error('存档缺少有效的进度、收藏或战报');
     }
+    if (s.journey != null && !journey.valid(s.journey)) throw new Error('单机旅程或赛程进度损坏');
     if (s.career != null && (!plain(s.career) || !counter(s.career.xp) || !counter(s.career.shards))) throw new Error('生涯进度损坏');
     if (s.campaign != null && (!plain(s.campaign) || !plain(s.campaign.cleared))) throw new Error('支线进度损坏');
     if (!Array.isArray(decks) || new Set(decks.map((d) => d?.id)).size !== decks.length ||

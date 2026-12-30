@@ -1,13 +1,16 @@
 (function (root) {
   'use strict';
   const add = [83326048], id = 'p83326048';
-  const options = [{ label: '融合', value: 'fusion' }, { label: '同调', value: 'synchro' }];
-  const flags = { fusion: 'barrierFusionTurn', synchro: 'barrierSynchroTurn' };
+  const options = [{ label: '融合', value: 'fusion' }, { label: '同调', value: 'synchro' },
+    { label: '仪式', value: 'ritual' }, { label: '超量', value: 'xyz' }];
+  const flags = { fusion: 'barrierFusionTurn', synchro: 'barrierSynchroTurn', ritual: 'barrierRitualTurn', xyz: 'barrierXyzTurn' };
+  const anyBarrier = d => d.barrierFusionTurn === d.turn || d.barrierSynchroTurn === d.turn ||
+    d.barrierRitualTurn === d.turn || d.barrierXyzTurn === d.turn;
   const installed = new WeakSet();
   function configure(C) {
     const card = C[id];
     if (!card) return;
-    const text = '宣言融合或同调。直到回合结束，双方都不能特殊召唤宣言种类的怪兽，场上该种类的怪兽效果无效。同名卡每回合只能发动 1 张。';
+    const text = '宣言融合、同调、仪式或超量。直到回合结束，双方都不能特殊召唤宣言种类的怪兽，场上该种类的怪兽效果无效。同名卡每回合只能发动 1 张。';
     Object.assign(card, { name: '次元障壁', batch: '2.3', impl: 'custom', text, short: text, notes: [],
       fx: [{ t: 'act', acts: [{ a: 'barrier' }] }] });
   }
@@ -20,7 +23,10 @@
   // 只替换本局卡片实例的定义，模拟局面可独立恢复，基础卡池始终不变。
   function visit(d, fn) {
     for (const pl of d.players) for (const area of ['monsters', 'extra', 'gy', 'banished', 'hand', 'deck']) {
-      for (const c of pl[area]) if (c) fn(c);
+      for (const c of pl[area]) if (c) {
+        fn(c);
+        if (c.overlay) c.overlay.forEach(fn);
+      }
     }
   }
   function lock(d, type) {
@@ -44,7 +50,7 @@
     if (!option || !canUse(d, p, c, ctx)) return false;
     const pl = d.P(p);
     pl.barrierUsedTurn = d.turn;
-    c.faceUp = true;
+    d.revealTrap(p, c);
     d.log(`📕 ${pl.name} 发动陷阱「次元障壁」，宣言${option.label}`);
     d.changed();
     await d.fx({ type: 'activate', card: c, p });
@@ -67,7 +73,7 @@
     installed.add(D);
     const base = Object.fromEntries(Object.getOwnPropertyNames(D).map((k) => [k, D[k]]));
     D.barrierActive = function (type) {
-      return (type === 'fusion' || type === 'synchro') && this[flags[type]] === this.turn;
+      return Object.hasOwn(flags, type) && this[flags[type]] === this.turn;
     };
     D.gCanActs = function (p, acts, c, ctx) {
       if (acts?.[0]?.a === 'barrier') return canUse(this, p, c, ctx);
@@ -75,7 +81,7 @@
       return base.gCanActs.call(this, p, acts, c, ctx);
     };
     D.gActsText = function (acts) {
-      return acts?.[0]?.a === 'barrier' ? '本回合封锁融合或同调' : base.gActsText.call(this, acts);
+      return acts?.[0]?.a === 'barrier' ? '本回合封锁融合、同调、仪式或超量' : base.gActsText.call(this, acts);
     };
     D.gResponses = function (p, ctx) {
       const out = base.gResponses.call(this, p, ctx);
@@ -124,7 +130,7 @@
       return base.chainRun.call(this, link);
     };
     D.changed = function () {
-      if (this.barrierFusionTurn === this.turn || this.barrierSynchroTurn === this.turn) {
+      if (anyBarrier(this)) {
         for (const pl of this.players) for (const c of pl.monsters) {
           if (c?.faceUp && this.barrierActive(c.def.mtype)) c.negTurn = this.turn;
         }
@@ -140,7 +146,7 @@
       return base.removeFrom.call(this, area, c);
     };
     D.place = function (p, c, pos, kind, zone) {
-      if (this.barrierActive(c?.def?.mtype) && ['special', 'fusion', 'synchro'].includes(kind)) {
+      if (this.barrierActive(c?.def?.mtype) && ['special', 'fusion', 'synchro', 'ritual', 'xyz'].includes(kind)) {
         const origin = origins.get(c);
         if (origin?.turn === this.turn && !this.zoneOf(c) && !this.players.some(pl =>
           [pl.extra, pl.gy, pl.banished, pl.hand, pl.deck].some(area => area.includes(c)))) {
@@ -152,7 +158,7 @@
       return base.place.call(this, p, c, pos, kind, zone);
     };
     D.beginTurn = function (first) {
-      if (this.barrierFusionTurn === this.turn || this.barrierSynchroTurn === this.turn) {
+      if (anyBarrier(this)) {
         visit(this, (c) => {
           if (c.barrierOriginal) { c.def = c.barrierOriginal; delete c.barrierOriginal; }
         });

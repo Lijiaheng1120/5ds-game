@@ -40,7 +40,7 @@ async function mobile(browser, baseURL, width, height) {
         assert.equal(await top.getAttribute('data-k'), '@blue-jet');
         await top.tap();
         assert.equal(await page.locator('.hero[data-k="@blue-jet"]').count(), 0);
-        assert.equal(await page.locator('.hero .deck-difficulty').count(), 39);
+        assert.equal(await page.locator('.hero .deck-difficulty').count(), 41);
         await page.selectOption('#deckOrder', 'desc');
         const scores = await page.locator('.hero .deck-difficulty').evaluateAll((nodes) => nodes.map((x) => parseInt(x.textContent)));
         assert.equal(scores[0], 10);
@@ -260,7 +260,7 @@ async function main() {
     browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
     await Promise.all([desktop(browser, baseURL), ...[[320, 640], [390, 844], [768, 1024]].map(([w, h]) => mobile(browser, baseURL, w, h))]);
     await recovery(browser, baseURL);
-    for (const suite of ['career', 'arena', 'review', 'online', 'battle3d', 'fusion', 'variants']) {
+    for (const suite of ['career', 'arena', 'review', 'online', 'battle3d', 'fusion', 'variants', 'cinema', 'training', 'advanced', 'journey']) {
       await require('./' + suite + '.cjs')(browser, baseURL);
       console.log('浏览器回归通过', suite);
     }

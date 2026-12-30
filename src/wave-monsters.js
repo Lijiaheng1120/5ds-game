@@ -260,7 +260,7 @@
             if (this.atk(vs) + this.duelBonus(vs, c, this.current !== p) >= (c.id === 'p70083723' ? 2000 : 1900)) return true;
             break;
           case 'p23421244': if (this.handZero(p) && c.pos === 'atk') return true; break;
-          case 'p69526976': if (this.level(vs) <= this.level(c)) return true; break;
+          case 'p69526976': if (this.level(vs) > 0 && this.level(vs) <= this.level(c)) return true; break;
           case 'p52824910': if (this.atk(vs) === this.atk(c)) return true; break;
         }
       }
@@ -323,7 +323,7 @@
           if (m.id === 'p64379261') await this.gTrig(m, 'rockSummon');
         }
       }
-      if (how === 'special') await onSpecial(this, p);
+      if (how === 'special' || how === 'xyz' || how === 'ritual') await onSpecial(this, p);
     };
     D.gTrig = async function (c, on, ctx) {
       const ok = await base.gTrig.call(this, c, on, ctx);
@@ -400,8 +400,8 @@
     banishGY: (d, p) => d.P(d.opp(p)).gy,
     extraGY: (d, p) => d.P(p).extra,
     forceExtra: (d, p) => d.P(d.opp(p)).extra,
-    level: (d, p, src) => both(d).filter((m) => d.level(m) + src.def.levelChange > 0 && d.level(m) + src.def.levelChange <= 12),
-    levelPair: (d) => both(d).filter((m) => d.level(m) < 12),
+    level: (d, p, src) => both(d).filter((m) => d.level(m) > 0 && d.level(m) + src.def.levelChange > 0 && d.level(m) + src.def.levelChange <= 12),
+    levelPair: (d) => both(d).filter((m) => d.level(m) > 0 && d.level(m) < 12),
     switch: (d) => both(d),
   };
   const field = (d) => d.allMonsters(0).concat(d.allMonsters(1));

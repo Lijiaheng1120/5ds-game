@@ -85,6 +85,7 @@
         if (e.canSynchro?.length) {
           add(i, '离开同调窗口', `离开主要阶段时可同调${[...new Set(e.canSynchro)].join('、')}。本回合没有第二主要阶段，可比较保留素材与同调后再攻击的收益。`);
         }
+        if (e.canAdvanced?.length) add(i, '保留召唤机会', `当时可以召唤${e.canAdvanced.join('、')}。比较保留现有怪兽与使用素材的收益。`);
         if (Report.leavingFusion(e, next)) {
           add(i, '离开融合窗口', `当时可以融合召唤${e.canFusion.join('、')}。本回合没有第二主要阶段，进入战斗前可以比较融合后的攻击力和现有攻击次数。`);
         } else if (!e.canSynchro?.length && (e.choice.normal || e.choice.skill)) {
@@ -95,6 +96,9 @@
         add(i, '未用直接攻击', `此时可直接攻击的怪兽合计 ${e.choice.direct} ATK。检查是否需要防范对方盖卡，实际伤害可能不同。`);
       } else if (e.actor === 0 && e.type === 'synchro' && e.message.includes('同调召唤！')) {
         add(i, '完成同调', `${e.message.replace(/^✨\s*/, '')}。对照之前的素材数量，看看这次换来的攻击力和效果。`);
+      } else if (e.actor === 0 && e.type === 'advanced') {
+        if (e.message.includes('超量召唤')) add(i, '完成超量', '留意叠放素材数量，每次发动效果都会取除素材。');
+        else add(i, '完成仪式', '对照仪式前后的手牌，检查是否保留了下回合的资源。');
       } else if (e.actor === 0 && Report.fusionEvent(e)) {
         add(i, '完成融合', `${e.message}。比较这次融合前后的手牌和场上怪兽数量，看看还剩哪些资源可以继续展开或防守。`);
       } else if (e.type === 'damage' && before && e.players) {
@@ -187,8 +191,10 @@
     function zone(c, i, st) {
       if (!c) return `<span class="rv-slot">${i + 1}</span>`;
       if (!c.id) return '<span class="rv-slot rv-back">盖卡</span>';
+      const info = c.materials != null ? `${+root.YGOCards.CARDS[c.id]?.rank} 阶 · 素材 ${+c.materials}`
+        : `★${+c.level} ${c.tuner ? '调整' : ''}`;
       const stat = st ? (c.faceUp ? '表侧' : '盖放') : `${c.faceUp ? (c.pos === 'def' ? '守' : '攻') : '盖'} ${c.pos === 'def' ? c.def : c.atk}`;
-      return `<span class="rv-slot rv-unit ${st ? 'rv-spell' : ''}">${!st ? `<small>★${+c.level} ${c.tuner ? '调整' : ''}</small>` : ''}<b>${esc(c.name)}</b><small>${esc(stat)}</small></span>`;
+      return `<span class="rv-slot rv-unit ${st ? 'rv-spell' : ''}">${!st ? `<small>${info}</small>` : ''}<b>${esc(c.name)}</b><small>${esc(stat)}</small></span>`;
     }
     function side(p, side, old) {
       const cards = (st) => `<div class="rv-zones">${Array.from({ length: 5 }, (_, i) => zone((st ? p.st : p.monsters)?.[i], i, st)).join('')}</div>`;

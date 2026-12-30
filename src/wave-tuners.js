@@ -190,13 +190,13 @@
     if (c && d.removeFrom(deck, c)) { d.toGY(c, '从卡组送墓'); d.shuffle(deck); }
   }
   function setLevel(d, c, n, permanent = false) {
-    if (!c || !d.zoneOf(c)) return;
+    if (!c || c.def.mtype === 'xyz' || !d.zoneOf(c)) return;
     if (permanent) c.lvSet = Math.max(1, n - (c.used.roadBonus || 0));
     else c.used.waveDelta = (c.used.waveDelta || 0) + n - d.level(c);
     d.log(c.def.name + ' 等级变为 ' + d.level(c) + ' 星');
   }
   async function tune(d, p, c, list, permanent = false, optional = false) {
-    const t = await pick(d, p, c.def.name + '：调整 1 只怪兽的等级', list, 'equip', optional);
+    const t = await pick(d, p, c.def.name + '：调整 1 只怪兽的等级', list.filter(x => x.def.mtype !== 'xyz'), 'equip', optional);
     if (!t) return false;
     const up = [{ label: '上升 1 星', value: 1 }];
     if (d.level(t) > 1) up.push({ label: '下降 1 星', value: -1 });
@@ -695,6 +695,7 @@
       for (const c of face(this, o, 'p23093604')) if (c.pos === 'def') await this.hurt(o, 1000, c.def.name);
     };
     D.level = function (c) {
+      if (c.def.mtype === 'xyz') return 0;
       if (c.id === 'p10591919' && c.pos === 'def' && live(this, c)) return 4;
       const n = base.level.call(this, c);
       return c.used?.waveDelta ? Math.max(1, n + c.used.waveDelta) : n;
@@ -736,7 +737,7 @@
         if (type === 'direct') {
           const p = this.controllerOf(c);
           if (p != null && (c.used.waveDirect || c.id === 'p30348744' || (c.id === 'p18724123' && this.handZero(p))
-            || (c.id === 'p90311614' && this.faceUpMonsters(p).every(x => this.level(x) <= 2))
+            || (c.id === 'p90311614' && this.faceUpMonsters(p).every(x => this.level(x) > 0 && this.level(x) <= 2))
             || (morph(c) && face(this, p, 'p48381268').some(x => x.pos === 'atk')))) return true;
         }
       }

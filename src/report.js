@@ -10,6 +10,7 @@
     const monster = c.def.kind === 'monster';
     return { id: c.id, name: c.def.name, pos: c.pos, faceUp: !!c.faceUp,
       atk: monster ? d.atk(c) : null, def: monster ? d.defv(c) : null, level: monster ? d.level(c) : null,
+      ...(c.def.mtype === 'xyz' ? { materials: c.overlay?.length || 0 } : {}),
       tuner: monster && (!!c.def.tuner || c.tunerTurn === d.turn) };
   }
   function playerState(d, p, me) {
@@ -21,6 +22,7 @@
   }
   function classify(message) {
     if (/获胜|LP 归零|卡组抽空/.test(message)) return 'result';
+    if (/，(超量|仪式)召唤「/.test(message)) return 'advanced';
     if (/同调召唤|调和！/.test(message)) return 'synchro';
     if (/融合召唤[「！]/.test(message)) return 'fusion';
     if (/受到 \d+ 点伤害/.test(message)) return 'damage';
@@ -33,7 +35,7 @@
     return 'info';
   }
   function important(type, message) {
-    if (['result', 'synchro', 'fusion', 'damage', 'remove'].includes(type) || message.includes('融合召唤')) return true;
+    if (['result', 'synchro', 'fusion', 'advanced', 'damage', 'remove'].includes(type) || message.includes('融合召唤')) return true;
     const m = message.match(/受到 (\d+) 点伤害/); return !!(m && +m[1] >= 1500);
   }
   function capture(d, me, message) {
@@ -70,6 +72,11 @@
         e.choice.skill = !!d.canUseSkill(me);
         const targets = fusionTargets(d, me);
         if (targets.length) e.canFusion = targets;
+        const advanced = d.xyzOptions(me).map(o => o.sc.def.name);
+        const spells = pl.hand.concat(pl.st.filter(c => c && !c.faceUp));
+        if (spells.some(c => c.id === 'tide_circle' && d.canActivateSpell(me, c)))
+          advanced.push(...d.ritualOptions(me).map(o => o.sc.def.name));
+        if (advanced.length) e.canAdvanced = advanced;
       }
       if (d.phase === 'battle') {
         const direct = pl.monsters.filter((c) => c && d.canAttack(me, c) && d.attackTargets(me, c).includes('direct'));
@@ -87,6 +94,8 @@
     function slot(c) {
       if (!c) return 0;
       const data = [c.id, c.pos === 'def' ? 1 : 0, +c.faceUp, c.atk, c.def, c.level, +c.tuner];
+      // 保留旧版七列。超量怪兽额外保存当时的素材数量，避免写入隐藏的卡片。
+      if (c.materials != null) data.push(c.materials);
       const key = JSON.stringify(data);
       if (!refs.has(key)) { refs.set(key, cards.length); cards.push(data); }
       return refs.get(key);
@@ -117,7 +126,7 @@
     const values = Array(38).fill(0);
     const names = [report.mine, report.opp];
     const cards = frames.cards.map((c) => c && ({ id: c[0], name: c[0] ? CARDS[c[0]]?.name || '未知卡' : '盖卡',
-      pos: c[1] ? 'def' : 'atk', faceUp: !!c[2], atk: c[3], def: c[4], level: c[5], tuner: !!c[6] }));
+      pos: c[1] ? 'def' : 'atk', faceUp: !!c[2], atk: c[3], def: c[4], level: c[5], tuner: !!c[6], ...(c.length === 8 ? { materials: c[7] } : {}) }));
     const area = (k) => values.slice(k, k + 5).map((ref) => cards[ref] || null);
     return frames.early.concat(recent).map((e, i) => {
       const changes = frames.rows[i];
@@ -220,7 +229,7 @@
       storyId: opts.storyId, mode: opts.mode || (opts.storyId ? 'story' : 'free'), riding: !!opts.riding, frames,
       ...(opts.performance ? { performance: opts.performance } : {}),
       decks: opts.deck && opts.oppDeck ? [snapshotDeck(opts.deck), snapshotDeck(opts.oppDeck)] : undefined,
-      hard: !!opts.hard, seed: opts.seed, first: opts.first, oppLP: opts.oppLP, events: clean, totalEvents: all.length, insights: analysis };
+      hard: !!opts.hard, seed: opts.seed, first: opts.first, oppLP: opts.oppLP, myLP: opts.myLP, events: clean, totalEvents: all.length, insights: analysis };
     // 回合分组由事件推导，不在 localStorage 中重复存储同一组快照。
     Object.defineProperty(report, 'turnGroups', { value: groupTurns(clean) });
     return report;

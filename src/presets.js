@@ -47,7 +47,7 @@
   async function destroy(d, p, src, list) {
     const targets = list.filter((x) => x && d.zoneOf(x));
     if (!targets.length || await d.destroyNegated(p, src.def.name, src, targets.filter((x) => d.controllerOf(x) !== p).length)) return;
-    for (const x of targets) if (!d.over()) await d.kill(x, '被「' + src.def.name + '」破坏');
+    for (const x of targets) if (!d.over()) await d.killBy(p, x, '被「' + src.def.name + '」破坏');
   }
   function vataMaterials(d, p, src) {
     const pl = d.P(p);
@@ -253,7 +253,7 @@
         await search(this, p, wind, (x) => isBW(x) && x.def.atk < this.atk(c));
       }
     }
-    if (how === 'special' && this.level(c) <= 4) {
+    if (how === 'special' && this.level(c) > 0 && this.level(c) <= 4) {
       for (const side of this.players) {
         const wolf = side.hand.find((x) => x.id === 'p293542');
         if (wolf && this.freeZone(side.idx) >= 0 && await this.yesNo(side.idx, '4 星以下怪兽特召，特召手牌的 T.G.狼人？')) {
@@ -399,7 +399,7 @@
         await revive(this, side.idx, c, (x) => x.id === 'p66818682');
       }
       for (const c of face(this, side.idx, 'p84815190')) {
-        const list = side.gy.filter((x) => selectable(x) && this.level(x) <= 9);
+        const list = side.gy.filter((x) => selectable(x) && this.level(x) > 0 && this.level(x) <= 9);
         const t = await pick(this, side.idx, '鲜花之女男爵：回到额外卡组并复活墓地的怪兽？', list, 'revive', true);
         if (t) { await this.gBounce(c); await summon(this, side.idx, t, side.gy); }
       }

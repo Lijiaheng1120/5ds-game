@@ -3,7 +3,9 @@
   // 动画演出：引擎每个关键步骤 await duel.fx(ev)，这里播放对应动画后再继续结算
   function createFx(env) {
     const layer = env.layer;
-    const S = () => env.speed();
+    const cinema = root.DuelCinema;
+    const S = () => env.speed() * (cinema.prefs.mode === 'compact' ? .33 : 1);
+    const steady = () => cinema.prefs.steady || root.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const wait = (ms) => new Promise((r) => setTimeout(r, Math.max(0, ms * S())));
     const A = (el, kf, ms, opt) => {
       if (!el || !el.animate) return Promise.resolve();
@@ -27,6 +29,7 @@
     }
     const baseT = (el) => { const t = getComputedStyle(el).transform; return t && t !== 'none' ? t : ''; };
     function shake(px) {
+      if (steady()) return;
       const b = env.boardEl(); px = px || 8;
       return A(b, [{ transform: 'translate(0,0)' }, { transform: `translate(${-px}px,${px / 2}px)` }, { transform: `translate(${px}px,${-px / 2}px)` },
         { transform: `translate(${-px / 2}px,${px / 3}px)` }, { transform: 'translate(0,0)' }], 320, { fill: 'none' });
@@ -62,6 +65,13 @@
       const step = (ms * S()) / n;
       for (let i = 1; i <= n; i++) { el.textContent = text.slice(0, i); if (step > 2) await new Promise((r) => setTimeout(r, step)); }
     }
+    async function arrival(ev, how) {
+      const {d, card, materials} = ev;
+      const data = { attacker:card.def, summon:how, materials, speed:S(),
+        av:d.atk(card), dv:d.defv(card), mine:env.isMine(ev.p ?? d.controllerOf(card)) };
+      if (!cinema.cinematic(data)) return false;
+      return root.Duel3D.play(data);
+    }
 
     const H_ = {
       async turn(ev) { const mine = env.isMine(ev.p); await banner(mine ? '你的回合' : '对手的回合', `第 ${ev.d.turn} 回合 · ${ev.d.P(ev.p).name}`, mine ? '' : 'red'); },
@@ -88,16 +98,21 @@
         if (ev.card.faceUp) env.showPreview(ev.card);
         const r = el.getBoundingClientRect(), p = center(r), base = baseT(el);
         if (ev.how === 'set') {
+          cinema.sound('flip');
           await A(el, [{ transform: `${base} translateY(-40px)`, opacity: 0 }, { transform: base, opacity: 1 }], 300, { fill: 'none' });
           return;
         }
-        const color = ev.how === 'tribute' ? '#f2c14e' : ev.how === 'fusion' ? '#ce8bff' : ev.how === 'synchro' ? '#ffffff' : '#9fe8ff';
+        if (ev.card.faceUp && await arrival(ev, ev.how)) {
+          burst(p.x,p.y,200,'#bbebff'); return;
+        }
+        cinema.sound('summon');
+        const color = ({tribute:'#f2c14e',fusion:'#ce8bff',synchro:'#ffffff',xyz:'#ffca62',ritual:'#69eeff'})[ev.how] || '#9fe8ff';
         if (ev.how === 'tribute') {
           const pil = add('fx-pillar', null, { left: p.x + 'px', width: '160px', background: 'linear-gradient(90deg, transparent, rgba(255,210,110,.8), transparent)' });
           A(pil, [{ opacity: 0 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }], 800).then(() => pil.remove());
         }
         const label = add('abs', `<div style="font-weight:900;font-size:20px;color:#fff;text-shadow:0 0 10px ${color},0 0 3px #000;white-space:nowrap">${
-          { normal: '通常召唤', tribute: '上级召唤', special: '特殊召唤', fusion: '融合召唤', synchro: '同调召唤' }[ev.how] || '召唤'}！</div>`, { left: p.x + 'px', top: (r.top - 8) + 'px' });
+          cinema.summons[ev.how] || '通常召唤'}！</div>`, { left: p.x + 'px', top: (r.top - 8) + 'px' });
         A(label, [{ transform: 'translate(-50%,0)', opacity: 0 }, { transform: 'translate(-50%,-14px)', opacity: 1, offset: 0.3 }, { transform: 'translate(-50%,-30px)', opacity: 0 }], 1000).then(() => label.remove());
         burst(p.x, p.y, 220, color); sparks(p.x, p.y, 10, color, 100);
         await A(el, [{ transform: `${base} perspective(700px) translateY(-90px) translateZ(130px) rotateX(-22deg) rotateY(16deg) scale(1.9)`, opacity: 0, filter: 'brightness(3)' },
@@ -144,6 +159,12 @@
 
       async synchro(ev) {
         const d = ev.d, mats = ev.materials, sc = ev.card;
+        env.showPreview(sc);
+        const how = mats.length ? 'synchro' : 'special';
+        if (await arrival(ev, how)) return;
+        cinema.sound('appear');
+        if (!mats.some(m=>m.def.tuner) || cinema.prefs.mode === 'compact' || steady())
+          return banner(cinema.summons[how], sc.def.name, 'gold');
         const red = sc.id === 'red_dragon' || sc.id === 'exploder';
         const dim = add('dim'); A(dim, [{ opacity: 0 }, { opacity: 1 }], 350);
         const board = env.boardEl();
@@ -259,6 +280,7 @@
           attacker: a.def, target: tgt?.def, mine: env.isMine(ev.p), speed: S(),
           av: ev.av, tv: ev.tv, defending: ev.defending,
         })) return;
+        cinema.sound('fire');
         const ael = env.getEl(a.uid); if (!ael) return;
         const ar = ael.getBoundingClientRect(), ap = center(ar);
         const tel = tgt ? env.getEl(tgt.uid) : null;
@@ -271,6 +293,7 @@
         await A(clone, [{ transform: 'perspective(800px) translate(0,0) translateZ(0) rotateX(0) scale(1)' },
           { transform: `perspective(800px) translate(${-dx * 0.08}px,${-dy * 0.08}px) translateZ(55px) rotateX(-8deg) scale(1.12)`, offset: 0.35 },
           { transform: `perspective(800px) translate(${dx}px,${dy}px) translateZ(120px) rotateX(6deg) scale(1.2)` }], 420, { easing: 'ease-in' });
+        cinema.sound('impact');
         burst(tp.x, tp.y, 240, '#ffd56a'); sparks(tp.x, tp.y, 16, '#ffb04a', 140); shake(tgt ? 8 : 12);
         if (tgt) {
           const tv = ev.tv ?? (tgt.pos === 'atk' ? d.atk(tgt) : d.defv(tgt));
@@ -343,6 +366,7 @@
       if (S() <= 0) return;
       const h = H_[ev.type];
       if (!h) return;
+      if (ev.type !== 'summon') cinema.sound(ev.type);
       env.rerender();
       ev.d = duel;
       await h(ev);
