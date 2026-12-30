@@ -43,7 +43,7 @@
       this.endReason = '';
       this.pendingReturn = [];
       this.tempBanish = [];
-      this.stats = [0, 1].map(() => ({ synchros: [], summoned: [], kills: 0, traps: 0, spells: 0, dmg: {}, best: 0 }));
+      this.stats = [0, 1].map(() => ({ synchros: [], fusions: [], summoned: [], kills: 0, traps: 0, spells: 0, dmg: {}, best: 0 }));
       this.battleOver = false;
       this.riding = opts.riding === true;
       this.players = opts.decks.map((d, i) => {
@@ -260,6 +260,8 @@
       c.faceUp = pos !== 'set';
       c.summonTurn = this.turn; c.summonKind = kind; c.attacks = 0; c.posChanged = false;
       if (kind !== 'return' && this.stats && !this.sim) this.stats[p].summoned.push(c.id);
+      if (kind !== 'return' && pos !== 'set' && c.owner === p && this.stats && !this.sim)
+        (this.stats[p].faceUpSummons ||= []).push(c.id);
       return true;
     }
     controllerOf(c) { const z = this.zoneOf(c); return z ? z.p : null; }

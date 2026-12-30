@@ -18,8 +18,8 @@ const hand = (d, p, id) => d.P(p).hand.find((c) => c.id === id);
 const mon = (d, p, id) => d.P(p).monsters.find((c) => c && c.id === id);
 const extra = (d, p, id) => d.P(p).extra.find((c) => c.id === id);
 
-test('10关教程：固定牌序、固定先后攻与固定局面可以重复构造', async () => {
-  assert.equal(TUTORIALS.length, 10);
+test('12关教程：固定牌序、固定先后攻与固定局面可以重复构造', async () => {
+  assert.equal(TUTORIALS.length, 12);
   for (let i = 0; i < TUTORIALS.length; i++) {
     const { d, t } = await open(i);
     assert.equal(d.current, t.first, `${t.id} 先后攻`);
@@ -121,4 +121,42 @@ test('教程7～8放弃唯一响应窗口后能及时重试', async () => {
     assert.equal(t.check(d), false);
     assert.equal(t.expired(d), true);
   }
+});
+
+test('融合基础课可直接进入，用技能取卡后成功融合才能解锁下一关', async () => {
+  const P = require('../src/progress');
+  P.reset();
+  assert.equal(P.tutorialUnlocked(9, TUTORIALS), false);
+  assert.ok(P.tutorialUnlocked(10, TUTORIALS));
+  assert.equal(P.tutorialUnlocked(11, TUTORIALS), false);
+  const { d, t } = await open(10);
+  assert.equal(t.id, 'fusion-basic');
+  assert.deepEqual(d.trainingOptions(0).map(o => [o.material.id, o.spell.id]), [['p58932615', 'p24094653']]);
+  assert.ok((await d.useSkill(0)).ok);
+  assert.ok(!t.check(d));
+  assert.ok((await d.activateSpell(0, hand(d, 0, 'p24094653').uid)).ok);
+  assert.ok(t.check(d));
+  assert.deepEqual(d.stats[0].fusions, ['p35809262']);
+  assert.equal(P.clearTutorial(t.id, t.reward).gems, t.reward);
+  assert.equal(P.clearTutorial(t.id, t.reward).gems, 0);
+  assert.ok(P.tutorialUnlocked(11, TUTORIALS));
+  assert.equal(P.stat('fusions'), 0);
+});
+
+test('融合进阶残局须在本回合依次完成两次融合，过期可重试', async () => {
+  const { d, t } = await open(11);
+  assert.equal(t.id, 'puzzle-fusion');
+  const cast = async duel => assert.ok((await duel.activateSpell(0, hand(duel, 0, 'p24094653').uid)).ok);
+  await cast(d);
+  assert.ok(!t.check(d));
+  await d.endTurn();
+  assert.ok(t.expired(d));
+  assert.ok(!t.check(d));
+  const { d: retry } = await open(11);
+  assert.ok(!t.expired(retry));
+  await cast(retry);
+  await cast(retry);
+  assert.deepEqual(retry.stats[0].fusions, ['p35809262', 'p25366484']);
+  assert.ok(mon(retry, 0, 'p25366484'));
+  assert.ok(t.check(retry));
 });

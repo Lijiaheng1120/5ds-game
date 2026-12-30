@@ -32,7 +32,7 @@
     return ['race', 'attr', 'arch', 'mtype'].every(k => !rule[k] || c[k] === rule[k]);
   }
   const dark = 'p94820406', bond = 'p37630732';
-  function options(d, p, spell) {
+  function options(d, p, spell, inspect) {
     const pl = d.P(p), fromDeck = spell === ref;
     if (pl.redFusionTurn === d.turn || (fromDeck && pl.lastSummonTurn === d.turn)) return [];
     const field = d.allMonsters(p);
@@ -49,7 +49,9 @@
       let rules = def.fusionGroups || ids.map(id => ({ id }));
       if (sc.id === dragoon && !fromDeck) rules = [{ id: dm }, { dragonEffectOrRed: true }];
       const combos = [], seen = new Set();
+      let matched = 0;
       function select(chosen) {
+        if (inspect) matched = Math.max(matched, chosen.length);
         if (chosen.length === rules.length) {
           if (!space && !chosen.some(x => field.includes(x))) return;
           const key = chosen.map(x => x.id + origin(x)).sort().join(',');
@@ -67,23 +69,54 @@
         }
       }
       select([]);
+      if (inspect) inspect(sc, rules, matched, combos.length);
       if (combos.length) result.push({ sc, combos, origin });
     }
     return result;
   }
+  // 用结算时的同一套素材匹配规则解释当前窗口。只返回我方额外目标和所需卡名。
+  function guide(d, p, card, cards) {
+    const pl = d.P(p), spell = card.id;
+    if (![poly, ref, dark, bond].includes(spell) || (!pl.hand.includes(card) && !pl.st.includes(card))) return null;
+    const lines = [];
+    let reason = '';
+    if (d.phase !== 'main' || d.current !== p) reason = '需要在我方主要阶段发动。';
+    else if (d.barrierActive('fusion')) reason = '次元障壁正在封锁融合召唤，请等到下一回合。';
+    else if (pl.redFusionTurn === d.turn) reason = '这回合已使用真红眼结合，不能再进行其他融合召唤。';
+    else if (spell === ref && pl.lastSummonTurn === d.turn)
+      reason = '本回合已经召唤过怪兽。下回合请在通常召唤或特殊召唤前发动真红眼结合。';
+    else if (pl.hand.includes(card) && d.freeZone(p, 'st') < 0) reason = '没有空的魔法陷阱区。';
+    if (reason) return { reason, lines };
+    const label = r => r.id ? cards[r.id].name : r.dragonEffectOrRed ? '真红眼黑龙或龙族效果怪兽'
+      : ({ 'Ancient Gear': '古代机械怪兽', 'Destiny HERO': '命运英雄怪兽', Ojama: '扰乱怪兽' })[r.arch] || '暗属性效果怪兽';
+    options(d, p, spell, (sc, rules, matched, count) => {
+      const missing = rules[matched];
+      const state = count ? '可召唤' : missing ? '还需要「' + label(missing) + '」'
+        : '没有空位，需要用场上怪兽作素材';
+      lines.push({ target: sc.def.name, materials: rules.map(label), state, ready: count > 0 });
+    });
+    if (!lines.length) reason = '额外卡组中没有能用这张魔法召唤的融合怪兽。';
+    else if (!lines.some(x => x.ready)) reason = lines[0].state;
+    const source = spell === ref ? '可从我方手牌、场上和卡组选素材。' : '可从我方手牌和场上选素材。';
+    return { reason, lines, source };
+  }
   async function resolve(d, p, spell) {
-    const pl = d.P(p);
     const choices = options(d, p, spell);
     if (!choices.length || d.over()) return;
     const index = choices.length === 1 ? 0 : await d.ask1(p, '选择融合怪兽',
-      choices.map(({ sc }, value) => ({ value, card: sc, label: sc.def.name + ' · ATK ' + sc.def.atk })), false, { kind: 'fusion' });
+      choices.map(({ sc }, value) => ({ value, card: sc, label: sc.def.name + ' · ATK ' + sc.def.atk })), false, { kind: 'fusion', fusionSpell: spell });
     if (!choices[index]) return;
     const { sc, combos, origin } = choices[index];
     const i = combos.length === 1 ? 0 : await d.ask1(p, '选择「' + sc.def.name + '」的融合素材',
       combos.map((group, value) => ({ value, label: group.map(x => '【' + origin(x) + '】' + x.def.name).join(' ＋ ') })),
-      false, { kind: 'fusionMaterials' });
+      false, { kind: 'fusionMaterials', fusionCard: sc, groups: combos });
     const mats = combos[i];
     if (!mats) return;
+    await completeFusion(d, p, spell, sc, mats);
+  }
+  // 实战与 AI 的独立副本共用同一结算。sc 和 mats 均来自各自对局的合法融合选项。
+  async function completeFusion(d, p, spell, sc, mats) {
+    const pl = d.P(p);
     const normals = mats.filter(x => x.def.mtype === 'normal').length;
     let shuffle = false;
     for (const x of mats) {
@@ -94,6 +127,7 @@
     if (shuffle) d.shuffle(pl.deck);
     d.removeFrom(pl.extra, sc);
     if (!d.place(p, sc, 'atk', 'fusion')) { pl.extra.push(sc); return; }
+    if (d.stats && !d.sim) d.stats[p].fusions.push(sc.id);
     sc.fusionNormals = normals;
     if (pl.trainingTurn === d.turn && pl.trainingTarget === sc.id) {
       pl.trainingTarget = null;
@@ -149,6 +183,6 @@
       return beginTurn.call(this, first);
     };
   }
-  const api = { add, decks, configure, install, fitsFusion };
+  const api = { add, decks, configure, install, fitsFusion, completeFusion, guide };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.ThemeFusion = api;
 })(globalThis);

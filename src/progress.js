@@ -151,6 +151,9 @@
     { id: 'syn1', name: '初次调和', desc: '同调召唤 1 次', stat: 'synchros', goal: 1, gems: 50 },
     { id: 'syn20', name: '同调高手', desc: '累计同调召唤 20 次', stat: 'synchros', goal: 20, gems: 200 },
     { id: 'syn100', name: '加速同调', desc: '累计同调召唤 100 次', stat: 'synchros', goal: 100, gems: 600 },
+    { id: 'fusion1', name: '初次融合', desc: '融合召唤 1 次', stat: 'fusions', goal: 1, gems: 50 },
+    { id: 'fusion20', name: '融合高手', desc: '累计融合召唤 20 次', stat: 'fusions', goal: 20, gems: 200 },
+    { id: 'fusion100', name: '融合大师', desc: '累计融合召唤 100 次', stat: 'fusions', goal: 100, gems: 600 },
     ...Object.entries(SIG).map(([id, n]) => ({ id: 'sig_' + id, name: `召唤${n}`, desc: `在决斗中召唤「${n}」`, stat: 'sig_' + id, goal: 1, gems: 150 })),
     { id: 'burst', name: '一击必杀', desc: '一个回合内给对手造成 3000 以上伤害', stat: 'bestTurnDamage', goal: 3000, gems: 200, max: true },
     { id: 'perfect', name: '完美决斗', desc: '在 LP 一点没少的情况下获胜', stat: 'perfects', goal: 1, gems: 300 },
@@ -191,17 +194,18 @@
   const object = (x) => x && typeof x === 'object' && !Array.isArray(x) ? x : {};
   function careerState(old, stats) {
     const c = object(old), day = object(c.daily);
-    const legacyXP = nat(stats.duels) * 20 + nat(stats.wins) * 25 + nat(stats.hardWins) * 15 + nat(stats.synchros) * 5;
+    const legacyXP = nat(stats.duels) * 20 + nat(stats.wins) * 25 + nat(stats.hardWins) * 15 + (nat(stats.synchros) + nat(stats.fusions)) * 5;
     return {
       xp: c.xp == null ? legacyXP : nat(c.xp), shards: c.shards == null ? 40 : nat(c.shards),
       title: typeof c.title === 'string' ? c.title : 'rookie', streak: nat(c.streak),
-      daily: { date: day.date, counts: object(day.counts), claimed: object(day.claimed) },
+      daily: { date: day.date, task: day.task, counts: object(day.counts), claimed: object(day.claimed) },
     };
   }
   const ACHIEVEMENTS = [
     ['rookie', '起跑线', '开启生涯', 'level', 1],
     ['first', '初露锋芒', '赢得对局', 'wins', 1],
     ['sync', '同调指挥', '累计同调召唤', 'synchros', 10],
+    ['fusion', '融合专家', '累计融合召唤', 'fusions', 10],
     ['combo', '连胜车手', '最高连胜', 'bestStreak', 3],
     ['craft', '铸卡师', '合成卡牌', 'crafted', 3],
     ['daily', '准点出发', '领取每日挑战奖励', 'dailyClaims', 6],
@@ -220,6 +224,7 @@
     ['sync', '累计同调召唤', 2], ['spells', '累计发动魔法', 3],
     ['kills', '累计破坏对手怪兽', 3], ['best', '单回合伤害达到', 2500],
     ['wins', '赢得任意对局', 1], ['traps', '累计发动陷阱', 2],
+    ['fusion', '累计融合召唤', 2],
   ];
   const dayOpp = ['yusei', 'jack', 'trudge', 'kiryu', 'aki', 'crow'];
   function dailyState(s, date) {
@@ -227,9 +232,14 @@
     const local = [y, String(m + 1).padStart(2, '0'), String(d).padStart(2, '0')].join('-');
     const index = Math.floor(Date.UTC(y, m, d) / 86400000);
     const oppKey = dayOpp[(index % dayOpp.length + dayOpp.length) % dayOpp.length];
-    const [key, goal, n] = dailyPool[(index % dailyPool.length + dailyPool.length) % dailyPool.length];
-    if (s.career.daily.date !== local) s.career.daily = { date: local, counts: {}, claimed: {} };
+    if (s.career.daily.date !== local) {
+      const task = dailyPool[(index % dailyPool.length + dailyPool.length) % dailyPool.length][0];
+      s.career.daily = { date: local, task, counts: {}, claimed: {} };
+    }
     const state = s.career.daily;
+    // 升级当天沿用旧版六项轮换，保留已完成或已领取的任务。
+    const [key, goal, n] = dailyPool.find(([id]) => id === state.task) || dailyPool[(index % 6 + 6) % 6];
+    state.task = key;
     const tasks = [
       ['duels', '完成 1 场对局', 1, 10, 20],
       [key, goal + ' ' + n + (key === 'best' ? ' 点' : ' 次'), n, 15, 30],
@@ -381,7 +391,7 @@
     },
     // 对局结束结算
     recordDuel(r, date = new Date(Date.now())) {
-      // r: { win, hard, myDeckKey, oppKey, custom, turns, lpLost, synchros:[ids], kills, traps, spells, bestTurnDamage, storyId }
+      // r: { win, hard, myDeckKey, oppKey, custom, turns, lpLost, synchros:[ids], fusions:[ids], kills, traps, spells, bestTurnDamage, storyId }
       const s = this.get();
       const beforeTitles = new Set(this.achievements().filter((x) => x.unlocked).map((x) => x.id));
       const today = this.daily(date), c = s.career, level = levelOf(c.xp).level;
@@ -398,7 +408,9 @@
         if (r.lpLost <= 0) this.bump('perfects');
         if (r.turns <= 5) this.bump('quickWins');
       }
-      this.bump('synchros', (r.synchros || []).length);
+      const sync = r.synchros?.length || 0, fusion = r.fusions?.length || 0;
+      this.bump('synchros', sync);
+      this.bump('fusions', fusion);
       for (const id of new Set([...(r.synchros || []), ...(r.summoned || [])])) if (SIG[id]) this.bump('sig_' + id);
       this.bump('kills', r.kills || 0);
       this.bump('traps', r.traps || 0);
@@ -406,17 +418,18 @@
       this.bump('bestTurnDamage', r.bestTurnDamage || 0, true);
       let story = null;
       if (r.storyId && r.win) story = this.clearStory(r.storyId);
-      s.history.unshift({ t: Date.now(), win: !!r.win, opp: r.oppKey, mine: r.myDeckKey, turns: r.turns });
+      const variant = r.report?.decks?.[0]?.variant;
+      s.history.unshift({ t: r.report?.time ?? Date.now(), win: !!r.win, opp: r.oppKey, mine: r.myDeckKey,
+        turns: r.turns, ...(variant ? { variant } : {}) });
       s.history = s.history.slice(0, 30);
       if (r.report) { s.replays.unshift(r.report); s.replays = s.replays.slice(0, 8); }
       c.streak = r.win ? c.streak + 1 : 0;
       this.bump('bestStreak', c.streak, true);
-      const sync = r.synchros?.length || 0;
-      const xp = 20 + (r.win ? (r.hard ? 40 : 25) : 0) + Math.min(4, sync) * 5;
+      const xp = 20 + (r.win ? (r.hard ? 40 : 25) : 0) + Math.min(4, sync + fusion) * 5;
       const shards = r.win ? (r.hard ? 12 : 8) : 4;
       c.xp += xp; c.shards += shards;
       const counts = c.daily.counts;
-      for (const [id, delta] of Object.entries({ duels: 1, wins: +!!r.win, sync, kills: r.kills, spells: r.spells, traps: r.traps,
+      for (const [id, delta] of Object.entries({ duels: 1, wins: +!!r.win, sync, fusion, kills: r.kills, spells: r.spells, traps: r.traps,
         featured: +(r.win && r.oppKey === today.oppKey) })) counts[id] = nat(counts[id]) + nat(delta);
       counts.best = Math.max(nat(counts.best), nat(r.bestTurnDamage));
       const profile = this.profile();
@@ -429,7 +442,7 @@
     },
     replays() { return this.get().replays || []; },
     replay(id) { return this.replays().find((r) => r.id === id) || null; },
-    tutorialUnlocked(i, list) { return i === 0 || !!this.get().tutorial[(list || [])[i - 1]?.id]; },
+    tutorialUnlocked(i, list) { return i === 0 || !!list?.[i]?.standalone || !!this.get().tutorial[list?.[i - 1]?.id]; },
     clearTutorial(id, reward) {
       const s = this.get(), first = !s.tutorial[id];
       s.tutorial[id] = (s.tutorial[id] || 0) + 1;

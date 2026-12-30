@@ -22,6 +22,7 @@
   function classify(message) {
     if (/获胜|LP 归零|卡组抽空/.test(message)) return 'result';
     if (/同调召唤|调和！/.test(message)) return 'synchro';
+    if (/融合召唤[「！]/.test(message)) return 'fusion';
     if (/受到 \d+ 点伤害/.test(message)) return 'damage';
     if (/攻击/.test(message)) return 'attack';
     if (/发动|技能/.test(message)) return 'activate';
@@ -32,7 +33,7 @@
     return 'info';
   }
   function important(type, message) {
-    if (['result', 'synchro', 'damage', 'remove'].includes(type) || message.includes('融合召唤')) return true;
+    if (['result', 'synchro', 'fusion', 'damage', 'remove'].includes(type) || message.includes('融合召唤')) return true;
     const m = message.match(/受到 (\d+) 点伤害/); return !!(m && +m[1] >= 1500);
   }
   function capture(d, me, message) {
@@ -42,6 +43,19 @@
     const type = classify(message), key = important(type, message);
     return { turn: d.turn, phase: d.phase, actor: d.current, actorName: d.P(d.current).name, type, important: key, message,
       canSynchro, players: [playerState(d, 0, me), playerState(d, 1, me)] };
+  }
+  // 只在实际操作前查验可发动的魔法，不把结算中暂时出现的组合当作机会。
+  // 不保存魔法和素材来源，重复的目标只显示一次。
+  function fusionTargets(d, me) {
+    const pl = d.P(me), targets = new Set(), used = new Set();
+    if (!pl.extra.some(c => c.def.mtype === 'fusion')) return [];
+    for (const c of pl.hand.concat(pl.st.filter(x => x && !x.faceUp))) {
+      if (used.has(c.id) || !c.def.fx?.some(f => f.t === 'act' && f.acts?.[0]?.a === 'fusion')) continue;
+      if (!d.canActivateSpell(me, c)) continue;
+      used.add(c.id);
+      for (const { sc } of d.fusionOptions(me, c.id)) targets.add(sc.def.name);
+    }
+    return [...targets];
   }
   // 在人类选择前记录当时真正可用的行动，手牌仅计数量。
   function decision(d, me, kind = 'action', chosen = false) {
@@ -54,6 +68,8 @@
       if (d.phase === 'main') {
         e.choice.normal = pl.hand.some((c) => d.canNormalSummon(me, c));
         e.choice.skill = !!d.canUseSkill(me);
+        const targets = fusionTargets(d, me);
+        if (targets.length) e.canFusion = targets;
       }
       if (d.phase === 'battle') {
         const direct = pl.monsters.filter((c) => c && d.canAttack(me, c) && d.attackTargets(me, c).includes('direct'));
@@ -126,6 +142,14 @@
     return [...map.values()].sort((a, b) => a.turn - b.turn);
   }
   function damageOf(e) { const m = e.message.match(/受到 (\d+) 点伤害/); return m ? +m[1] : 0; }
+  function fusionEvent(e) {
+    // 早期战报将融合归为普通召唤；障壁等“无法融合召唤”日志不能计入。
+    return e.type === 'fusion' || (e.type === 'summon' && e.message.includes('」融合召唤「'));
+  }
+  function leavingFusion(e, next) {
+    return e.phase === 'main' && Array.isArray(e.canFusion) && e.canFusion.length > 0 &&
+      next && (next.turn > e.turn || next.phase === 'end' || next.phase === 'battle');
+  }
   function insights(events, opts) {
     const turns = groupTurns(events), out = [];
     const mine = opts.me == null ? 0 : opts.me, win = !!opts.win;
@@ -134,17 +158,23 @@
     const biggest = mineDamage.sort((a, b) => damageOf(b) - damageOf(a))[0];
     const missed = turns.filter((t) => t.actor === mine && t.events.some((e) => e.canSynchro && e.canSynchro.length)
       && !t.events.some((e) => /同调召唤/.test(e.message)));
+    const skippedFusion = events.find((e, i) => e.actor === mine && leavingFusion(e, events[i + 1]));
     // 抽空失败等情况可能在胜负日志之后继续记录一条没有快照的效果文字。
     const final = events.slice().reverse().find((e) => e.type === 'result' && e.players?.[mine]);
     const fp = final?.players[mine];
     if (!win) {
       if (biggest && damageOf(biggest) >= 1500) out.push({ level: 'high', title: `第 ${biggest.turn} 回合承受 ${damageOf(biggest)} 伤害`, text: '这是本局最大的单次失血。回看该事件前的场面，检查是否应提前盖陷阱或改为守备表示。', turn: biggest.turn });
       if (missed.length) out.push({ level: 'mid', title: `有 ${missed.length} 个回合可同调但未同调`, text: `第 ${missed.map((t) => t.turn).join('、')} 回合曾满足同调素材。复盘当时是否有更好的同调目标，或确实需要保留素材。`, turn: missed[0].turn });
+      if (skippedFusion) out.push({ level: 'mid', title: `第 ${skippedFusion.turn} 回合离开主要阶段时仍可融合`,
+        text: `当时可召唤${skippedFusion.canFusion.join('、')}。回看双方场面，比较立即融合和保留素材的收益。`, turn: skippedFusion.turn });
       if (fp && fp.hand >= 4) out.push({ level: 'mid', title: `败北时仍有 ${fp.hand} 张手牌`, text: '回看这些手牌中是否有能立刻展开、解场或盖放的卡；如果都是高星或条件卡，则应调整卡组结构。' });
       if (Array.isArray(fp?.monsters) && !fp.monsters.some(Boolean)) out.push({ level: 'mid', title: '终局场上没有怪兽', text: '终局缺少怪兽。复盘是否应更早铺设防线；若致死来自效果伤害或可直接攻击怪兽，则应优先检查对应的无效与防护手段。' });
     } else {
-      const syn = events.filter((e) => e.actor === mine && e.type === 'synchro' && e.message.includes('同调召唤！')).length;
-      out.push({ level: 'good', title: `我方完成 ${syn} 次同调召唤`, text: '可以展开下方回合卡片，查看形成胜势的召唤与攻击顺序。' });
+      const syn = opts.synchros?.length ?? events.filter((e) => e.actor === mine && e.type === 'synchro' && e.message.includes('同调召唤！')).length;
+      const fusion = opts.fusions?.length ?? events.filter((e) => e.actor === mine && fusionEvent(e)).length;
+      const summary = [syn && `${syn} 次同调召唤`, fusion && `${fusion} 次融合召唤`].filter(Boolean);
+      out.push({ level: 'good', title: summary.length ? '我方完成 ' + summary.join('、') : '我方赢得决斗',
+        text: '可以展开下方回合卡片，查看形成胜势的召唤与攻击顺序。' });
     }
     if (opts.deck) {
       const a = Lab.analyze(opts.deck), bad = a.diagnostics.filter((d) => d.severity === 'error' || d.severity === 'warn').slice(0, 2);
@@ -156,7 +186,8 @@
   // 只复制开局时的原始牌表，不保存洗牌结果、实例属性或未公开的手牌。
   function snapshotDeck(deck) {
     if (!deck) return null;
-    return { name: deck.name, skill: deck.skill, ace: deck.ace, lp: deck.lp, main: deck.main.slice(), extra: deck.extra.slice() };
+    return { name: deck.name, skill: deck.skill, ace: deck.ace, lp: deck.lp, main: deck.main.slice(), extra: deck.extra.slice(),
+      ...(deck.variant ? { variant: deck.variant } : {}) };
   }
   function playableDeck(d) {
     if (!d || !Object.hasOwn(Cards.SKILLS, d.skill)
@@ -187,6 +218,7 @@
       mine: opts.mine || all[0]?.players?.[0]?.name || '', opp: opts.opp || all[0]?.players?.[1]?.name || '',
       myDeckKey: opts.myDeckKey || '', oppKey: opts.oppKey || '', custom: !!opts.custom,
       storyId: opts.storyId, mode: opts.mode || (opts.storyId ? 'story' : 'free'), riding: !!opts.riding, frames,
+      ...(opts.performance ? { performance: opts.performance } : {}),
       decks: opts.deck && opts.oppDeck ? [snapshotDeck(opts.deck), snapshotDeck(opts.oppDeck)] : undefined,
       hard: !!opts.hard, seed: opts.seed, first: opts.first, oppLP: opts.oppLP, events: clean, totalEvents: all.length, insights: analysis };
     // 回合分组由事件推导，不在 localStorage 中重复存储同一组快照。
@@ -204,6 +236,6 @@
     ];
     return finalize(events, { id: 'demo', win: false, reason: 'LP 归零', turns: 5, mine: '不动游星', opp: '杰克·阿特拉斯', me: 0, deck: Cards.DECKS.yusei, myDeckKey: 'yusei', oppKey: 'jack', hard: true, seed: 42 });
   }
-  const API = { capture, decision, steps, classify, groupTurns, insights, snapshotDeck, playableDeck, retryDecks, finalize, demo };
+  const API = { capture, decision, steps, classify, groupTurns, insights, fusionEvent, leavingFusion, snapshotDeck, playableDeck, retryDecks, finalize, demo };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.YGOReport = API;
 })(this);

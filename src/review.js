@@ -3,37 +3,54 @@
   const node = typeof module !== 'undefined' && module.exports;
   const Report = node ? require('./report') : root.YGOReport;
   const Progress = node ? require('./progress') : root.YGOProgress;
+  const variants = node ? require('./deck-variants') : root.DeckVariants;
   const KEY = 'ygo-review-v1';
   const phaseName = { setup: '开局', draw: '抽卡', main: '主要', battle: '战斗', end: '结束', over: '结算' };
 
   // 保留汇总项，不把胜率绑定到只有 8 场的战报缓存。
   function updateStats(rows, report) {
-    const key = report.myDeckKey || report.mine;
-    if (!key || report.practice || report.id === 'demo') return rows;
+    const id = report.myDeckKey || report.mine;
+    if (!id || report.practice || report.id === 'demo') return rows;
+    const variant = report.decks?.[0]?.variant || report.variant;
+    const match = node ? require('./matchup') : root.Matchup;
+    const key = match.keyFor(id, variant);
     let row = rows.find((r) => r.key === key);
     if (!row) {
       row = { key, name: report.mine || key, games: 0, wins: 0, hard: 0, hardWins: 0, turns: 0 };
       rows.push(row);
     }
-    if (report.mine) row.name = report.mine;
+    if (report.mine) row.name = variants.displayName(report.mine, variant);
     row.games++;
     row.wins += +!!report.win;
     row.turns += Number(report.turns) || 0;
     if (report.hard) { row.hard++; row.hardWins += +!!report.win; }
+    // 旧战绩没有先后攻和起手信息。每项单独累计分母，不把缺失记录当作失败。
+    if (report.performance) {
+      const m = row.metrics ||= { first: 0, firstWins: 0, second: 0, secondWins: 0, ace: 0, aceGames: 0, opening: 0, openingGames: 0 };
+      if (report.first === 0 || report.first === 1) {
+        const order = report.first ? 'second' : 'first';
+        m[order]++; m[order + 'Wins'] += +!!report.win;
+      }
+      for (const label of ['ace', 'opening']) {
+        if (typeof report.performance[label] !== 'boolean') continue;
+        m[label + 'Games']++; m[label] += +report.performance[label];
+      }
+    }
     return rows;
   }
   function statistics(skipLatest = false) {
     try {
       const data = JSON.parse(Progress.storage.getItem(KEY));
-      if (data?.v === 1 && Array.isArray(data.rows) && data.rows.every((r) => r && typeof r.key === 'string'
-        && [r.games, r.wins, r.hard, r.hardWins, r.turns].every((n) => Number.isSafeInteger(n) && n >= 0))) return data;
+      const schema = node ? require('./review-schema') : root.YGOReviewSchema;
+      if (schema.validStats(data)) return data;
     } catch (_) { /* 旧版或损坏的汇总可由最近历史恢复 */ }
     const rows = [], names = new Map(Progress.replays().map((r) => [r.myDeckKey, r.mine]));
     const history = (Progress.get().history || []).slice(skipLatest ? 1 : 0);
     for (const r of history) {
       if (!r?.mine) continue;
       const report = Progress.replays().find((x) => x.myDeckKey === r.mine && x.time === r.t);
-      updateStats(rows, { ...r, myDeckKey: r.mine, mine: names.get(r.mine) || r.mine, hard: report?.hard });
+      updateStats(rows, { ...r, myDeckKey: r.mine, mine: names.get(r.mine) || r.mine, hard: report?.hard,
+        decks: report?.decks, first: report?.first, performance: report?.performance });
     }
     return { v: 1, rows, imported: history.length };
   }
@@ -67,7 +84,10 @@
       } else if (e.choice && e.phase === 'main' && (ends || next?.phase === 'battle')) {
         if (e.canSynchro?.length) {
           add(i, '离开同调窗口', `离开主要阶段时可同调${[...new Set(e.canSynchro)].join('、')}。本回合没有第二主要阶段，可比较保留素材与同调后再攻击的收益。`);
-        } else if (e.choice.normal || e.choice.skill) {
+        }
+        if (Report.leavingFusion(e, next)) {
+          add(i, '离开融合窗口', `当时可以融合召唤${e.canFusion.join('、')}。本回合没有第二主要阶段，进入战斗前可以比较融合后的攻击力和现有攻击次数。`);
+        } else if (!e.canSynchro?.length && (e.choice.normal || e.choice.skill)) {
           const left = [e.choice.normal && '通常召唤', e.choice.skill && '角色技能'].filter(Boolean);
           add(i, '保留资源', `转入下一阶段前仍能使用${left.join('、')}。若下回合需要防守，可比较现在展开和留牌的风险。`);
         }
@@ -75,6 +95,8 @@
         add(i, '未用直接攻击', `此时可直接攻击的怪兽合计 ${e.choice.direct} ATK。检查是否需要防范对方盖卡，实际伤害可能不同。`);
       } else if (e.actor === 0 && e.type === 'synchro' && e.message.includes('同调召唤！')) {
         add(i, '完成同调', `${e.message.replace(/^✨\s*/, '')}。对照之前的素材数量，看看这次换来的攻击力和效果。`);
+      } else if (e.actor === 0 && Report.fusionEvent(e)) {
+        add(i, '完成融合', `${e.message}。比较这次融合前后的手牌和场上怪兽数量，看看还剩哪些资源可以继续展开或防守。`);
       } else if (e.type === 'damage' && before && e.players) {
         const lost = before[0].lp - e.players[0].lp;
         if (lost >= 1000) add(i, '防线受损', `我方 LP 从 ${before[0].lp} 降至 ${e.players[0].lp}。回看攻击前的表示形式和可用响应。`);
@@ -86,6 +108,14 @@
   function open(ctx, report) {
     const { root: el } = ctx, esc = root.YGOView.esc;
     if (!report) {
+      const breakdown = m => {
+        if (!m) return '';
+        const stat = (label, n, total) => total ? `${label} ${root.Matchup.pct(n, total)}（${n}/${total}）` : '';
+        const order = [stat('先攻胜率', m.firstWins, m.first), stat('后攻胜率', m.secondWins, m.second)];
+        const opening = [stat('王牌登场', m.ace, m.aceGames), stat('起手可召唤', m.opening, m.openingGames)];
+        return [order, opening].map(row => row.filter(Boolean).join(' · ')).filter(Boolean)
+          .map(text => `<small>${esc(text)}</small>`).join('');
+      };
       const reports = Progress.replays(), data = statistics(), rows = deckStats(data.rows);
       const names = new Map(ctx.decks().map(({ key, deck }) => [key, deck.name]));
       const games = rows.reduce((n, r) => n + r.games, 0), wins = rows.reduce((n, r) => n + r.wins, 0);
@@ -93,11 +123,11 @@
         <header class="rv-head"><div><small>DUEL REVIEW</small><h1>对局与胜率</h1></div>
         <div class="rv-total"><b>${games ? Math.round(wins / games * 100) + '%' : '—'}</b> ${wins} 胜 / ${games} 局</div></header>
         <div class="rv-columns"><section class="rv-panel"><h2>逐步回放</h2><p>最近 8 局，点击选择对局。</p>
-        ${reports.map((r, i) => `<button class="rv-match" data-match="${i}"><span class="${r.win ? 'rv-win' : 'rv-loss'}">${r.win ? '胜' : '负'}</span><span><b>${esc(r.mine)} vs ${esc(r.opp)}</b><small>${esc(new Date(r.time).toLocaleString())} · ${+r.turns} 回合 · ${r.hard ? '困难' : '普通'}${r.riding ? ' · 骑乘' : ''}</small></span><span>›</span></button>`).join('') ||
+        ${reports.map((r, i) => `<button class="rv-match" data-match="${i}"><span class="${r.win ? 'rv-win' : 'rv-loss'}">${r.win ? '胜' : '负'}</span><span><b>${esc(variants.displayName(r.mine, r.decks?.[0]?.variant))} vs ${esc(variants.displayName(r.opp, r.decks?.[1]?.variant))}</b><small>${esc(new Date(r.time).toLocaleString())} · ${+r.turns} 回合 · ${r.hard ? '困难' : '普通'}${r.riding ? ' · 骑乘' : ''}</small></span><span>›</span></button>`).join('') ||
           '<p>完成自由或剧情对战后，可在这里逐步查看实战场面。</p><button id="rvDemo">查看演示回放</button>'}
         </section><section class="rv-panel"><h2>卡组表现</h2><p>按已完成的对局累计，不含练习。${data.imported ? '含升级前保留的历史，难度未知时不计入困难场次。' : ''}</p>
         ${rows.map((r) => `<article class="rv-score"><b>${esc(names.get(r.key) || r.name)}</b><strong>${r.rate}%</strong>
-          <div><i style="width:${r.rate}%"></i></div><small>${r.wins} 胜 / ${r.games} 局 · 平均 ${r.average} 回合 · 困难 ${r.hardRate == null ? '—' : r.hardRate + '%（' + r.hard + ' 局）'}</small></article>`).join('') || '<p>暂无已完成的对局。</p>'}
+          <div><i style="width:${r.rate}%"></i></div><small>${r.wins} 胜 / ${r.games} 局 · 平均 ${r.average} 回合 · 困难 ${r.hardRate == null ? '—' : r.hardRate + '%（' + r.hard + ' 局）'}</small>${breakdown(r.metrics)}</article>`).join('') || '<p>暂无已完成的对局。</p>'}
         </section></div></div>`;
       ctx.bindTop();
       el.querySelectorAll('[data-match]').forEach((b) => b.onclick = () => open(ctx, reports[+b.dataset.match]));
@@ -112,7 +142,7 @@
     const $ = (s) => el.querySelector(s);
     el.innerHTML = `<div class="yg-review">${ctx.topBar('深度复盘')}
       <header class="rv-head"><div><small>${report.win ? 'VICTORY' : 'DEFEAT'} · ${log.length} 步</small>
-        <h1>${esc(report.mine)} <em>vs</em> ${esc(report.opp)}</h1></div>
+        <h1>${esc(variants.displayName(report.mine, report.decks?.[0]?.variant))} <em>vs</em> ${esc(variants.displayName(report.opp, report.decks?.[1]?.variant))}</h1></div>
         <div class="rv-actions"><button id="rvList">对局与胜率</button><button id="rvReport">文字战报</button></div></header>
       <div class="rv-columns"><section class="rv-panel rv-stage">
         <div class="rv-actions">
@@ -177,7 +207,8 @@
       $('#rvNext').disabled = index === log.length - 1;
       $('#rvPlay').disabled = log.length < 2;
       $('#rvCaption').innerHTML = `<small>${index + 1} / ${log.length} · ${label(e.turn)} · ${e.actor ? '对方' : '我方'} · ${phaseName[e.phase] || '行动'}</small>
-        <b>${esc(e.message)}</b>${e.canSynchro?.length ? `<small>可同调 ${esc(e.canSynchro.join('、'))}</small>` : ''}`;
+        <b>${esc(e.message)}</b>${e.canSynchro?.length ? `<small>可同调 ${esc(e.canSynchro.join('、'))}</small>` : ''}
+        ${Array.isArray(e.canFusion) && e.canFusion.length ? `<small>可融合 ${esc(e.canFusion.join('、'))}</small>` : ''}`;
       $('#rvBoard').innerHTML = e.players?.length === 2 ? [1, 0].map((p) => side(e.players[p], p, log[index - 1]?.players?.[p])).join('') : '<p>这一步没有保存场面。</p>';
       el.querySelectorAll('[aria-current="step"]').forEach((b) => b.removeAttribute('aria-current'));
       const selected = $(`[data-step="${index}"]`);

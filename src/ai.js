@@ -1,6 +1,7 @@
 (function (root) {
   'use strict';
   const { isExtra } = typeof module !== 'undefined' && module.exports ? require('./cards') : root.YGOCards;
+  const { completeFusion } = typeof module !== 'undefined' && module.exports ? require('./theme-fusion') : root.ThemeFusion;
   const { searchBonus } = typeof module !== 'undefined' && module.exports ? require('./theme-gx-fusion') : root.ThemeGXFusion;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -19,6 +20,29 @@
   function sealValue(pl, c) {
     if (!c?.def.seal || pl.hand.some((x) => x !== c && x.id === c.id)) return 0;
     return 5000 + (c.def.seal === 1 ? 1000 : 0);
+  }
+  function handCostPick(d, p, opts, n) {
+    const pl = d.P(p), remaining = opts.slice(), selected = [];
+    let routes = [];
+    for (const spell of pl.hand) {
+      if (!spell.def.fx?.some(f => f.t === 'act' && f.acts?.some(a => a.a === 'fusion'))) continue;
+      for (const { combos } of d.fusionOptions(p, spell.id)) {
+        for (const mats of combos) routes.push([spell, ...mats]);
+      }
+    }
+    // 每弃一张就删除受影响的路线，不能把两张互为替代的素材一起丢掉。
+    const cost = ({ card: c }) => cardValue(d, c)
+      + (routes.length && routes.every(r => r.includes(c)) ? 3500 : 0)
+      + (c.id === 'p14558127' ? 2100 : 0) - (c.id === 'quillbolt' ? 600 : 0)
+      - (c.def.mtype === 'normal' && d.tributesNeeded(p, c) > d.allMonsters(p).length ? 750 : 0)
+      + (pl.hand.some(x => x !== c && x.id === c.id && !selected.includes(x.uid)) ? -400 : c.def.seal ? 5000 : 0);
+    while (remaining.length && selected.length < n) {
+      remaining.sort((a, b) => cost(a) - cost(b));
+      const pick = remaining.shift();
+      selected.push(pick.value);
+      routes = routes.filter(r => !r.includes(pick.card));
+    }
+    return selected;
   }
   // 对候选复活目标逐一试算同调路线。只在临时的场地区域中摆放候选，
   // 沿用对局的素材限制和临时等级，不触发召唤、洗牌或任何真实选择。
@@ -41,6 +65,51 @@
   // 选素材时优先保留已有的高价值怪兽，并计入送墓带来的抽卡/展开。
   function materialCost(d, mats) {
     return mats.reduce((s, x) => s + monValue(d, x) - (x.id === 'tuningware' || x.def.fx?.some((f) => f.on === 'synMat') ? 850 : 0), 0);
+  }
+  function fusionMaterialIndex(d, p, sc, groups) {
+    const pl = d.P(p);
+    // 同名素材先用卡组，再用手牌。场上有攻击机会的怪兽及无效效果更值得留下。
+    const loss = x => {
+      if (pl.deck.includes(x)) return 0;
+      if (pl.hand.includes(x)) return 600 + cardValue(d, x) * 0.15;
+      return 600 + monVal(d, x, true) * (x.faceUp && x.pos === 'atk' ? 1 : 0.6);
+    };
+    let best = 0, min = Infinity, tie = '';
+    groups.forEach((group, i) => {
+      let cost = group.reduce((n, x) => n + loss(x), 0);
+      if (sc.id === 'p37818794') cost -= 2400 * group.filter(x => x.def.mtype === 'normal').length;
+      // 等价组合按卡号比较，避免把手牌或卡组的排列顺序当作强度。
+      const key = group.map(x => x.id).sort().join('/');
+      if (cost < min || (cost === min && key < tie)) { best = i; min = cost; tie = key; }
+    });
+    return best;
+  }
+  // 双击、贯通、留场素材和力量焊接反伤互有取舍。只在两条路线同时可用时试打。
+  async function cyberValue(d, p, spell, id) {
+    const view = hiddenClone(d, p, 5);
+    const option = view.fusionOptions(p, spell).find(x => x.sc.id === id);
+    if (!option) return -Infinity;
+    const { sc, combos } = option;
+    const mats = combos[fusionMaterialIndex(view, p, sc, combos)];
+    await completeFusion(view, p, spell, sc, mats);
+    view.resolvingChain = false;
+    const swings = await AI.greedyBattle(view, p);
+    const pl = view.P(p);
+    // 能立刻获胜时，优先少打几次、被拦下一击也不会被反伤击败的路线。
+    if (view.winner === p) return 1e6 - 1000 * swings - (pl.bondDamage >= pl.lp ? 5000 : 0);
+    if (pl.bondDamage && !view.over()) await view.hurt(p, pl.bondDamage, '力量焊接');
+    return score(view, p);
+  }
+  function directDamage(d, a) {
+    const power = d.gHas(a, 'fixedDirect') ? a.def.atk : d.atk(a, { battleBonus: a.negTurn === d.turn ? 0 : a.def.directBonus });
+    return d.gHas(a, 'doubleDirect') ? 2 * power : power;
+  }
+  function canStopSpell(d, p) {
+    const o = d.opp(p);
+    return d.faceUpMonsters(o).some(m => m.negTurn !== d.turn && m.def.fx?.some((f, i) =>
+      (f.t === 'dragoonCounter' && !m.used.dragoonCounter && d.P(o).hand.length > 0) ||
+      (f.t === 'negate' && !f.hand && f.kinds.includes('spell') && !m.used['n' + i] &&
+        (!f.cost?.discard || d.P(o).hand.length >= f.cost.discard))));
   }
   function synchroPriority(d, p, sc) {
     const o = d.opp(p), n = d.allMonsters(o).length + d.P(o).st.filter(Boolean).length;
@@ -196,8 +265,18 @@
         return [(choice || opts[0]).value];
       }
       if (req.kind === 'fusion') {
-        const value = ({ card }) => card.def.atk + (card.id === 'p37818794' ? 4000 : card.id === 'p74157028' ? 1800 : 0);
-        return [opts.slice().sort((a, b) => value(b) - value(a))[0].value];
+        const end = opts.find(x => x.card.id === 'p1546123'), twin = opts.find(x => x.card.id === 'p74157028');
+        const value = ({ card }) => card.def.atk + (card.id === 'p37818794' ? 4000 : 0);
+        const best = opts.slice().sort((a, b) => value(b) - value(a))[0];
+        if (req.fusionSpell && end && twin && best === end) {
+          const one = await cyberValue(d, p, req.fusionSpell, end.card.id);
+          const two = await cyberValue(d, p, req.fusionSpell, twin.card.id);
+          return [(one > two ? end : twin).value];
+        }
+        return [best.value];
+      }
+      if (req.kind === 'fusionMaterials' && req.groups) {
+        return [opts[fusionMaterialIndex(d, p, req.fusionCard, req.groups)].value];
       }
       if (req.kind === 'fusionTraining') {
         // 只把两张候选临时移入自己的手牌，按实际融合入口检查场地、素材和魔法限制。
@@ -211,6 +290,10 @@
           return (ready ? 10000 : 0) + card.def.atk + (duplicate ? 0 : 500);
         });
         return [opts[scores.indexOf(Math.max(...scores))].value];
+      }
+      if ((req.kind === 'discard' || req.kind === 'discardN') && opts.every(x => d.P(p).hand.includes(x.card))) {
+        const n = req.kind === 'discardN' ? req.max : req.min || 1;
+        return handCostPick(d, p, opts, n);
       }
       if (req.kind === 'discardN') return opts.slice(0, req.max).map((o) => o.value);
       if (req.kind === 'chainResp') return AI.chainPick(d, p, req);
@@ -237,7 +320,9 @@
         const a = req.attacker;
         const av = d.atk(a);
         const mine = d.allMonsters(p);
-        const threat = !mine.length ? av >= 800 : av >= 1500 || mine.some((m) => m.faceUp && (m.pos === 'atk' ? d.atk(m) : d.defv(m)) < av);
+        const direct = !mine.length || d.gHas(a, 'direct') || (a.def.earthbound && a.negTurn !== d.turn);
+        const lethal = direct && directDamage(d, a) >= d.P(p).lp;
+        const threat = lethal || (!mine.length ? av >= 800 : av >= 1500 || mine.some((m) => m.faceUp && (m.pos === 'atk' ? d.atk(m) : d.defv(m)) < av));
         if (!threat) return [];
         const oppAtkCount = d.allMonsters(d.opp(p)).filter((m) => m.faceUp && m.pos === 'atk').length;
         const pref = d.effectImmune(a) ? ['threatening_roar', 'scrap_iron', 'defense_draw', 'mirror_force']
@@ -327,7 +412,7 @@
         return v;
       }
       if (op.type === 'handAtk') {
-        const a = ctx.attacker, atk = d.atk(a);
+        const a = ctx.attacker, atk = ctx.target ? d.atk(a) : directDamage(d, a);
         if (!ctx.target) return atk >= 1200 || atk >= d.P(p).lp ? atk : -1;
         const tv = ctx.target.pos === 'atk' ? d.atk(ctx.target) : d.defv(ctx.target);
         return atk > tv ? cardValue(d, ctx.target) / 2 + (ctx.target.pos === 'atk' ? atk - tv : 0) : -1;
@@ -413,6 +498,13 @@
       }
       const ruler = hand.find(c => c.id === 'p54693926' && AI.poolSpellGood(d, p, c) && d.canActivateSpell(p, c));
       if (ruler) return { t: 'hand', key: 'activate', uid: ruler.uid };
+      // 只试探场上尚未使用的公开无效效果。没有关键后手时，不白送一张抽卡魔法。
+      if (canStopSpell(d, p)) {
+        const ready = types => hand.find(c => c.def.kind === 'spell' && c.def.fx?.some(f =>
+          f.t === 'act' && !f.cost && f.acts.some(a => types.includes(a.a))) && d.canActivateSpell(p, c) && AI.poolSpellGood(d, p, c));
+        const bait = ready(['fusion', 'destroyAll']) && ready(['draw', 'search']);
+        if (bait) return { t: 'hand', key: 'activate', uid: bait.uid, bait: true };
+      }
     },
     async greedyMain(d, p) {
       const pl = d.P(p);
@@ -504,9 +596,16 @@
       const opps = d.allMonsters(o).filter((m) => legal.includes(m.uid));
       if (!opps.length) return legal.includes('direct') ? 'direct' : null;
       const av = d.atk(a);
+      const canDamage = d.P(o).rulerNoDamageTurn !== d.turn && !(d.noDmgTurn?.turn === d.turn && d.noDmgTurn.p === o);
+      if (canDamage && legal.includes('direct') && directDamage(d, a) >= d.P(o).lp) return 'direct';
       let best = null, bestScore = 0;
       for (const t of opps) {
         let sc = 0;
+        if (canDamage && t.faceUp && !d.gHas(t, 'noDmg') && (t.pos === 'atk' || a.presetPierce || (a.def.pierce && a.negTurn !== d.turn))) {
+          const power = d.atk(a, { battleBonus: d.duelBonus(a, t, true) });
+          const guard = t.pos === 'atk' ? d.atk(t, { battleBonus: d.duelBonus(t, a, false) }) : d.defv(t);
+          if (Math.floor((power - guard) * (d.gHas(t, 'halfBattle') ? 0.5 : 1)) >= d.P(o).lp) return t.uid;
+        }
         if (!t.faceUp) sc = av >= 1800 ? 500 : 0;
         else if (t.pos === 'atk') {
           const tv = d.atk(t);
@@ -522,13 +621,14 @@
         if (t.faceUp && (t.id === 'infernity_guardian' || t.id === 'dark_resonator') && sc > 0 && t.pos === 'def') sc = 50;
         if (sc > bestScore) { bestScore = sc; best = t.uid; }
       }
-      if (legal.includes('direct') && (!best || av >= d.P(o).lp)) return 'direct';
+      if (legal.includes('direct') && !best) return 'direct';
       if (legal.includes('direct') && a.def.earthbound && av >= 2000) return 'direct';
       return best;
     },
 
     async greedyBattle(d, p) {
-      if (d.turn <= 1) return;
+      if (d.turn <= 1 || d.over()) return 0;
+      let swings = 0;
       if (d.phase === 'main') await AI.step(d, () => d.enterBattle());
       for (let guard = 0; guard < 10 && !d.over(); guard++) {
         const attackers = d.allMonsters(p).filter((m) => d.canAttack(p, m)).sort((x, y) => d.atk(y) - d.atk(x));
@@ -544,11 +644,13 @@
           }
           if (tgt == null || !d.canAttack(p, a)) continue;
           await AI.step(d, () => d.attack(p, a.uid, tgt));
+          swings++;
           did = true;
           break;
         }
         if (!did) break;
       }
+      return swings;
     },
 
     // ---------- 困难：逐步模拟推演 ----------
@@ -630,8 +732,10 @@
         const stopVal = await AI.evalAction(d, p, null);
         let best = null, bestVal = stopVal + 1;
         const answer = AI.openingAnswer(d, p);
-        for (const a of AI.mainActions(d, p)) {
-          if (answer && a.key === 'activate' && a.uid !== answer.uid && d.faceUpMonsters(d.opp(p)).some(m => d.gHas(m, 'dragoonCounter'))) continue;
+        const actions = AI.mainActions(d, p);
+        if (answer?.bait) actions.sort((a, b) => Number(b.uid === answer.uid) - Number(a.uid === answer.uid));
+        for (const a of actions) {
+          if (answer && !answer.bait && a.key === 'activate' && a.uid !== answer.uid && d.faceUpMonsters(d.opp(p)).some(m => d.gHas(m, 'dragoonCounter'))) continue;
           const v = await AI.evalAction(d, p, a);
           if (v > bestVal) { bestVal = v; best = a; }
         }
@@ -660,6 +764,7 @@
         const c = hiddenClone(d, p, 5);
         const r = await c.attack(p, a.uid, tgt);
         if (!r.ok) return -Infinity;
+        if (c.winner === p) return score(c, p) + 5000;
         await AI.greedyBattle(c, p);
         if (AI.lookahead && !c.over()) return AI.oppReply(c, p);
         return score(c, p);

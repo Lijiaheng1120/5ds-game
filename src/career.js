@@ -58,6 +58,7 @@
               <small>碎片 +${t.shards} · 经验 +${t.xp}</small></div>
             <button data-claim="${t.id}" ${t.done && !t.claimed ? 'class="primary"' : 'disabled'}>${t.claimed ? '已领取' : t.done ? '领取' : '进行中'}</button>
           </article>`).join('')}
+          <p class="cr-note">生涯累计同调召唤 ${V.esc(P.stat('synchros'))} 次，融合召唤 ${V.esc(P.stat('fusions'))} 次。每次获得 5 经验，每局合计最多 20 经验。</p>
           <p class="cr-note">所有计入战绩的决斗都能推进目标。奖励请在当天领取。胜利可得 8 碎片，困难胜利得 12 碎片，败北也有 4 碎片。</p>
         </section>
         <aside class="cr-panel cr-duel"><small>今日对手</small>

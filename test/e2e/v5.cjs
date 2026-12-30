@@ -203,6 +203,10 @@ async function desktop(browser, baseURL) {
     await page.click('#bStart');
     await page.waitForSelector('#bEnd:enabled');
     await page.click('#p0 .hand .card.can:has(.c-name:text-is("真红眼结合"))');
+    await page.click('#menu button:has-text("查看融合条件")');
+    assert.match(await page.innerText('.modal .box'), /真红眼龙骑兵.*可召唤/s);
+    await page.click('#mClose');
+    await page.click('#p0 .hand .card.can:has(.c-name:text-is("真红眼结合"))');
     await page.click('#menu button:has-text("发动")');
     await page.click('.modal .opts button:has-text("真红眼龙骑兵")');
     await page.waitForSelector('#p0 .field-card.fusion');
@@ -256,7 +260,7 @@ async function main() {
     browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
     await Promise.all([desktop(browser, baseURL), ...[[320, 640], [390, 844], [768, 1024]].map(([w, h]) => mobile(browser, baseURL, w, h))]);
     await recovery(browser, baseURL);
-    for (const suite of ['career', 'arena', 'review', 'online', 'battle3d']) {
+    for (const suite of ['career', 'arena', 'review', 'online', 'battle3d', 'fusion', 'variants']) {
       await require('./' + suite + '.cjs')(browser, baseURL);
       console.log('浏览器回归通过', suite);
     }

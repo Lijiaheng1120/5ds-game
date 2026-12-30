@@ -7,8 +7,10 @@
   function deck(baseKey, required, extra) {
     const base = DECKS[baseKey];
     const main = base.main.slice(0, 20);
+    const need = new Map();
     for (const id of required || []) {
-      if (main.includes(id)) continue;
+      need.set(id, (need.get(id) || 0) + 1);
+      if (main.filter((x) => x === id).length >= need.get(id)) continue;
       let i = main.length - 1;
       while (i >= 0 && required.includes(main[i])) i--;
       main[Math.max(0, i)] = id;
@@ -77,6 +79,8 @@
     return d.turn > 2 && !this.check(d);
   }
 
+  const avian = 'p21844576', burst = 'p58932615', spark = 'p20721928';
+  const poly = 'p24094653', wing = 'p35809262', shining = 'p25366484';
   const TUTORIALS = [
     {
       id: 'basic-summon', kind: '教程', icon: '①', title: '召唤第一只怪兽', lesson: '通常召唤与表示形式', reward: 80,
@@ -169,6 +173,30 @@
       mine: deck('yusei', ['debris_dragon', 'shield_warrior', 'sonic_chick'], ['stardust']), opp: deck('trudge', []), first: 0,
       setup: setup({ label: '指定素材召唤星尘龙', first: 0, players: [{ monsters: ['debris_dragon', 'shield_warrior', 'sonic_chick'] }, {}] }),
       ...timedGoal(1, (d) => d.P(0).monsters.some((c) => c && c.id === 'stardust' && c.summonKind === 'synchro')),
+    },
+    {
+      id: 'fusion-basic', kind: '教程', standalone: true, icon: '⑪', title: '融合特训', lesson: '用技能补齐素材和融合魔法', reward: 120,
+      desc: '手中已有羽毛人。使用「融合特训」，再从额外卡组融合召唤火焰翼人。',
+      steps: ['点击「技能」展示火焰翼人', '将爆炎女郎和「融合」加入手牌', '发动「融合」，把两只素材送入墓地'],
+      hint: (d) => d.P(0).skillUsed ? '点击「融合」并选择发动。素材可以直接从手牌使用，无需通常召唤。'
+        : '先用技能拿到缺少的卡。每局只能使用一次技能，先看好额外怪兽所需的素材。',
+      focus: [poly],
+      mine: { ...deck('yusei', [avian, burst, poly], [wing]), name: '融合入门', skill: 'fusion_training' },
+      opp: deck('trudge', []), first: 0,
+      setup: setup({ label: '融合特训', first: 0, players: [{ hand: [avian] }, {}] }),
+      check: (d) => d.P(0).skillUsed && d.stats[0].fusions.includes(wing),
+    },
+    {
+      id: 'puzzle-fusion', kind: '残局', icon: '⑫', title: '两次融合', lesson: '用场上的融合怪兽继续融合', reward: 250,
+      desc: '在本回合融合召唤火焰翼人，再用它与闪光人融合召唤闪耀光焰翼人。',
+      steps: ['发动第一张「融合」', '保留场上的火焰翼人和手中的闪光人', '发动第二张「融合」完成进阶召唤'],
+      hint: (d) => d.stats[0].fusions.includes(wing) ? '第二次融合可以同时选用场上和手中的素材。现在发动另一张「融合」。'
+        : '先用羽毛人和爆炎女郎召唤火焰翼人。融合只需要卡片指定的素材，不用计算等级之和。',
+      focus: [poly],
+      mine: { ...deck('yusei', [avian, burst, spark, poly, poly], [shining, wing]), name: '进阶融合' },
+      opp: deck('trudge', []), first: 0,
+      setup: setup({ label: '两次融合', first: 0, players: [{ hand: [avian, burst, spark, poly, poly] }, {}] }),
+      ...timedGoal(1, (d) => d.stats[0].fusions.includes(wing) && d.stats[0].fusions.includes(shining)),
     },
   ];
 

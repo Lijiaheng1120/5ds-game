@@ -18,7 +18,8 @@
   // 存储层只在校验牌表和残局时读取对应的纯函数，加载时不依赖脚本顺序。
   function deck(d) {
     const report = node ? require('./report') : root.YGOReport;
-    return record(d) && text(d.name) && text(d.skill) && report.playableDeck(d) && optional(d.lp, count);
+    return record(d) && text(d.name) && text(d.skill) && report.playableDeck(d) && optional(d.lp, count)
+      && optional(d.variant, v => ['classic', 'standard', 'competitive'].includes(v));
   }
   function validPuzzles(items) {
     const puzzle = node ? require('./puzzle') : root.YGOPuzzle;
@@ -26,12 +27,17 @@
       && pair(p.players, (s) => record(s) && text(s.key) && deck(s.deck))
       && !puzzle.validate(p)) && distinct(items, 'id');
   }
+  function validMetrics(m, games) {
+    return record(m) && [m.first, m.firstWins, m.second, m.secondWins, m.ace, m.aceGames, m.opening, m.openingGames].every(count)
+      && m.first + m.second <= games && m.firstWins <= m.first && m.secondWins <= m.second
+      && m.ace <= m.aceGames && m.aceGames <= games && m.opening <= m.openingGames && m.openingGames <= games;
+  }
   function validStats(data) {
     return record(data) && data.v === 1 && optional(data.last, text) && optional(data.imported, count)
       && list(data.rows, (r) => record(r) && text(r.key) && text(r.name)
         && [r.games, r.wins, r.turns, r.hard, r.hardWins].every(count)
         && r.wins <= r.games && r.hard <= r.games && r.hardWins <= r.hard && r.hardWins <= r.wins
-        && r.wins - r.hardWins <= r.games - r.hard)
+        && r.wins - r.hardWins <= r.games - r.hard && optional(r.metrics, m => validMetrics(m, r.games)))
       && distinct(data.rows, 'key');
   }
 
@@ -48,6 +54,7 @@
       && optional(e.type, token) && optional(e.phase, token) && optional(e.actorName, text)
       && optional(e.players, (players) => pair(players, player))
       && optional(e.canSynchro, (ids) => list(ids, text))
+      && optional(e.canFusion, (ids) => list(ids, text))
       && optional(e.choice, (c) => record(c) && ['action', 'response'].includes(c.kind)
         && bool(c.chosen) && optional(c.direct, Number.isFinite));
   }
@@ -79,6 +86,7 @@
       && [r.mine, r.opp, r.reason, r.storyId, r.mode, r.myDeckKey, r.oppKey].every((s) => optional(s, text))
       && [r.time, r.turns, r.totalEvents, r.oppLP].every((n) => optional(n, count))
       && optional(r.seed, Number.isSafeInteger) && optional(r.first, bit)
+      && optional(r.performance, p => record(p) && optional(p.ace, bool) && optional(p.opening, bool))
       && [r.win, r.hard, r.riding, r.custom].every((v) => optional(v, bool))
       && optional(r.decks, (decks) => pair(decks, deck))
       && optional(r.insights, (items) => list(items, (x) => record(x) && text(x.title) && text(x.text)

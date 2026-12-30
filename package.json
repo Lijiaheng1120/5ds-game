@@ -1,6 +1,6 @@
 {
   "name": "ygo-5ds-speed-duel",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "engines": {
     "node": ">=20"
   },
@@ -18,6 +18,7 @@
     "themes": "node test/themes.js",
     "benchmark": "node test/themes.js --benchmark",
     "rate": "node tools/rate_decks.js",
+    "profiles": "node tools/rate_decks.js --profiles",
     "balance": "node test/balance.js",
     "rooms": "node test/room-matches.js",
     "check": "npm test && npm run fuzz && npm run balance && npm run themes && npm run rooms && npm run e2e"

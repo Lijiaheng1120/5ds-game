@@ -68,6 +68,7 @@ module.exports = async function review(browser, baseURL) {
     assert.equal(await page.inputValue('#rvSeek'), await page.locator('[data-jump]').first().getAttribute('data-jump'));
     await page.click('#rvList');
     assert.match(await page.innerText('.rv-score'), /100%/);
+    assert.match(await page.innerText('.rv-score'), /先攻胜率.*王牌登场.*起手可召唤/s);
     await page.reload();
     await page.setViewportSize({ width: 360, height: 780 });
     await page.click('#mReview');
